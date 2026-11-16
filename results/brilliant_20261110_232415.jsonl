@@ -1,0 +1,5 @@
+{"game": 1, "fen": "3B4/5k2/8/5b1p/r7/8/3R4/6K1 b - - 3 46", "uci": "f5d7", "san": "Bd7", "before": 50.6, "after": 50.1, "loss": 0.5, "sacrifice": 3, "source": "verified", "checked": [{"move": "f5d7", "win": 50.1}, {"move": "a4d4", "win": 2.3}, {"move": "a4h4", "win": 1.9}]}
+{"game": 1, "fen": "2r3k1/1p1r1pp1/pR1p2q1/P2Pp1bp/2P2n2/3PR2P/3B1PP1/3QN1K1 w - - 4 30", "uci": "e3e5", "san": "Rxe5", "before": 59.0, "after": 70.6, "loss": 0.0, "sacrifice": 4, "source": "verified", "checked": [{"move": "e3e5", "win": 70.6}, {"move": "e3e2", "win": 8.8}]}
+{"game": 1, "fen": "r3r1k1/p1ppqpbp/b1p3p1/3nP3/2P2B2/1P4P1/P3QPBP/RN2R1K1 w - - 1 15", "uci": "b1c3", "san": "Nc3", "before": 51.6, "after": 51.6, "loss": 0.0, "sacrifice": 3, "source": "search", "checked": []}
+{"game": 1, "fen": "3r2k1/6pp/2p1b3/4pN2/Pq2P1P1/4QR1P/2P1N3/3K4 w - - 1 25", "uci": "e2d4", "san": "Ned4", "before": 51.4, "after": 51.4, "loss": 0.0, "sacrifice": 2, "source": "search", "checked": []}
+{"game": 1, "fen": "8/4r1k1/5p2/3R1P2/P2P2p1/2r5/5RK1/8 w - - 1 48", "uci": "d5e5", "san": "Re5", "before": 50.1, "after": 50.1, "loss": 0.0, "sacrifice": 4, "source": "search", "checked": []}

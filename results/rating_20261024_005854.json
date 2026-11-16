@@ -1,0 +1,52 @@
+{
+  "model": "C:\\Users\\soham\\PycharmProjects\\tabula\\models\\tabula.pt",
+  "time_control": "60+0.6",
+  "label": null,
+  "levels": [
+    {
+      "opponent_elo": 1800,
+      "games": 16,
+      "points": 13.0,
+      "score": 0.8125
+    },
+    {
+      "opponent_elo": 2050,
+      "games": 16,
+      "points": 16.0,
+      "score": 1.0
+    },
+    {
+      "opponent_elo": 2350,
+      "games": 16,
+      "points": 11.5,
+      "score": 0.71875
+    },
+    {
+      "opponent_elo": 2450,
+      "games": 16,
+      "points": 10.5,
+      "score": 0.65625
+    },
+    {
+      "opponent_elo": 2500,
+      "games": 16,
+      "points": 10.5,
+      "score": 0.65625
+    },
+    {
+      "opponent_elo": 2550,
+      "games": 48,
+      "points": 30.0,
+      "score": 0.625
+    }
+  ],
+  "estimate": {
+    "elo": 2588,
+    "low": 2518,
+    "high": 2660,
+    "note": null
+  },
+  "pgn": "C:\\Users\\soham\\PycharmProjects\\tabula\\results\\rating_20261024_005854.pgn",
+  "started": "20261024_005854",
+  "method": "adaptive blocks + maximum likelihood"
+}

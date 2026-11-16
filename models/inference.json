@@ -1,0 +1,11 @@
+{
+  "backend": "openvino",
+  "device": "GPU",
+  "device_name": "Intel(R) Arc(TM) Graphics (iGPU)",
+  "batch": 32,
+  "half": true,
+  "nps": 1661,
+  "label": "GPU \u00b7 OpenVINO fp16 \u00b7 batch 32",
+  "measured": "2026-11-10 04:54",
+  "model": "tabula.pt"
+}

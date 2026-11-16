@@ -1,0 +1,13 @@
+[Event "Tabula rating match (60+0.6)"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Tabula"]
+[Black "Stockfish-2550"]
+[Result "1-0"]
+[Opening "Ruy Lopez, Closed"]
+[Termination "engine error: engine process died unexpectedly (exit code: 3221225786)"]
+[TimeControl "60+0.6"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 { +0.20/4.0s } 8... Na5 { -0.31/8.6s } 9. Bc2 { +0.19/1.3s } 1-0
+

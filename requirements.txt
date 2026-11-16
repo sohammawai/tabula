@@ -1,0 +1,15 @@
+# Core
+numpy>=1.24
+python-chess>=1.10,<2.0
+torch>=2.2            # `python tabula.py setup` picks the CPU / Intel-GPU / CUDA build for you
+onnxruntime>=1.16     # fast CPU inference for the search (falls back to PyTorch if missing)
+onnx>=1.14
+
+# Web app
+fastapi>=0.100
+uvicorn>=0.23
+websockets>=12
+
+# Stockfish is a separate program, not a pip package. `python tabula.py setup`
+# downloads it into tools/stockfish. It is used ONLY to create the warm-start
+# training data and to measure strength -- never inside the self-play loop.

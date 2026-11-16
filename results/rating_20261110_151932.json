@@ -1,0 +1,34 @@
+{
+  "model": "C:\\Users\\soham\\PycharmProjects\\tabula\\lc0\\tabula_lc0_fp16.pb.gz",
+  "time_control": "60+0.6",
+  "label": "lc0 search + Tabula network",
+  "levels": [
+    {
+      "opponent_elo": 2700,
+      "games": 16,
+      "points": 15.0,
+      "score": 0.9375
+    },
+    {
+      "opponent_elo": 3100,
+      "games": 32,
+      "points": 14.5,
+      "score": 0.453125
+    },
+    {
+      "opponent_elo": 3150,
+      "games": 32,
+      "points": 14.0,
+      "score": 0.4375
+    }
+  ],
+  "estimate": {
+    "elo": 3092,
+    "low": 3010,
+    "high": 3174,
+    "note": null
+  },
+  "pgn": "C:\\Users\\soham\\PycharmProjects\\tabula\\results\\rating_20261110_151932.pgn",
+  "started": "20261110_151932",
+  "method": "adaptive blocks + maximum likelihood"
+}

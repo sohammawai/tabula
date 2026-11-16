@@ -1,0 +1,34 @@
+{
+  "model": "/home/claude/tabula/models/tabula.pt",
+  "time_control": "60+0.6",
+  "label": "cloud se6x64, 529k positions, safety net",
+  "levels": [
+    {
+      "opponent_elo": 1700,
+      "games": 5,
+      "points": 3.5,
+      "score": 0.7
+    },
+    {
+      "opponent_elo": 1850,
+      "games": 24,
+      "points": 14.0,
+      "score": 0.5833333333333334
+    },
+    {
+      "opponent_elo": 1900,
+      "games": 16,
+      "points": 7.0,
+      "score": 0.4375
+    }
+  ],
+  "estimate": {
+    "elo": 1884,
+    "low": 1782,
+    "high": 1988,
+    "note": null
+  },
+  "pgn": "results/rating_20261023_032248.pgn",
+  "started": "20261023_032248",
+  "method": "adaptive blocks + maximum likelihood"
+}

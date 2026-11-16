@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Large or machine-specific (not in the repo)
+data/
+logs/
+tools/
+lc0/
+models/*/
+models/*.blob
+*.dll
+*.exe
