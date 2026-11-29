@@ -47,10 +47,18 @@
   // ---------------------------------------------------------------- the gallery
   const sheet = T.makeSheet("brilliantSheet", "Brilliant moves", "wide gallery");
   let filter = "todo";
+  // Settings: which puzzles (all, the bots' or your own) and in what order
+  function fromSource(b) { const src = T.S.puzzleSource; return src === "bots" ? b.by !== "You" : src === "you" ? b.by === "You" : true; }
+  function ordered(list) {
+    if (T.S.puzzleOrder === "oldest") return list.slice().reverse();
+    if (T.S.puzzleOrder === "random") { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+    return list;
+  }
   function listFor(f) {
     const p = progress();
     return collection().filter(b => {
       const s = p[idOf(b)] || {};
+      if (f === "todo" && !fromSource(b)) return false;
       return f === "all" || (f === "todo" ? !s.solved && !s.shown : f === "solved" ? s.solved : b.by === "You");
     });
   }
@@ -82,7 +90,7 @@
   sheet.body.onclick = e => {
     const f = e.target.closest("[data-gf]");
     if (f) { filter = f.dataset.gf; paint(); return; }
-    if (e.target.closest("#galSolve")) { startRun(listFor("todo")); return; }
+    if (e.target.closest("#galSolve")) { startRun(ordered(listFor("todo"))); return; }
     const act = e.target.closest("[data-act]"), card = e.target.closest(".bcard");
     if (!act || !card) return;
     const b = collection().find(x => idOf(x) === card.dataset.id); if (!b) return;
@@ -142,6 +150,10 @@
   }
   function solved(m, also) {
     const c = cur, d = T.state().drill;
+    if (T.S.puzzleAutoNext && run && run.i + 1 < run.list.length) {             // Settings: straight on to the next one
+      const r = run;
+      setTimeout(() => { if (cur === c && run === r) openPuzzle({ list: r.list, i: r.i + 1 }); }, 2600);
+    }
     c.state = "solved"; c.kind = "ok"; d.locked = true; d.hintSq = null; d.answer = null;
     T.commitMove(m);
     const mv = T.state().hist[0];
@@ -242,9 +254,9 @@
   }
 
   // ---------------------------------------------------------------- wiring
-  fetch("/static/brilliants.json").then(r => (r.ok ? r.json() : [])).then(j => { seeds = Array.isArray(j) ? j : []; }).catch(() => {});
+  fetch("/static/brilliants.json").then(r => (r.ok ? r.json() : [])).then(j => { seeds = Array.isArray(j) ? j : []; T.emit("brilliants"); }).catch(() => {});
   T.hub.add({ order: 10, title: "Brilliant moves", desc: "Find the sacrifice. A puzzle from every brilliant move.", open: openGallery,
     icon: '<span class="pz-glyph">!!</span>',
     sub: () => { const n = listFor("todo").length; return n ? `${n} puzzle${n === 1 ? "" : "s"} to solve` : `${collection().length} collected`; } });
-  T.brilliants = { collection, progress, open: openGallery, cardSvg, _seed: s => { seeds = s; } };
+  T.brilliants = { collection, progress, open: openGallery, solve: item => startRun([item]), replay, idOf, cardSvg, _seed: s => { seeds = s; } };
 })();

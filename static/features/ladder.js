@@ -57,6 +57,14 @@
   });
 
   const sheet = T.makeSheet("ladderSheet", "Bot ladder", "wide ladder");
+  // your own bots sit beside the ladder (not on it: their strength is whatever you made it)
+  function mineHtml() {
+    const ids = T.CUSTOM_LINE(); if (!T.S.ladderCustom || !ids.length) return "";
+    return `<div class="glabel lb-title">Your bots</div><ol class="rungs mine">${ids.map(lvl => {
+      const l = LEVELS[lvl], r = record(lvl), rec = r.w + r.d + r.l ? `${r.w}–${r.d}–${r.l}` : "no games yet";
+      return `<li class="rung"><span class="rn">·</span>${T.botAvatar(l)}<div class="rb"><b>${esc(l.name)}</b><span>${esc(l.desc || l.tag)} · ${rec}</span></div><div class="rr"><button class="btn small" data-play="${lvl}">Play</button></div></li>`;
+    }).join("")}</ol>`;
+  }
   function paint() {
     const st = read(), nx = nextRung(), [big, note] = estimateText(estimate());
     const done = RUNGS.filter(l => st.cleared[l]).length;
@@ -69,7 +77,7 @@
     }).join("");
     sheet.body.innerHTML = `<div class="lad-top"><div class="lad-stat"><span>Estimated rating</span><b>${esc(big)}</b></div>` +
       `<div class="lad-stat"><span>Rungs cleared</span><b>${done}<i> of ${RUNGS.length}</i></b></div></div>` +
-      `<p class="tip">${esc(note)}</p><ol class="rungs">${rows}</ol>` +
+      `<p class="tip">${esc(note)}</p><ol class="rungs">${rows}</ol>` + mineHtml() +
       `<p class="tip">A rung is cleared by winning a normal game from the starting position, with either colour and any clock. The star marks a win without take-backs or hints.</p>`;
     const nextEl = sheet.body.querySelector(".rung.next");
     const list = sheet.body.querySelector(".rungs");

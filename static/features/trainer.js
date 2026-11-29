@@ -19,7 +19,7 @@
     const st = read(), out = [];
     for (const o of T.openings()) for (const c of ["w", "b"]) for (const ply of myPlies(o, c)) {
       const w = st.weak[wkey(o, c, ply)];
-      if (w && w.misses > 0 && (w.streak || 0) < 2) out.push({ o, side: c, ply, last: w.last || 0 });
+      if (w && w.misses > 0 && (w.streak || 0) < Math.max(1, +T.S.trainerRepeats || 2)) out.push({ o, side: c, ply, last: w.last || 0 });
     }
     return out.sort((a, b) => a.last - b.last);
   }
@@ -102,7 +102,7 @@
   function finish() {
     const c = cur, d = T.state().drill; if (!c) return;
     c.state = "done"; if (d) d.locked = true;
-    if (c.weak) { c.kind = c.tries === 0 ? "ok" : ""; c.msg = c.tries === 0 ? "Right first time." : "Got there. It will come back until you play it right twice running."; }
+    if (c.weak) { c.kind = c.tries === 0 ? "ok" : ""; c.msg = c.tries === 0 ? "Right first time." : `Got there. It will come back until you play it right ${({ 1: "once", 2: "twice running", 3: "three times running" })[+T.S.trainerRepeats] || T.S.trainerRepeats + " times running"}.`; }
     else {
       const store = read(), L = (store.lines[c.o.name] = store.lines[c.o.name] || {}), r = (L[c.side] = L[c.side] || { runs: 0, perfect: 0 });
       r.runs++; if (c.first === c.mine) r.perfect = (r.perfect || 0) + 1; r.last = Date.now(); write(store);

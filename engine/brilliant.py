@@ -188,8 +188,33 @@ def flair(board: chess.Board, mv: chess.Move, pv: List[chess.Move]) -> float:
     return score
 
 
+def attacking_choice(board, best, before, lines, margin):
+    """Rank sound alternatives by forcing play and concrete pressure around the king."""
+    def pressure(move, pv):
+        after = board.copy(stack=False)
+        after.push(move)
+        king = after.king(after.turn)
+        zone = chess.SquareSet(chess.BB_KING_ATTACKS[king])
+        # Includes discovered attacks and lines opened for a different piece.
+        hits = sum(len(after.attackers(board.turn, sq)) for sq in zone)
+        heavy = after.pieces(chess.QUEEN, after.turn) | after.pieces(chess.ROOK, after.turn)
+        threats = len(after.attacks(move.to_square) & heavy)
+        return hits + 3 * after.is_check() + 2 * threats + upcoming_sacrifice(board, pv)
+
+    baseline = next((pv for mv, _, pv in lines if mv == best), [best])
+    best_pressure = pressure(best, baseline)
+    rank, choice = (0, before), None
+    for mv, score, pv in lines:
+        if mv == best or before - score > margin or sacrifice_amount(board, mv) >= MIN_SAC:
+            continue
+        gain = pressure(mv, pv) - best_pressure
+        if gain > 0 and (gain, score) > rank:
+            rank, choice = (gain, score), (mv, score)
+    return choice
+
+
 async def pick(eng, board: chess.Board, lines: List[dict], strings: List[str], verify_limit, game=None,
-               on_check=None, stopped=None, creative: bool = True) -> dict:
+               on_check=None, stopped=None, creative: bool = True, tuning="aggressive") -> dict:
     """After the main search: choose Mr. Brilliant's move.
     lines: lc0's MultiPV infos (best first); strings: its info strings; verify_limit(k) -> Limit
     for each of k candidate checks. Returns {"move", "best", "brilliant": {...} | None, "checked": [...]}."""
@@ -200,6 +225,7 @@ async def pick(eng, board: chess.Board, lines: List[dict], strings: List[str], v
     if before is None:
         return res
     scored = {}                                   # move -> (win%, source, line); only well-searched lines count
+    sacrifice_margin, steer_margin = style_margins(tuning)
     min_visits = max(150, 0.06 * int(best_info.get("nodes", 0)))
     for info in lines:
         pv = info.get("pv") or []
@@ -223,7 +249,7 @@ async def pick(eng, board: chess.Board, lines: List[dict], strings: List[str], v
                 scored[mv] = (w, "verified", pv)
         choice = None
         for mv, (w, src, pv) in scored.items():
-            if mv != best and is_brilliant(board, mv, before, w, best):
+            if mv != best and before - w < sacrifice_margin and is_brilliant(board, mv, before, w, best):
                 if choice is None or w > choice[1]:
                     choice = (mv, w, src, pv)
         if choice:
@@ -234,9 +260,15 @@ async def pick(eng, board: chess.Board, lines: List[dict], strings: List[str], v
     # No brilliancy now. Between moves worth (almost) the same -- within CREATIVE_LOSS -- prefer the
     # sharpest: one whose line has him sacrificing next, a gambit, a check, play near their king.
     if creative and 15.0 <= before <= 97.0:
+        if tuning == "aggressive":
+            attack = attacking_choice(board, best, before, [(m, w, pv or [m]) for m, (w, _, pv) in scored.items()], steer_margin)
+            if attack:
+                mv, w = attack
+                res.update(move=mv, creative={"san": board.san(mv), "loss": round(max(0, before - w), 2), "attack": True})
+                return res
         best_flair, pick_mv = flair(board, best, scored[best][2]), best
         for mv, (w, src, pv) in scored.items():
-            if mv == best or before - w > CREATIVE_LOSS:
+            if mv == best or before - w > steer_margin:
                 continue
             f = flair(board, mv, pv or [mv])
             if f > best_flair + 0.75:
@@ -288,6 +320,17 @@ KEEP_GAIN = 0.4          # least material (pawns' worth of "pieces left") a move
 TRADE_FREE_BELOW = 20.0  # lost positions: trades or not, best defence first
 
 
+def style_margins(tuning):
+    """Expected-score points allowed for a sacrifice and for steering toward one."""
+    if tuning == "precise":
+        return 0.6, 0.15
+    if tuning == "bold":
+        return 1.9, 0.8
+    if tuning == "aggressive":
+        return 1.9, 1.5
+    return SF_MAX_LOSS, STEER_LOSS
+
+
 def sacrifices(board: chess.Board, exclude=()) -> List[chess.Move]:
     """Legal sacrifices (piece or exchange, not king moves), most forcing first."""
     out = []
@@ -319,7 +362,7 @@ def material_left(board: chess.Board, pv: List[chess.Move], plies: int = KEEP_PL
                for p in b.piece_map().values() if p.piece_type != chess.KING)
 
 
-def keep_pieces(board: chess.Board, infos: List[dict], exclude=()) -> Optional[dict]:
+def keep_pieces(board: chess.Board, infos: List[dict], exclude=(), max_loss=KEEP_LOSS) -> Optional[dict]:
     """infos: Stockfish MultiPV lines, best first. Among the lines Stockfish scores within KEEP_LOSS of
     its best, the one that trades the fewest pieces -- if that is clearly fewer than the best line's.
     Returns {"move", "san", "best_san", "loss", "kept"} or None to play the best move."""
@@ -334,7 +377,7 @@ def keep_pieces(board: chess.Board, infos: List[dict], exclude=()) -> Optional[d
     pick, pick_key = None, (base + KEEP_GAIN - 1e-9, 0.0)
     for info in infos[1:]:
         w, mv = win_pct(info, board), info["pv"][0]
-        if top - w > KEEP_LOSS:
+        if top - w > max_loss:
             continue
         if sacrifice_amount(board, mv) > 0:
             continue                                   # keeping pieces means not giving them away either
@@ -357,10 +400,11 @@ def sf_budget(main: chess.engine.Limit):
 
 
 async def pick_sf(eng, board: chess.Board, main_info: dict, screen_limit, verify_limit, game=None,
-                  on_check=None, stopped=None, exclude=(), steer=True) -> dict:
+                  on_check=None, stopped=None, exclude=(), steer=True, tuning="aggressive") -> dict:
     """exclude: moves he may not play (repetitions). steer: when no sacrifice is on, look for an equal
     move that sets one up (see STEER_LOSS)."""
     best = main_info["pv"][0]
+    sacrifice_margin, steer_margin = style_margins(tuning)
     before = win_pct(main_info, board)
     res = {"move": best, "best": best, "brilliant": None, "checked": [], "creative": None}
     if before is None:
@@ -386,9 +430,10 @@ async def pick_sf(eng, board: chess.Board, main_info: dict, screen_limit, verify
             if not pv or w is None:
                 continue
             res["checked"].append({"move": pv[0].uci(), "win": round(w, 1)})
-            if before - w < SF_MAX_LOSS + 3:
+            if before - w < sacrifice_margin + 3:
                 cands.append((w, pv[0]))
         cands.sort(key=lambda x: -x[0])
+        strongest = None
         for _, mv in cands[:MAX_VERIFY]:
             if done():
                 break
@@ -398,10 +443,14 @@ async def pick_sf(eng, board: chess.Board, main_info: dict, screen_limit, verify
             if w is None:
                 continue
             res["checked"].append({"move": mv.uci(), "win": round(w, 1), "deep": True})
-            if before - w < SF_MAX_LOSS and is_brilliant(board, mv, before, w, best):
-                res["move"] = mv
-                res["brilliant"] = _desc(board, mv, before, w, "verified", pv)
-                return res
+            if before - w < sacrifice_margin and is_brilliant(board, mv, before, w, best):
+                if strongest is None or w > strongest[0]:
+                    strongest = (w, mv, pv)
+        if strongest is not None:
+            w, mv, pv = strongest
+            res["move"] = mv
+            res["brilliant"] = _desc(board, mv, before, w, "verified", pv)
+            return res
     # No sacrifice today. Set one up: among moves Stockfish scores the same as its best (within
     # STEER_LOSS in one MultiPV search, so the scores are comparable), prefer the one whose main line
     # has him sacrificing soon. Free: the alternatives are equal by Stockfish's own count.
@@ -413,13 +462,23 @@ async def pick_sf(eng, board: chess.Board, main_info: dict, screen_limit, verify
         if isinstance(infos, dict):
             infos = [infos]
         infos = [i for i in infos if i.get("pv") and win_pct(i, board) is not None and i["pv"][0] not in set(exclude)]
+        if tuning == "aggressive" and infos and not done():
+            lines = [(i["pv"][0], win_pct(i, board), i["pv"]) for i in infos]
+            reference = max(before, lines[0][1])
+            attack = attacking_choice(board, best, reference, lines, steer_margin)
+            if attack:
+                mv, _ = attack
+                score, _ = await verify(eng, board, mv, verify_limit, game=game)
+                if score is not None and reference - score <= steer_margin:
+                    res.update(move=mv, creative={"san": board.san(mv), "loss": round(max(0, reference - score), 2), "attack": True})
+                    return res
         if len(infos) > 1 and infos[0]["pv"][0] == best:
             top = win_pct(infos[0], board)
             base = upcoming_sacrifice(board, infos[0]["pv"])
             pick, pick_key = None, (0, 0.0)
             for info in (infos[1:] if can_sac else []):
                 w, pv = win_pct(info, board), info["pv"]
-                if top - w > STEER_LOSS or board.piece_type_at(pv[0].from_square) == chess.KING:
+                if top - w > steer_margin or board.piece_type_at(pv[0].from_square) == chess.KING:
                     continue
                 if sacrifice_amount(board, pv[0]) > 0:
                     continue                           # an unsound-looking give-away is not a set-up
@@ -433,7 +492,7 @@ async def pick_sf(eng, board: chess.Board, main_info: dict, screen_limit, verify
                                    "sets_up": pick_key[0]}
             else:
                 # Nothing to set up: at least keep the pieces on. Fewer trades, more material to sacrifice.
-                keep = keep_pieces(board, infos)
+                keep = keep_pieces(board, infos, max_loss=min(KEEP_LOSS, sacrifice_margin))
                 if keep is not None:
                     res["move"] = keep["move"]
                     res["creative"] = {"san": keep["san"], "best_san": keep["best_san"], "loss": keep["loss"],

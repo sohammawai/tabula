@@ -82,6 +82,30 @@ def test_budget():
     assert main.nodes == 3000 and ver(2).nodes == 1200
 
 
+def test_stockfish_style_uses_deep_scores():
+    import asyncio
+    b = chess.Board("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5")
+
+    class Search:
+        async def analyse(self, board, limit, root_moves, game, multipv=None):
+            if multipv:
+                return [_info(b, ["Bxf7+"], 58), _info(b, ["Nxe5"], 57)]
+            san = b.san(root_moves[0])
+            return _info(b, [san], self.scores[san])
+
+    async def run():
+        search = Search()
+        for style, scores, expected in [
+            ("balanced", {"Bxf7+": 57, "Nxe5": 57.8}, "Nxe5"),
+            ("precise", {"Bxf7+": 57, "Nxe5": 56.2}, "O-O"),
+            ("bold", {"Bxf7+": 56.2, "Nxe5": 55}, "Bxf7+"),
+        ]:
+            search.scores = scores
+            result = await B.pick_sf(search, b, _info(b, ["O-O"], 58), None, None, steer=False, tuning=style)
+            assert b.san(result["move"]) == expected
+    asyncio.run(run())
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"):

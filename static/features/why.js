@@ -7,7 +7,7 @@
   const { $, esc } = T;
   const cache = new Map();
   let open = null;            // { key, k, data, loading, heat }
-  let heatOn = true;
+  let heatOn = T.S.whyHeat !== false;
   const set = html => { if (card._h !== html) { card._h = html; card.innerHTML = html; } };
 
   const row = $(".threatrow");
@@ -38,7 +38,7 @@
     let data = null;
     try {
       const r = await fetch("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fen: st.startFen, moves: st.hist.slice(0, k).map(T.uciOf), move: T.uciOf(mv) }) });
+        body: JSON.stringify({ fen: st.startFen, moves: st.hist.slice(0, k).map(T.uciOf), move: T.uciOf(mv), seconds: +T.S.whySecs || 0.45 }) });
       data = r.ok ? await r.json() : { error: r.status === 404 ? "This needs the newer server. Restart serve.bat." : "The server could not explain this move." };
     } catch (e) { data = { error: "The server is not answering." }; }
     if (data && data.why) cache.set(key, data);
@@ -109,7 +109,7 @@
   card.onchange = e => { if (e.target.dataset.why === "heat") { heatOn = e.target.checked; paintHeat(); } };
   document.addEventListener("keydown", e => {
     if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key.toLowerCase() === "y" && !btn.hidden && [...document.querySelectorAll(".sheet-wrap")].every(w => w.hidden)) ask();
+    if (T.actionFor(e.key) === "why" && !btn.hidden && [...document.querySelectorAll(".sheet-wrap")].every(w => w.hidden)) ask();
   });
   // the card follows the board: stepping to another move closes it; flipping the board redraws the heat
   T.on("render", () => {

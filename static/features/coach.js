@@ -5,7 +5,8 @@
   "use strict";
   const T = window.Tabula; if (!T) return;
   const { $, esc, CLS } = T;
-  const BAD = ["blunder", "mistake", "inaccuracy"], MAX_NOTES = 12;
+  const BAD = ["blunder", "mistake", "inaccuracy"];
+  const maxNotes = () => Math.max(2, +T.S.coachMax || 12);
   const PHASE_NAME = { o: "opening", m: "middlegame", e: "endgame" };
 
   const box = document.createElement("div");
@@ -68,7 +69,7 @@
 
   function pickMoments(review, hist, mine) {
     const all = review.moves.map((m, k) => ({ k, m })).filter(({ k, m }) => hist[k] && (!mine || hist[k].you));
-    const bad = all.filter(x => BAD.includes(x.m.cls)).sort((a, b) => (b.m.loss || 0) - (a.m.loss || 0)).slice(0, MAX_NOTES - 2);
+    const bad = all.filter(x => BAD.includes(x.m.cls)).sort((a, b) => (b.m.loss || 0) - (a.m.loss || 0)).slice(0, maxNotes() - 2);
     const good = all.filter(x => x.m.cls === "brilliant" || x.m.cls === "great").slice(0, 2);
     return bad.concat(good).sort((a, b) => a.k - b.k);
   }
@@ -89,8 +90,12 @@
     const s = summarise(ev);
     saveSummary(s, ev.meta);
     const moments = pickMoments(ev.review, ev.hist, s.mine);
-    const mine = job = { key, summary: summaryText(s), notes: moments.map(({ k, m }) => ({ k, m, san: ev.hist[k].san, color: ev.hist[k].color, text: "", state: "wait" })), done: false };
+    const mine = job = { key, summary: summaryText(s), notes: moments.map(({ k, m }) => ({ k, m, san: ev.hist[k].san, color: ev.hist[k].color, text: "", state: "wait" })), done: false,
+                         paused: T.S.coachAuto === false, resume: null };
     paint();
+    if (mine.paused) await new Promise(res => (mine.resume = res));       // Settings: notes only when asked for
+    if (job !== mine) return;
+    mine.paused = false; paint();
     const base = ev.hist.map(T.uciOf);
     for (const n of mine.notes) {
       if (job !== mine) return;
@@ -113,7 +118,8 @@
     if (!show) return;
     const left = job.notes.filter(n => n.state !== "done").length;
     const html = `<div class="glabel">The coach</div><div class="coach-sum">${job.summary.map(t => `<p>${esc(t)}</p>`).join("")}</div>` +
-      (job.notes.length ? `<div class="glabel">Key moments${left ? ` <span class="count">writing ${job.notes.length - left + 1} of ${job.notes.length}…</span>` : ""}</div>` +
+      (job.paused && job.notes.length ? `<button class="btn" data-coach="write">Write notes on ${job.notes.length} key moment${job.notes.length === 1 ? "" : "s"}</button>` :
+       job.notes.length ? `<div class="glabel">Key moments${left ? ` <span class="count">writing ${job.notes.length - left + 1} of ${job.notes.length}…</span>` : ""}</div>` +
         `<div class="notes">${job.notes.map(n => {
           const c = CLS[n.m.cls] || CLS.good;
           return `<button class="note${T.livePly() === n.k + 1 ? " on" : ""}" data-p="${n.k + 1}"><span class="cls" style="background:${c.color}">${c.glyph}</span>` +
@@ -121,7 +127,10 @@
         }).join("")}</div>` : `<p class="tip">No mistakes worth a note in this game.</p>`);
     if (box._h !== html) { box._h = html; box.innerHTML = html; }
   }
-  box.onclick = e => { const b = e.target.closest(".note"); if (b) T.navTo(+b.dataset.p); };
+  box.onclick = e => {
+    if (e.target.closest('[data-coach="write"]') && job && job.resume) { job.resume(); return; }
+    const b = e.target.closest(".note"); if (b) T.navTo(+b.dataset.p);
+  };
   T.on("review", ev => { write(ev); });
   T.on("render", paint);
   T.coach = { phaseOf, summarise, summaryText, job: () => job };
