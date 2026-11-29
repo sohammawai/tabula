@@ -6,8 +6,16 @@
 <title>Tabula</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700;1,800&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=34">
-<link rel="stylesheet" href="/static/features.css?v=34">
+<link rel="stylesheet" href="/static/style.css?v=64">
+<link rel="stylesheet" href="/static/features.css?v=64">
+<link rel="stylesheet" href="/static/custom.css?v=64">
+<link rel="stylesheet" href="/static/home.css?v=64">
+<link rel="stylesheet" href="/static/polish.css?v=64">
+<link rel="stylesheet" href="/static/light.css?v=64">
+<link rel="stylesheet" href="/static/prism.css?v=64">
+<link rel="stylesheet" href="/static/studio.css?v=64">
+<link rel="stylesheet" href="/static/evalbar.css?v=64">
+<script type="importmap">{ "imports": { "three": "/static/vendor/three.module.min.js?v=170" } }</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="pieceDefs"></defs></svg>
@@ -15,8 +23,9 @@
 <header class="topbar">
   <div class="brand">
     <svg viewBox="0 0 32 32" class="logo" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8"/><path d="M9 9h6v6H9zM17 17h6v6h-6z"/></svg>
-    <span class="wordmark">Tabula</span>
+    <h1 class="wordmark">Tabula</h1>
   </div>
+  <button class="halt-btn" id="haltBtn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/></svg><span>Engines on</span></button>
   <div class="pill-status" id="enginePill"><i class="led"></i><span>Connecting…</span></div>
   <div class="topactions">
     <button class="btn primary" id="hNew">New game</button>
@@ -39,14 +48,22 @@
     </div>
 
     <div class="boardrow">
-      <div class="evalbar" id="evalbar" title="Evaluation (White's point of view)">
+      <div class="evalbar" id="evalbar" role="meter" tabindex="0" aria-label="Evaluation, White's point of view" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-describedby="evalcard">
+        <div class="evalticks" aria-hidden="true"><i style="--t:50%" class="mid"></i><i style="--t:59.2%"></i><i style="--t:67.5%"></i><i style="--t:86.3%"></i><i style="--t:40.8%"></i><i style="--t:32.5%"></i><i style="--t:13.7%"></i></div>
+        <div class="evalswing" id="evalswing" aria-hidden="true"></div>
+        <div class="evalmargin" id="evalmargin" aria-hidden="true"></div>
         <div class="evalfill" id="evalfill"></div>
-        <span class="evaltext" id="evaltext">0.0</span>
+        <span class="evaltext" id="evaltext" aria-hidden="true">0.0</span>
+        <div class="evalbrill" id="evalbrill" aria-hidden="true" hidden></div>
       </div>
+      <div class="evalbrilltag" id="evalbrillTag" hidden></div>
+      <div class="evalcard" id="evalcard" role="tooltip"></div>
+      <div class="evalglow" aria-hidden="true"></div>
       <div class="board" id="board" aria-label="chess board">
         <div class="squares" id="squares"></div>
         <div class="ripples" id="ripples" aria-hidden="true"></div>
         <div class="pieces" id="pieces"></div>
+        <svg class="arrows tree" id="treeArrows" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
         <svg class="arrows" id="arrows" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div class="badges" id="badges"></div>
         <div class="fxboard" id="fxBoard" aria-hidden="true"></div>
@@ -73,7 +90,13 @@
     </nav>
   </main>
 
-  <aside class="side">
+  <aside class="side" aria-label="Game panel">
+    <section id="comparePanel" class="compare-panel" aria-label="Compare engine moves" hidden>
+      <div class="compare-head"><strong>Unlimited analysis</strong><span id="compareStatus" role="status"></span></div>
+      <div id="compareChoices" class="compare-choices"></div>
+      <button id="brillMaxBtn" class="chip brillmax" aria-pressed="false" title="Stops Stockfish, Boa and the board's own analysis, and gives Mr. Brilliant every core">Mr. Brilliant only, full power</button>
+      <button id="compareRetry" class="chip" hidden>Try again</button>
+    </section>
     <div class="segmented" id="tabs" role="tablist">
       <button role="tab" data-tab="game">Game</button>
       <button role="tab" data-tab="review">Review</button>
@@ -89,7 +112,16 @@
         <div class="opening" id="opening"></div>
         <div class="strip" id="strip" hidden><b id="stripEval"></b><span id="stripLine"></span></div>
         <div class="livegraph" id="liveGraph" hidden title="Advantage so far (White on top). Click to jump to a move."></div>
-        <div class="threatrow"><span class="threat" id="threatLine" hidden></span><button class="chip" id="threatBtn" hidden title="Threat mode (T): what would the opponent play if it were their move?">Threat</button></div>
+        <div class="threatrow"><span class="threat" id="threatLine" hidden></span><button class="chip" id="threatBtn" hidden title="Threat mode (T): what would the opponent play if it were their move?">Threat</button><button class="chip" id="ovBtn" hidden aria-pressed="false" title="Live analysis: analyse the position while the game carries on">Live analysis</button><button class="chip" id="treeBtn" hidden aria-pressed="false" aria-controls="treeCtl" title="Search tree: faint arrows for the lines the engine is weighing">Search tree</button></div>
+        <div class="ovctl" id="ovCtl" hidden>
+          <div class="ovseg" role="group" aria-label="Live analysis strength"><span>Strength</span><button data-power="full" aria-pressed="false">Full</button><button data-power="balanced" aria-pressed="false">Balanced</button><button data-power="light" aria-pressed="false">Light</button></div>
+          <p class="treenote">Full: every core, no limit on depth or time, as on the analysis board. The bots share the processor with it, so they think more slowly. Light: only spare processor time, so the bots are never slowed. <span id="ovStat"></span></p>
+        </div>
+        <div class="treectl" id="treeCtl" hidden>
+          <label><span>Lines</span><input type="range" id="treeLines" min="1" max="41" step="1" aria-describedby="treeNote"><b id="treeLinesV">8</b></label>
+          <label><span>Moves deep</span><input type="range" id="treeDepth" min="1" max="16" step="1"><b id="treeDepthV">6</b></label>
+          <p class="treenote" id="treeNote">More lines split the engine's effort, so each line is searched less deeply. <span id="treeStat"></span></p>
+        </div>
       </div>
       <div class="spotter" id="spotter" hidden></div>
       <div class="tablebase" id="tablebase" hidden></div>
@@ -147,34 +179,6 @@
 
     <!-- ENGINE -->
     <section class="tab" data-tab="engine" hidden>
-      <div class="group">
-        <div class="glabel">Evaluation engine</div>
-        <div class="segmented small" id="engineSel">
-          <button data-v="stockfish">Stockfish 19</button><button data-v="lc0">lc0</button><button data-v="tabula">Tabula's own</button><i class="seg-thumb"></i>
-        </div>
-        <p class="tip" id="engineTip"></p>
-        <div class="glabel" style="margin-top:6px">Analysis speed</div>
-        <div class="segmented small" id="smoothSel">
-          <button data-v="on">Smooth</button><button data-v="off">Full speed</button><i class="seg-thumb"></i>
-        </div>
-        <p class="tip">Smooth caps analysis at about 3,000 positions a second so the page stays fluid. Bots always play at full speed.</p>
-      </div>
-      <div class="group">
-        <div class="glabel">Full-strength thinking</div>
-        <div class="segmented small" id="limitMode">
-          <button data-v="time">Time per move</button><button data-v="nodes">Nodes per move</button><i class="seg-thumb"></i>
-        </div>
-        <div class="limit" data-for="time">
-          <div class="row"><input type="range" id="movetimeRange" min="0" max="100" step="1"><div class="numbox"><input type="number" id="movetime" min="0.05" max="3600" step="0.1"><span>s</span></div></div>
-          <div class="chips" id="timeChips"><button>0.5</button><button>1</button><button>3</button><button>5</button><button>10</button><button>30</button><button>60</button></div>
-        </div>
-        <div class="limit" data-for="nodes" hidden>
-          <div class="row"><input type="range" id="nodesRange" min="0" max="100" step="1"><div class="numbox"><input type="number" id="nodes" min="1" max="100000000" step="1"><span>nodes</span></div></div>
-          <div class="chips" id="nodeChips"><button>1</button><button>100</button><button>1000</button><button>5000</button><button>50000</button></div>
-        </div>
-        <p class="tip">Used by the Full strength level without a clock, by Watch and by hints. With a game clock, Tabula manages its own time.</p>
-      </div>
-
       <div class="group live">
         <div class="glabel">Live search</div>
         <div class="bigeval"><span id="eEval">–</span><span class="esub" id="eWin"></span></div>
@@ -186,58 +190,48 @@
         </div>
         <div class="lines" id="eLines"></div>
         <div class="cands" id="eCands"></div>
+        <div class="statsevery">
+          <span id="statsEveryL">Update every</span>
+          <div class="segmented small" id="statsEverySel" role="group" aria-labelledby="statsEveryL">
+            <button data-v="0.25">¼ s</button><button data-v="0.5">½ s</button><button data-v="1">1 s</button><button data-v="2">2 s</button><i class="seg-thumb"></i>
+          </div>
+        </div>
       </div>
+      <div class="group">
+        <div class="glabel">Evaluation engine</div>
+        <div class="segmented small" id="engineSel">
+          <button data-v="stockfish">Stockfish 19</button><button data-v="lc0">lc0</button><button data-v="tabula">Tabula's own</button><i class="seg-thumb"></i>
+        </div>
+        <p class="tip" id="engineTip"></p>
+        <div class="glabel" style="margin-top:6px">Analysis speed</div>
+        <div class="segmented small" id="smoothSel">
+          <button data-v="on">Smooth</button><button data-v="off">Full speed</button><i class="seg-thumb"></i>
+        </div>
+        <p class="tip">Smooth puts the page first: Stockfish analyses on half the cores at low priority and the neural engine at about 3,000 positions a second. Bots always play at full speed.</p>
+      </div>
+      <div class="group">
+        <div class="glabel">Full-strength move budget</div>
+        <div class="segmented small" id="limitMode">
+          <button data-v="time">Time per move</button><button data-v="nodes">Nodes per move</button><i class="seg-thumb"></i>
+        </div>
+        <div class="limit" data-for="time">
+          <div class="row"><input type="range" id="movetimeRange" min="0" max="100" step="1"><div class="numbox"><input type="number" id="movetime" min="0.05" max="3600" step="0.1"><span>s</span></div></div>
+          <div class="chips" id="timeChips"><button>0.5</button><button>1</button><button>3</button><button>5</button><button>10</button><button>30</button><button>60</button></div>
+        </div>
+        <div class="limit" data-for="nodes" hidden>
+          <div class="row"><input type="range" id="nodesRange" min="0" max="100" step="1"><div class="numbox"><input type="number" id="nodes" min="1" max="100000000" step="1"><span>nodes</span></div></div>
+          <div class="chips" id="nodeChips"><button>1</button><button>100</button><button>1000</button><button>5000</button><button>50000</button></div>
+        </div>
+        <p class="tip">Applies to unclocked full-strength moves, Watch and hints. Analysis keeps searching until you leave the position.</p>
+      </div>
+
       <div class="group" id="learnBox"></div>
       <div class="group" id="engineModel"></div>
     </section>
 
     <!-- SETTINGS -->
     <section class="tab" data-tab="settings" hidden>
-      <div class="group">
-        <div class="glabel">Appearance</div>
-        <div class="segmented small" id="themeSel"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button><i class="seg-thumb"></i></div>
-      </div>
-      <div class="group">
-        <div class="glabel">Board</div>
-        <div class="swatches" id="boardSel"></div>
-        <button class="btn" id="previewBrilliant" style="margin-top:10px">Preview the brilliant-move animation</button>
-      </div>
-      <div class="group">
-        <div class="glabel">Layout</div>
-        <div class="row"><span class="mini">Board</span><input type="range" id="sizeRange" min="60" max="140" step="1"><span class="mini r" id="sizeVal"></span></div>
-        <div class="row"><span class="mini">Panel</span><div class="segmented small grow" id="panelSel"><button data-v="320">Narrow</button><button data-v="390">Normal</button><button data-v="470">Wide</button><i class="seg-thumb"></i></div></div>
-        <div class="row"><span class="mini">Side</span><div class="segmented small grow" id="sideSel"><button data-v="right">Right</button><button data-v="left">Left</button><i class="seg-thumb"></i></div></div>
-        <div class="row"><span class="mini">Text</span><div class="segmented small grow" id="uiSel"><button data-v="0.9">S</button><button data-v="1">M</button><button data-v="1.12">L</button><button data-v="1.25">XL</button><i class="seg-thumb"></i></div></div>
-        <div class="row"><span class="mini">Toolbar</span><div class="segmented small grow" id="tbSel"><button data-v="board">Under board</button><button data-v="panel">In panel</button><i class="seg-thumb"></i></div></div>
-        <p class="tip">You can also drag the board's bottom-right corner to resize it. Z hides everything except the board.</p>
-      </div>
-      <div class="group">
-        <div class="glabel">Pieces</div>
-        <div class="piecesel" id="pieceSel"></div>
-      </div>
-      <div class="group">
-        <div class="glabel">Piece animation</div>
-        <div class="segmented small" id="animSel"><button data-v="0">Off</button><button data-v="120">Fast</button><button data-v="200">Smooth</button><button data-v="340">Slow</button><i class="seg-thumb"></i></div>
-        <div class="glabel" style="margin-top:8px">Effects</div>
-        <div class="segmented small" id="fxSel"><button data-v="full">Full</button><button data-v="subtle">Subtle</button><button data-v="off">Off</button><i class="seg-thumb"></i></div>
-        <p class="tip">Full: pieces lift and land, captures shatter, check shakes the board, a checkmate topples the king, wins rain confetti, and the background glows towards the side that is better.</p>
-      </div>
-      <div class="group toggles">
-        <label class="tog"><span>Sounds</span><input type="checkbox" id="optSound"><i></i></label>
-        <label class="tog"><span>Bot chat: bots greet you and react to moves</span><input type="checkbox" id="optChat"><i></i></label>
-        <label class="tog"><span>Brilliant spotter: tells you when you have a brilliant move (needs lc0)</span><input type="checkbox" id="optSpot"><i></i></label>
-        <label class="tog"><span>Move quality while playing (Brilliant!!, Great!, Blunder??…)</span><input type="checkbox" id="optLive"><i></i></label>
-        <label class="tog"><span>Premoves</span><input type="checkbox" id="optPremove"><i></i></label>
-        <label class="tog"><span>Show legal moves</span><input type="checkbox" id="optLegal"><i></i></label>
-        <label class="tog"><span>Highlight last move</span><input type="checkbox" id="optLast"><i></i></label>
-        <label class="tog"><span>Coordinates</span><input type="checkbox" id="optCoords"><i></i></label>
-        <label class="tog"><span>Figurine notation</span><input type="checkbox" id="optFig"><i></i></label>
-        <label class="tog"><span>Always promote to queen</span><input type="checkbox" id="optQueen"><i></i></label>
-        <label class="tog"><span>Confirm resignation</span><input type="checkbox" id="optConfirm"><i></i></label>
-        <label class="tog"><span>Evaluation bar</span><input type="checkbox" id="optEval"><i></i></label>
-        <label class="tog"><span>Engine arrows in analysis</span><input type="checkbox" id="optEngArrows"><i></i></label>
-        <label class="tog"><span>Show Tabula's thinking while playing</span><input type="checkbox" id="optSpoil"><i></i></label>
-      </div>
+      <div id="quickSettings"></div>
       <div class="group" id="aboutBox"></div>
     </section>
   </aside>
@@ -290,6 +284,8 @@
   <div class="sheet wide" role="dialog" aria-label="Import">
     <div class="sheethead"><h2>Import a game or position</h2><button class="btn icon ghost" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <textarea id="importText" rows="9" placeholder="Paste a PGN (a whole game) or a FEN (a position)"></textarea>
+    <button class="btn" id="importPhoto"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.6"/><path d="M8 5l1.4-2h5.2L16 5"/></svg>Read a picture of a board</button>
+    <p class="tip">A screenshot or a scan of a diagram. You can also paste one anywhere on the page (Ctrl+V), or drop it on the page.</p>
     <p class="tip" id="importError"></p>
     <div class="sheetbtns">
       <button class="btn big" data-close>Cancel</button>
@@ -337,6 +333,9 @@
     <div class="watchswap"><button class="btn small" id="watchSwap">⇅ Swap sides</button></div>
     <div class="glabel">Black</div>
     <div class="botlines" id="watchB"></div>
+    <div class="glabel">Time odds</div>
+    <div class="oddsrow" id="watchOdds"></div>
+    <p class="tip" id="watchOddsTip"></p>
     <p class="tip">They play from the current position (or a new game if this one is over). Press Watch again to stop and take over.</p>
     <div class="sheetbtns">
       <button class="btn big" data-close>Cancel</button>
@@ -358,16 +357,26 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="/static/chess.js?v=4"></script>
-<script src="/static/pieces.js?v=4"></script>
-<script src="/static/app.js?v=34"></script>
-<script src="/static/features/hub.js?v=34"></script>
-<script src="/static/features/brilliants.js?v=34"></script>
-<script src="/static/features/tournament.js?v=34"></script>
-<script src="/static/features/why.js?v=34"></script>
-<script src="/static/features/coach.js?v=34"></script>
-<script src="/static/features/ladder.js?v=34"></script>
-<script src="/static/features/progress.js?v=34"></script>
-<script src="/static/features/trainer.js?v=34"></script>
-<script src="/static/features/editor.js?v=34"></script>
+<script src="/static/pieces.js?v=6"></script>
+<script src="/static/app.js?v=64"></script>
+<script src="/static/features/hub.js?v=64"></script>
+<script src="/static/features/brilliants.js?v=64"></script>
+<script src="/static/features/tournament.js?v=64"></script>
+<script src="/static/features/why.js?v=64"></script>
+<script src="/static/features/rated.js?v=64"></script>
+<script src="/static/features/coach.js?v=64"></script>
+<script src="/static/features/ladder.js?v=64"></script>
+<script src="/static/features/progress.js?v=64"></script>
+<script src="/static/features/trainer.js?v=64"></script>
+<script src="/static/features/editor.js?v=64"></script>
+<script src="/static/features/bots.js?v=64"></script>
+<script src="/static/features/settings.js?v=64"></script>
+<script src="/static/features/home.js?v=64"></script>
+<script src="/static/features/light.js?v=64"></script>
+<script src="/static/features/prism.js?v=64"></script>
+<script src="/static/features/studio.js?v=64"></script>
+<script src="/static/features/photo.js?v=64"></script>
+<script type="module" src="/static/features/stage3d.js?v=64"></script>
+<script type="module" src="/static/features/crystal.js?v=64"></script>
 </body>
 </html>

@@ -68,6 +68,26 @@ Linux and macOS work the same way: `python3 -m venv .venv && . .venv/bin/activat
 | Opening trainer | 53 main lines. The trainer plays one side, you find the other; missed moves come back until you know them. |
 | Board editor | Set up any legal position to analyse or play, or start an odds game with a piece removed. |
 
+**Settings** (the gear, or `,`) has every option in one place, with search, a live preview board,
+a Reset button per section, presets (built-in and your own) and an export / import file:
+
+| Section | What you can change |
+|---|---|
+| Board | 28 boards, plain and textured (wood, marble, stone, linen, metal, glass, neon, 8-bit) or your own two colours; coordinates inside, outside, on every square or off; corners; frame |
+| Pieces | 15 sets drawn for Tabula (Classic, Wood, Maple, Marble, Royal, Sculpted, Glass, Neon, Flat, Pixel, Letters, …) or your own uploaded pictures; size, shadow, animation speed, effects, blindfold |
+| Highlights & arrows | every highlight colour, legal-move markers, each arrow colour and thickness, how many engine arrows |
+| Page | theme, accent colour, background (or your own picture), font, text size, compact mode |
+| Sound | volume, four sound packs, each sound on or off, low-time warning |
+| Moving pieces | drag, click or both; promotion; premove limit; threat mode; confirmations |
+| Games | increment or delay clocks; take-backs and hints allowed, limited or off; random book openings; what happens after a game |
+| Analysis & review | eval as pawns or win %, engine lines, review depth, the thresholds for every move class and the Brilliant rule |
+| Layout | panel width and side, toolbar, which panels show, the order of the Game tab |
+| Shortcuts | remap every key |
+
+**Your bots** (Menu) makes opponents: Stockfish at any Elo or Tabula's network, a sacrificial or defensive
+style, thinking time, an opening book, a personality, chattiness and a draw policy. **Watch** has time
+odds: give either bot ¼× to 8× its thinking time.
+
 **Why this move?** (Y) explains the move on the board in a sentence: what it wins, stops or sets up,
 read from Stockfish's lines (`engine/explain.py`), next to what Tabula's network preferred before any
 search. After a game review, **the coach** writes a note for each key moment the same way.

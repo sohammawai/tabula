@@ -8,14 +8,15 @@
   const KEY = "tabula.tournament.v1", RKEY = "tabula.arena.v1";
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* full */ } };
-  const MOVE_LIMIT = 300;        // plies; a game still going then is a draw
+  const moveLimit = () => +T.S.tourMoveLimit || 0;      // plies (Settings); a game still going then is a draw. 0: no limit
   const name = i => (LEVELS[i] ? LEVELS[i].name : "?");
   const PTS = { "1-0": [1, 0], "0-1": [0, 1], "1/2-1/2": [0.5, 0.5] };
   const fmt = p => (p % 1 ? (p >= 1 ? Math.floor(p) : "") + "½" : String(p));
 
   let t = read(KEY, null);       // { id, bots, rounds, secs, games:[{w,b,result,reason,plies,hid,bril}], running }
   if (t) t.running = false;      // a reload always comes back paused
-  let setup = { bots: [9, 16, 15, 14], rounds: 1, secs: 1 }, view = "standings", nextTimer = null;
+  let setup = { bots: [9, 16, 15, 14], rounds: 1, secs: 1, random: !!T.S.tourRandomOpen }, view = "standings", nextTimer = null;
+  const allBots = () => [...T.SF_LINE, ...T.STYLE_LINE, ...T.TABULA_LINE, ...T.CUSTOM_LINE()];
   const saveT = () => write(KEY, t);
 
   // ---------------------------------------------------------------- pairings and tables
@@ -73,7 +74,8 @@
     const g = t.games[i];
     t.running = true; saveT();
     if (onBoard()) { T.resumeWatch(); paintStrip(); return; }       // paused mid-game: carry on with it
-    T.startWatch(g.w, g.b, { tour: t.id, limit: { mode: "time", movetime: t.secs },
+    const op = g.open ? T.openings().find(o => o.name === g.open) : null;
+    T.startWatch(g.w, g.b, { tour: t.id, limit: { mode: "time", movetime: t.secs }, moves: op ? op.uci : [],
                              label: `Midnight Tournament · game ${i + 1} of ${t.games.length}` });
     paintStrip();
   }
@@ -87,7 +89,7 @@
   }
   T.on("move", () => {
     const st = T.state();
-    if (t && t.running && st.meta.tour === t.id && !st.over && st.hist.length >= MOVE_LIMIT) T.adjudicate("1/2-1/2", "Move limit");
+    if (t && t.running && st.meta.tour === t.id && !st.over && moveLimit() && st.hist.length >= moveLimit()) T.adjudicate("1/2-1/2", "Move limit");
   });
   T.on("gameover", e => {
     if (e.mode !== "watch" || !e.meta.pair) return;
@@ -150,8 +152,11 @@
       `<p class="tip">Every bot plays every other bot. The games run live on the board, one after another, and you can pause at any time.</p>` +
       `<div class="glabel">Players <span class="count">${n} picked</span></div>` +
       `<div class="tb-line"><span>Stockfish line</span><div class="tb-bots">${T.SF_LINE.map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` +
+      `<div class="tb-line"><span>Stockfish personalities</span><div class="tb-bots">${T.STYLE_LINE.map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` +
       `<div class="tb-line"><span>Tabula line</span><div class="tb-bots">${T.TABULA_LINE.map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` +
+      (T.CUSTOM_LINE().length ? `<div class="tb-line"><span>Your bots</span><div class="tb-bots">${T.CUSTOM_LINE().map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` : "") +
       `<div class="tb-opts"><div><div class="glabel">Games against each bot</div><div class="chips" data-opt="rounds">${[[1, "One"], [2, "Two, colours swapped"]].map(([v, l]) => `<button data-v="${v}" class="${setup.rounds === v ? "on" : ""}">${l}</button>`).join("")}</div></div>` +
+      `<div><div class="glabel">Openings</div><div class="chips" data-opt="random">${[[0, "Normal start"], [1, "A random book opening each pairing"]].map(([v, l]) => `<button data-v="${v}" class="${+setup.random === v ? "on" : ""}">${l}</button>`).join("")}</div></div>` +
       `<div><div class="glabel">Seconds per move, full-strength bots</div><div class="chips" data-opt="secs">${[0.3, 0.5, 1, 2, 3].map(v => `<button data-v="${v}" class="${setup.secs === v ? "on" : ""}">${v}</button>`).join("")}</div></div></div>` +
       `<div class="tb-foot"><span class="tip">${n < 2 ? "Pick at least two bots." : `${games} game${games === 1 ? "" : "s"}. Bots held to a strength keep their own thinking time.`}</span>` +
       `<button class="btn big primary" id="tourStart" ${n < 2 ? "disabled" : ""}>Start the tournament</button></div>` +
@@ -211,8 +216,16 @@
     const opt = e.target.closest("[data-opt] button");
     if (opt) { setup[opt.parentElement.dataset.opt] = +opt.dataset.v; paintSetup(); return; }
     if (e.target.closest("#tourStart")) {
-      const order = [...T.SF_LINE, ...T.TABULA_LINE].filter(i => setup.bots.includes(i));
-      t = { id: Date.now(), bots: order, rounds: setup.rounds, secs: setup.secs, games: schedule(order, setup.rounds).map(g => ({ ...g, result: null })), running: false };
+      const order = allBots().filter(i => setup.bots.includes(i));
+      // random openings: one per pairing, the same line for both colours in a double round
+      const pool = T.openings().filter(o => o.uci.length >= 4), pick = {};
+      const games = schedule(order, setup.rounds).map(g => {
+        const key = [g.w, g.b].sort().join("-");
+        if (setup.random && pool.length && !pick[key]) pick[key] = pool[Math.floor(Math.random() * pool.length)].name;
+        return { ...g, result: null, open: setup.random ? pick[key] : null };
+      });
+      T.S.tourRandomOpen = !!setup.random; T.save();
+      t = { id: Date.now(), bots: order, rounds: setup.rounds, secs: setup.secs, games, running: false };
       saveT(); sheet.close(); startGame(); return;
     }
     const tv = e.target.closest("[data-tv]");
