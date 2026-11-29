@@ -1,0 +1,157 @@
+/* ================================================================ Prism
+   Chess as a light instrument. A brilliant move, a brilliant-cut stone: light goes into crystal and comes out as a
+   spectrum. The room is near-black; surfaces are smoked glass; the spectrum appears only where light is split (thin
+   rims, the board's halo, the brilliant moment). Pieces are ray-traced crystal (features/crystal.js).
+   Applies with Settings > Page > Look: Prism, in the dark theme. Loaded last.
+   Everything here is drawn from the tokens in the first block. Customise (features/studio.js) and Settings > Prism
+   look set them on the root element: --c-* are colours as "r, g, b" (so any alpha can be taken from them), --px-*
+   are strengths where 1 is the standard look. */
+
+@font-face {
+  font-family: "Unbounded"; font-style: normal; font-weight: 200 900; font-display: swap;
+  src: url("/static/fonts/unbounded-latin-wght-normal.woff2") format("woff2");
+}
+
+:root[data-skin="prism"][data-theme="dark"] {
+  /* the palette */
+  --c-accent: 91, 124, 255; --c-glow: 94, 240, 255; --c-glow2: 155, 123, 255; --c-warm: 255, 95, 168; --c-turn: 255, 200, 87;
+  --c-bg: 4, 6, 12; --c-glass: 22, 30, 56; --c-glass2: 9, 13, 26; --c-ink: 170, 195, 255; --c-surface: 11, 16, 32; --c-surface2: 17, 24, 45;
+  --c-last: var(--c-glow); --c-sel: var(--c-glow2); --c-pre: var(--c-warm); --c-target: var(--c-glow);
+  /* the strengths */
+  --px-glass-a: .76; --px-blur: 22px; --px-rims: 1; --px-grain: .06; --px-halo: 1; --px-stage: 1; --px-sheen: 1; --px-lines: 1; --px-radius: 1; --px-headw: 500; --px-track: -0.045em;
+  /* what the rest of the app reads */
+  --bg: rgb(var(--c-bg)); --surface: rgb(var(--c-surface)); --surface2: rgb(var(--c-surface2)); --text: #EDF3FF; --muted: #93A0BF; --faint: #5E6A8C;
+  --sep: rgba(var(--c-ink), 0.12); --fill: rgba(var(--c-ink), 0.06); --fill2: rgba(var(--c-ink), 0.12);
+  --accent: rgb(var(--c-accent)); --accent-soft: rgba(var(--c-accent), 0.16);
+  --cyan: rgb(var(--c-glow)); --amber: rgb(var(--c-turn)); --violet: rgb(var(--c-glow2)); --rose: rgb(var(--c-warm));
+  --spectrum: linear-gradient(90deg, var(--cyan), var(--accent) 28%, var(--violet) 52%, var(--rose) 76%, var(--amber));
+  --glass: linear-gradient(180deg, rgba(var(--c-glass), var(--px-glass-a)), rgba(var(--c-glass2), calc(var(--px-glass-a) + 0.02)));
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(var(--c-ink), 0.11);
+  --rim: rgba(var(--c-glow), 0.3);
+  --headline: "Unbounded", "Barlow", "Segoe UI", sans-serif;
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 34px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 40px 100px rgba(0, 0, 0, 0.7);
+  /* moves and marks glow instead of tinting */
+  --hl-last: rgba(var(--c-last), 0.17); --hl-sel: rgba(var(--c-sel), 0.36); --hl-pre: rgba(var(--c-pre), 0.3); --hl-target: rgba(var(--c-target), 0.55);
+}
+:root[data-skin="prism"][data-theme="dark"][data-bg="midnight"] {
+  --stage: radial-gradient(1000px 640px at 74% 12%, rgba(var(--c-accent), calc(0.15 * var(--px-stage))), transparent 70%),
+           radial-gradient(760px 560px at 12% 88%, rgba(var(--c-glow2), calc(0.11 * var(--px-stage))), transparent 70%),
+           radial-gradient(1300px 900px at 44% 46%, rgba(var(--c-glass), calc(0.42 * var(--px-stage))), transparent 76%);
+}
+
+/* the room: a whisper of grain so the black has depth */
+:root[data-skin="prism"][data-theme="dark"] body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; opacity: var(--px-grain); mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .7 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------------------------------------------------------------- glass surfaces */
+:root[data-skin="prism"][data-theme="dark"] .topbar {
+  background: rgba(var(--c-bg), 0.58); backdrop-filter: blur(calc(var(--px-blur) * 0.82)) saturate(150%); -webkit-backdrop-filter: blur(calc(var(--px-blur) * 0.82)) saturate(150%);
+  border-bottom: 0; box-shadow: 0 1px 0 rgba(var(--c-ink), 0.07);
+}
+:root[data-skin="prism"][data-theme="dark"] .topbar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+  background: var(--spectrum); opacity: calc(0.28 * var(--px-rims)); -webkit-mask: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+}
+:root[data-skin="prism"][data-theme="dark"] :is(.side, .sheet, .toolbar, .hc) {
+  background: var(--glass); border: 0; box-shadow: var(--glass-edge), 0 28px 70px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(var(--px-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--px-blur)) saturate(140%);
+}
+/* the side panel and sheets carry a thin spectrum along their top edge: light caught in the glass */
+:root[data-skin="prism"][data-theme="dark"] :is(.side, .sheet) { position: relative; }
+:root[data-skin="prism"][data-theme="dark"] :is(.side, .sheet:not(#overSheet .sheet))::after {
+  content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 1px; pointer-events: none; border-radius: 1px;
+  background: var(--spectrum); opacity: calc(0.42 * var(--px-rims));
+}
+:root[data-skin="prism"][data-theme="dark"] #overSheet .sheet::before { background: var(--spectrum); height: 2px; opacity: min(1, calc(0.4 + 0.6 * var(--px-rims))); }
+:root[data-skin="prism"][data-theme="dark"] .sheet-wrap { background: rgba(var(--c-bg), 0.55); backdrop-filter: blur(6px); }
+
+/* roundness: one dial for every surface (Customise > Interface > Roundness) */
+:root[data-skin="prism"][data-theme="dark"] .side { border-radius: calc(14px * var(--px-radius)); }
+:root[data-skin="prism"][data-theme="dark"] .sheet { border-radius: calc(16px * var(--px-radius)); }
+:root[data-skin="prism"][data-theme="dark"] .toolbar { border-radius: calc(12px * var(--px-radius)); }
+:root[data-skin="prism"][data-theme="dark"] .hc { border-radius: calc(18px * var(--px-radius)); }
+:root[data-skin="prism"][data-theme="dark"] .player { border-radius: calc(10px * var(--px-radius)); }
+:root[data-skin="prism"][data-theme="dark"] .statuscard { border-radius: calc(12px * var(--px-radius)); }
+:root[data-skin="prism"][data-theme="dark"] .btn { border-radius: calc(8px * var(--px-radius)); }
+:root[data-skin="prism"][data-theme="dark"] .btn.small { border-radius: calc(9px * var(--px-radius)); }
+:root[data-skin="prism"][data-theme="dark"] .btn.big { border-radius: calc(12px * var(--px-radius)); }
+
+/* ---------------------------------------------------------------- type: a wide headline face for the few big words */
+:root[data-skin="prism"][data-theme="dark"] .brand { font-family: var(--headline); font-weight: calc(var(--px-headw) + 100); font-size: 18px; letter-spacing: .04em; }
+:root[data-skin="prism"][data-theme="dark"] :is(.sheet h2, .sheethead h2) { font-family: var(--headline); font-weight: var(--px-headw); font-size: 20px; letter-spacing: -0.005em; }
+:root[data-skin="prism"][data-theme="dark"] .st-sechead h3 { font-family: var(--headline); font-weight: var(--px-headw); font-size: 18px; }
+:root[data-skin="prism"][data-theme="dark"] #overSheet .result { font-family: var(--headline); font-style: normal; font-weight: calc(var(--px-headw) + 100); font-size: 34px; letter-spacing: -0.02em; }
+:root[data-skin="prism"][data-theme="dark"] .hh-title { font-family: var(--headline); font-style: normal; font-weight: var(--px-headw); letter-spacing: var(--px-track); font-size: clamp(42px, 5.9vw, 88px); line-height: .98; }
+:root[data-skin="prism"][data-theme="dark"] .hc h3 { font-family: var(--headline); font-weight: var(--px-headw); font-size: 16px; letter-spacing: 0; }
+:root[data-skin="prism"][data-theme="dark"] .hr-num b { font-family: var(--headline); font-weight: calc(var(--px-headw) - 100); font-size: 46px; letter-spacing: -0.04em; }
+
+/* ---------------------------------------------------------------- actions */
+:root[data-skin="prism"][data-theme="dark"] .btn { box-shadow: inset 0 0 0 1px rgba(var(--c-ink), 0.12); background-color: rgba(var(--c-ink), 0.04); }
+:root[data-skin="prism"][data-theme="dark"] .btn:hover { background-color: rgba(var(--c-ink), 0.09); }
+:root[data-skin="prism"][data-theme="dark"] .btn.primary, :root[data-skin="prism"][data-theme="dark"] .hh-cta {
+  background: radial-gradient(120% 140% at 20% 0%, color-mix(in srgb, var(--accent) 78%, #fff) 0%, color-mix(in srgb, var(--accent) 88%, #000) 45%, color-mix(in srgb, var(--accent) 64%, #000) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(200, 215, 255, 0.25), 0 10px 32px rgba(var(--c-accent), 0.42), 0 0 0 1px rgba(var(--c-bg), 0.6);
+}
+:root[data-skin="prism"][data-theme="dark"] .hh-cta { position: relative; isolation: isolate; }
+:root[data-skin="prism"][data-theme="dark"] .hh-cta::after {         /* a spectrum caught along the bottom edge */
+  content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 1px; background: var(--spectrum); opacity: calc(0.75 * var(--px-rims)); border-radius: 1px;
+}
+
+/* ---------------------------------------------------------------- the board: an object made of light */
+:root[data-skin="prism"][data-theme="dark"] .board {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgba(200, 220, 255, 0.22), 0 0 0 7px rgba(var(--c-bg), 0.94), 0 0 0 8px rgba(var(--c-ink), 0.12),
+              0 40px 110px rgba(0, 0, 0, 0.65), -40px -30px 140px -30px rgba(var(--c-glow), calc(0.22 * var(--px-halo))), 50px 40px 150px -30px rgba(var(--c-warm), calc(0.16 * var(--px-halo))),
+              0 0 160px -20px rgba(var(--c-accent), calc(0.26 * var(--px-halo)));
+}
+/* glass squares: a soft sheen on each tile and a hairline of light between them */
+:root[data-tex="prism"] .sq { background-image: linear-gradient(140deg, rgba(255, 255, 255, calc(0.10 * var(--px-sheen, 1))), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, calc(0.07 * var(--px-sheen, 1)))); box-shadow: inset 0 0 0 .5px rgba(var(--c-ink, 180, 225, 255), calc(0.14 * var(--px-lines, 1))); }
+:root[data-tex="prism"] .sq.d { background-image: linear-gradient(140deg, rgba(255, 255, 255, calc(0.06 * var(--px-sheen, 1))), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, calc(0.12 * var(--px-sheen, 1)))); }
+:root[data-skin="prism"][data-theme="dark"] .sq.last::before { box-shadow: inset 0 0 0 1.5px rgba(var(--c-last), 0.55), inset 0 0 22px rgba(var(--c-last), 0.35); }
+:root[data-skin="prism"][data-theme="dark"] .sq.sel::before { box-shadow: inset 0 0 0 1.5px rgba(var(--c-sel), 0.75), inset 0 0 26px rgba(var(--c-sel), 0.45); }
+:root[data-skin="prism"][data-theme="dark"] .sq .dot { box-shadow: 0 0 12px rgba(var(--c-target), 0.6); width: 24%; height: 24%; }
+:root[data-skin="prism"][data-theme="dark"] .evalbar { background: rgb(var(--c-surface)); box-shadow: 0 0 0 1px rgba(var(--c-ink), 0.14); }
+:root[data-skin="prism"][data-theme="dark"] .evalfill { background: linear-gradient(180deg, #FFFFFF, color-mix(in srgb, var(--cyan) 22%, #fff) 70%, color-mix(in srgb, var(--cyan) 42%, #fff)); box-shadow: 0 0 18px rgba(var(--c-glow), 0.35); }
+
+/* ---------------------------------------------------------------- players and clocks */
+:root[data-skin="prism"][data-theme="dark"] .player { background: linear-gradient(90deg, rgba(var(--c-glass), 0.7), rgba(var(--c-glass), 0.25) 70%, transparent); box-shadow: inset 2px 0 0 var(--faint); }
+:root[data-skin="prism"][data-theme="dark"] .player.turn { background: linear-gradient(90deg, rgba(var(--c-turn), 0.13), rgba(var(--c-glass), 0.25) 70%, transparent); box-shadow: inset 2px 0 0 var(--amber); }
+:root[data-skin="prism"][data-theme="dark"] .clock { background: rgba(var(--c-ink), 0.05); border-color: rgba(var(--c-ink), 0.14); }
+:root[data-skin="prism"][data-theme="dark"] .clock.run { background: linear-gradient(180deg, color-mix(in srgb, var(--amber) 72%, #fff), color-mix(in srgb, var(--amber) 90%, #000)); }
+:root[data-skin="prism"][data-theme="dark"] .moves .m.cur { background: rgba(var(--c-accent), 0.85); box-shadow: 0 0 0 1px rgba(var(--c-ink), 0.35), 0 0 18px rgba(var(--c-accent), 0.5); }
+
+/* ---------------------------------------------------------------- Home */
+:root[data-skin="prism"][data-theme="dark"] .hh-bril .hb-board { box-shadow: 0 0 0 1px rgba(200, 220, 255, 0.2), 0 30px 80px rgba(0, 0, 0, .6), -30px -20px 100px -30px rgba(var(--c-glow), calc(0.25 * var(--px-halo))), 40px 30px 110px -30px rgba(var(--c-warm), calc(0.18 * var(--px-halo))); }
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-skin="prism"][data-theme="dark"] :is(.side, .sheet, .toolbar, .hc, .topbar) { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(var(--c-surface)); }
+}
+
+/* ---------------------------------------------------------------- the board's corner marks and its switch-on sweep (features/prism.js) */
+.prism-hud { position: absolute; pointer-events: none; display: none; z-index: 2; }
+:root[data-skin="prism"][data-theme="dark"] .prism-hud { display: block; }
+:root[data-skin="prism"][data-theme="dark"][data-px-hud="off"] .prism-hud { display: none; }
+@media (max-width: 720px) { :root[data-skin="prism"][data-theme="dark"] .prism-hud { display: none; } }
+.prism-hud::before { content: ""; position: absolute; inset: -10px; --c: rgba(var(--c-ink, 180, 220, 255), 0.5); --l: 20px; --w: 1.5px;
+  background:
+    linear-gradient(var(--c), var(--c)) top left / var(--l) var(--w) no-repeat, linear-gradient(var(--c), var(--c)) top left / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / var(--l) var(--w) no-repeat, linear-gradient(var(--c), var(--c)) top right / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / var(--l) var(--w) no-repeat, linear-gradient(var(--c), var(--c)) bottom left / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / var(--l) var(--w) no-repeat, linear-gradient(var(--c), var(--c)) bottom right / var(--w) var(--l) no-repeat; }
+.prism-sweep { position: absolute; left: 0; right: 0; top: 0; height: 22%; z-index: 6; pointer-events: none; opacity: 0;
+  background: linear-gradient(180deg, transparent, rgba(var(--c-glow, 94, 240, 255), 0.10) 70%, color-mix(in srgb, rgb(var(--c-glow, 94, 240, 255)) 45%, rgba(255, 255, 255, 0.55)) 98%, transparent);
+  mix-blend-mode: screen; }
+.prism-sweep::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--spectrum, linear-gradient(90deg, #5EF0FF, #9B7BFF, #FF5FA8)); opacity: .9; }
+.prism-sweep.go { animation: prismsweep 1.15s cubic-bezier(.45, 0, .2, 1) both; }
+@keyframes prismsweep { 0% { opacity: 0; transform: translateY(-100%); } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(460%); } }
+@media (prefers-reduced-motion: reduce) { .prism-sweep { display: none; } }
+:root[data-skin="prism"][data-theme="dark"] .hh-bril figcaption { background: rgba(var(--c-bg), 0.55); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: calc(14px * var(--px-radius)); padding: 8px 10px; box-shadow: inset 0 0 0 1px rgba(var(--c-ink), 0.1); }
+/* the board under the lamp: a stronger pool of light, and a faint spectrum washed across the glass */
+:root[data-skin="prism"][data-theme="dark"] .lamp {
+  background:
+    radial-gradient(circle at var(--lx, 18%) var(--ly, -32%), rgba(var(--lamp-rgb, 255, 236, 206), calc(.85 * var(--lamp-k, 1))), rgba(var(--lamp-rgb, 255, 236, 206), calc(.24 * var(--lamp-k, 1))) calc(24% * var(--px-pool, 1)), rgba(0, 0, 0, 0) calc(48% * var(--px-pool, 1)), rgba(var(--c-bg), .42) 115%),
+    linear-gradient(135deg, rgba(var(--c-glow), .16), rgba(var(--c-glow), 0) 38%, rgba(var(--c-glow2), 0) 62%, rgba(var(--c-warm), .13));
+}

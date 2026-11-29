@@ -1,0 +1,51 @@
+/* The lamp over the board and the pointer glints (features/light.js). */
+
+/* a pool of light on the squares: brighter under the lamp, a little darker toward the far edges */
+.lamp { position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; display: none;
+  background: radial-gradient(circle at var(--lx, 18%) var(--ly, -32%), rgba(var(--lamp-rgb, 255, 236, 206), calc(.72 * var(--lamp-k, 1))), rgba(var(--lamp-rgb, 255, 236, 206), calc(.2 * var(--lamp-k, 1))) calc(22% * var(--px-pool, 1)), rgba(0, 0, 0, 0) calc(46% * var(--px-pool, 1)), rgba(0, 6, 30, .32) 112%);
+  mix-blend-mode: soft-light; }
+:root[data-lamp="pointer"] .lamp, :root[data-lamp="fixed"] .lamp { display: block; }
+/* the glare: a small bright reflection of the lamp on the board's lacquer */
+.lamp::after { content: ""; position: absolute; inset: 0; border-radius: inherit; mix-blend-mode: screen;
+  background: radial-gradient(ellipse 9% 6% at var(--lx, 18%) var(--ly, -32%), rgba(var(--lamp-rgb, 255, 236, 206), calc(.16 * var(--lamp-k, 1))), rgba(var(--lamp-rgb, 255, 236, 206), calc(.05 * var(--lamp-k, 1))) 55%, transparent 100%); }
+:root[data-theme="light"] .lamp { opacity: .8; }
+/* the lamp draws its own shadows, so pieces slide without the stock one flickering in */
+:root[data-lamp="pointer"] .pc, :root[data-lamp="fixed"] .pc { transition: transform var(--anim) cubic-bezier(.25,.8,.3,1), opacity var(--anim), filter .12s linear; }
+:root[data-lamp="pointer"] .pc.drag, :root[data-lamp="fixed"] .pc.drag { transition: filter .12s linear; }
+
+/* a glint that follows the mouse over cards, tiles and buttons: a soft wash inside and a brighter rim near the pointer */
+.glint { position: fixed; z-index: 9000; pointer-events: none; opacity: 0; transition: opacity .25s ease;
+  background: radial-gradient(var(--gs, 260px) circle at var(--gx, 50%) var(--gy, 50%), rgba(150, 200, 255, .10), transparent 62%);
+  mix-blend-mode: screen; }
+.glint::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  background: radial-gradient(calc(var(--gs, 260px) * .7) circle at var(--gx, 50%) var(--gy, 50%), rgba(170, 215, 255, .75), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+.glint.on { opacity: 1; }
+:root[data-theme="light"] .glint { mix-blend-mode: normal; background: radial-gradient(var(--gs, 260px) circle at var(--gx, 50%) var(--gy, 50%), rgba(58, 130, 255, .07), transparent 62%); }
+:root[data-theme="light"] .glint::before { background: radial-gradient(calc(var(--gs, 260px) * .7) circle at var(--gx, 50%) var(--gy, 50%), rgba(58, 130, 255, .55), transparent 70%); }
+
+/* the Home board leans toward the mouse, with a sheen across its glass */
+.hb-board { transition: transform .5s cubic-bezier(.2, .8, .2, 1); transform-style: preserve-3d; will-change: transform; }
+.hb-board.tilting { transition: transform .12s linear; }
+.hb-board::before { content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .4s;
+  background: radial-gradient(circle at var(--sx, 50%) var(--sy, 50%), rgba(255, 255, 255, .22), transparent 55%); mix-blend-mode: soft-light; }
+.hb-board.tilting::before { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) { .hb-board { transform: none !important; } .glint { transition: none; } }
+
+/* ---------------------------------------------------------------- 3D scenes (features/stage3d.js) */
+.home3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent 100%); mask-image: linear-gradient(180deg, #000 60%, transparent 100%); }
+:root[data-three="on"][data-rt="on"] .home3d { display: block; }
+:root[data-three="on"][data-rt="on"] .home-hero::before { display: none; }
+.home-inner { position: relative; z-index: 1; }
+.burst3d { position: fixed; z-index: 45; pointer-events: none; display: none; }
+.over3d { display: block; width: calc(100% + 52px); height: 190px; margin: -26px -26px 6px; }
+:root[data-three="on"] #overSheet .trophy { display: none; }
+:root[data-three="off"] .over3d { display: none; }
+@media (max-width: 480px) { .over3d { height: 150px; } }
+
+/* ---------------------------------------------------------------- Prism pieces, ray-traced live (features/crystal.js) */
+.crystal { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; display: none; border-radius: inherit; }
+.board.crystal-on .pc > svg { visibility: hidden; }

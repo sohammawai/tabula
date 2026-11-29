@@ -1,0 +1,113 @@
+/* The evaluation bar (app.js: renderEval). White's share fills from White's side; a glowing edge divides the two
+   and the number rides on it, inside the larger side; ticks mark level and about one, two and five pawns; the edge
+   turns gold for a forced mate; a move that swings the evaluation leaves a fading band from where it was.
+   Hover or focus the bar for the details card beside it. --e: the edge's height from the bottom (0 to 1). */
+.boardrow { position: relative; }
+.evalbar { --edge: var(--accent); --up: 80, 200, 255; --down: 255, 90, 140; cursor: help; outline: none; isolation: isolate; }
+.evalbar:focus-visible { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px var(--accent-soft); }
+.evalfill { z-index: 1; background: linear-gradient(90deg, #E4E9F2, #FFFFFF 46%, #E9EDF5); transition: none !important; }   /* moved by a spring in app.js */
+.evalfill::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--edge); box-shadow: 0 0 8px 1px var(--edge); transition: background .3s, box-shadow .3s; }
+.evalbar.flip .evalfill::before { top: auto; bottom: -1px; }
+.evalbar.mate { --edge: #FFC44D; }
+.evalbar.swing .evalfill::before { animation: evalflash 1s ease-out; }
+@keyframes evalflash { 0% { height: 4px; box-shadow: 0 0 22px 7px var(--edge); } 100% { height: 2px; box-shadow: 0 0 8px 1px var(--edge); } }
+
+.evalticks { position: absolute; inset: 0; z-index: 2; pointer-events: none; mix-blend-mode: difference; }
+.evalticks i { position: absolute; left: 0; width: 5px; height: 1px; bottom: var(--t); background: #fff; opacity: .32; }
+.evalticks i:nth-child(n+5) { left: auto; right: 0; }
+.evalticks i.mid { width: 100%; opacity: .22; }
+
+.evalswing { position: absolute; left: 0; right: 0; z-index: 2; bottom: var(--lo, 50%); height: calc(var(--hi, 50%) - var(--lo, 50%)); opacity: 0; pointer-events: none; }
+.evalbar.flip .evalswing { bottom: auto; top: var(--lo, 50%); }
+.evalswing.up { background: linear-gradient(90deg, rgba(var(--up), .35), rgba(var(--up), .7), rgba(var(--up), .35)); }
+.evalswing.down { background: linear-gradient(90deg, rgba(var(--down), .35), rgba(var(--down), .7), rgba(var(--down), .35)); }
+
+.evaltext { z-index: 3; bottom: clamp(4px, calc(var(--e, .5) * 100% + 5px), calc(100% - 17px)); top: auto; color: #EEF1F7; letter-spacing: -.02em;
+  transition: color .3s; }
+.evaltext.below { bottom: clamp(4px, calc(var(--e, .5) * 100% - 17px), calc(100% - 17px)); }
+.evaltext.onw { color: #1E2230; }
+.evalbar.mate .evaltext { color: #FFC44D; }
+.evalbar.mate .evaltext.onw { color: #9A6A00; }
+
+.evalcard { position: absolute; left: 32px; z-index: 40; bottom: clamp(0px, calc(var(--e, .5) * 100% - 60px), calc(100% - 230px)); width: 210px; padding: 10px 12px;
+  border-radius: 10px; background: var(--surface); color: var(--text); font-size: 12.5px; line-height: 1.35; pointer-events: none;
+  box-shadow: 0 0 0 1px var(--sep), 0 16px 44px rgba(0, 0, 0, .45); opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .15s; }
+.evalbar:hover + .evalcard, .evalbar:focus-visible + .evalcard { opacity: 1; transform: none; }
+.evalbar.off + .evalcard { display: none; }
+.evalcard .h { display: block; font-size: 13px; }
+.evalcard .g { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; margin-top: 6px; color: var(--muted); }
+.evalcard .g b { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Prism: smoked glass, a crystal fill and an edge of light in the palette's colours */
+:root[data-skin="prism"][data-theme="dark"] .evalbar { --edge: var(--cyan); --up: var(--c-glow); --down: var(--c-warm);
+  background: linear-gradient(90deg, rgb(var(--c-surface)), rgb(var(--c-surface2)) 50%, rgb(var(--c-surface))); box-shadow: 0 0 0 1px rgba(var(--c-ink), .16); }
+:root[data-skin="prism"][data-theme="dark"] .evalbar.mate { --edge: var(--amber); }
+:root[data-skin="prism"][data-theme="dark"] .evalfill { background: linear-gradient(90deg, color-mix(in srgb, var(--cyan) 14%, #fff), #fff 46%, color-mix(in srgb, var(--cyan) 22%, #fff)); box-shadow: none; }
+:root[data-skin="prism"][data-theme="dark"] .evalcard { background: var(--glass); backdrop-filter: blur(var(--px-blur)); -webkit-backdrop-filter: blur(var(--px-blur)); box-shadow: var(--glass-edge), 0 16px 44px rgba(0, 0, 0, .5); }
+
+@media (prefers-reduced-motion: reduce) { .evaltext, .evalcard, .evalfill::before { transition: none; } .evalbar.swing .evalfill::before { animation: none; } }
+/* a little wider than before, so the number fits and the edge reads at a glance */
+.evalbar { width: 26px; border-radius: 7px; }
+.evaltext { font-size: 10.5px; font-weight: 800; }
+@media (max-width: 720px) { .evalbar { width: 20px; } .evaltext { font-size: 9px; } .evalcard { display: none; } }
+
+/* ---------------------------------------------------------------- the finer things
+   The margin: hatched from the best move's evaluation to the second-best's. A wide band means only one move
+   keeps the evaluation; a thin one means there are several good moves. */
+.evalmargin { position: absolute; left: 3px; right: 3px; z-index: 2; bottom: var(--lo, 50%); height: calc(var(--hi, 50%) - var(--lo, 50%)); opacity: 0; pointer-events: none;
+  border-radius: 2px; transition: opacity .4s;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--edge) 55%, transparent) 0 2px, transparent 2px 5px);
+  -webkit-mask: linear-gradient(90deg, #000, rgba(0, 0, 0, .55) 50%, #000); mask: linear-gradient(90deg, #000, rgba(0, 0, 0, .55) 50%, #000); }
+.evalbar.flip .evalmargin { bottom: auto; top: var(--lo, 50%); }
+/* a slow sheen of light travelling through the bar (full effects only) */
+.evalbar.ev-fx .evalfill::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background: linear-gradient(180deg, transparent 0 42%, color-mix(in srgb, var(--edge) 28%, transparent) 50%, transparent 58% 100%) 0 0 / 100% 320%;
+  animation: evalsheen 7s linear infinite; }
+@keyframes evalsheen { from { background-position: 0 100%; } to { background-position: 0 0%; } }
+/* the lead changed hands: the level line flares and the whole bar breathes once */
+.evalbar.cross .evalticks i.mid { animation: evalcross 1.4s ease-out; }
+.evalbar.cross { animation: evalbreathe 1.4s ease-out; }
+@keyframes evalcross { 0% { opacity: 1; height: 3px; box-shadow: 0 0 12px 3px #fff; } 100% { opacity: .22; height: 1px; box-shadow: none; } }
+@keyframes evalbreathe { 0% { box-shadow: 0 0 0 1px var(--edge), 0 0 26px 2px var(--edge); } 100% { box-shadow: 0 0 0 1px var(--sep); } }
+/* a forced mate: gold through the mating side */
+.evalbar.mate:not(.mate-b) .evalfill { background: linear-gradient(90deg, #FFE5A0, #FFF7DE 46%, #FFE09A); }
+.evalbar.mate-b { background: linear-gradient(90deg, #241904, #3A2908 50%, #241904) !important; }
+/* the edge's light spills onto the board's frame beside it */
+.evalglow { position: absolute; left: 6px; width: 64px; height: 64px; bottom: calc(var(--e, .5) * 100% - 32px); z-index: 3; pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 50%, transparent), transparent); opacity: .55; transition: opacity .4s; }
+:root[data-skin="prism"][data-theme="dark"] .evalglow { background: radial-gradient(closest-side, color-mix(in srgb, var(--cyan) 55%, transparent), transparent); }
+.boardrow.ev-mate .evalglow { background: radial-gradient(closest-side, rgba(255, 196, 77, .6), transparent); }
+.evalbar.off ~ .evalglow, :root[data-theme="light"] .evalglow { opacity: 0; }
+@media (max-width: 720px) { .evalglow { display: none; } }
+.evalcard .g b i { font-style: normal; color: var(--muted); font-weight: 600; margin-left: 4px; }
+@media (prefers-reduced-motion: reduce) { .evalbar.ev-fx .evalfill::after { animation: none; display: none; } .evalbar.cross, .evalbar.cross .evalticks i.mid { animation: none; } }
+
+.evalbar { cursor: pointer; }
+/* the card: win / draw / loss, and the game so far */
+.evalcard .tri { display: flex; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; gap: 1px; }
+.evalcard .tri i:nth-child(1) { background: #F2F4F8; } .evalcard .tri i:nth-child(2) { background: #8A93A8; } .evalcard .tri i:nth-child(3) { background: #23262F; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); }
+.evalcard .spark { display: block; margin-top: 8px; border-radius: 6px; background: rgba(20, 24, 36, .55); }
+.evalcard .spark path { fill: rgba(240, 244, 250, .85); }
+.evalcard .spark line { stroke: rgba(160, 170, 190, .5); stroke-dasharray: 3 4; }
+.evalcard .spark line.now { stroke: var(--accent); stroke-dasharray: none; stroke-width: 1.5; }
+.evalcard .spark circle { fill: var(--accent); stroke: #fff; stroke-width: 1.2; }
+:root[data-skin="prism"][data-theme="dark"] .evalcard .spark line.now { stroke: var(--cyan); }
+:root[data-skin="prism"][data-theme="dark"] .evalcard .spark circle { fill: var(--cyan); }
+.evalcard .hint { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
+
+/* Mr. Brilliant's own evaluation: an orange mark across the bar, and his number beside it */
+.evalbrill { position: absolute; left: 0; right: 0; height: 3px; z-index: 4; pointer-events: none; background: #ffad45;
+  bottom: calc(var(--b, .5) * 100% - 1.5px); box-shadow: 0 0 0 1px rgba(0, 0, 0, .35), 0 0 8px rgba(255, 173, 69, .8); transition: bottom .45s cubic-bezier(.3, .7, .2, 1); }
+.evalbar.flip .evalbrill { bottom: auto; top: calc(var(--b, .5) * 100% - 1.5px); transition-property: top; }
+.evalbrill[hidden], .evalbrilltag[hidden] { display: none; }
+.evalbrilltag { position: absolute; right: calc(100% + 6px); z-index: 5; bottom: clamp(0px, calc(var(--be, .5) * 100% - 10px), calc(100% - 20px));
+  display: flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 6px; border-radius: 999px; white-space: nowrap;
+  font-size: 11px; font-weight: 800; color: #1E1408; background: #ffad45; box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  transition: bottom .45s cubic-bezier(.3, .7, .2, 1); cursor: help; }
+.evalbrilltag i { width: 6px; height: 6px; border-radius: 50%; background: #1E1408; }
+.evalbar.off ~ .evalbrilltag { display: none; }
+.evalcard .ec-brill { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sep); }
+.evalcard .ec-brill i { width: 8px; height: 8px; border-radius: 50%; background: #ffad45; flex: none; }
+.evalcard .ec-brill b { margin-left: auto; color: #ffad45; }
+@media (max-width: 720px) { .evalbrilltag { display: none; } }
+@media (prefers-reduced-motion: reduce) { .evalbrill, .evalbrilltag { transition: none; } }

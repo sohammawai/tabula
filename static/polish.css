@@ -1,0 +1,98 @@
+/* Polish: loaded last. Accessible accent shades, one focus style, calmer motion, and the small
+   layout fixes found in the interface audit (desktop and phone). */
+
+/* ---------------------------------------------------------------- accent shades that pass contrast
+   --accent stays the decorative colour; filled controls with white text use --accent-strong, and
+   accent-coloured text on dark surfaces uses --accent-text (both follow a custom accent too). */
+:root { --accent-strong: color-mix(in srgb, var(--accent) 78%, #000); --accent-text: color-mix(in srgb, var(--accent) 82%, #000); }
+:root[data-theme="dark"], :root:not([data-theme]) { --accent-text: color-mix(in srgb, var(--accent) 62%, #fff); }
+.chips button.on, .st-preset .acts button.primary, .mb-book .fam .chip.on, .chip.why.on, .seg button.on, .colorpick button.on { background: var(--accent-strong); }
+.seg button.on { color: #fff; }
+.btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #000), var(--accent-strong)); }
+.st-nav button.on, .hc-link, .hl-ic { color: var(--accent-text); }
+.moves .empty { color: var(--muted); }
+.glabel { color: var(--muted); }
+.glabel .count { color: var(--muted); }
+.histtabs button span { opacity: .72; }
+.histtabs button.on span { opacity: .9; }
+/* light theme: the few coloured words that were too pale on white */
+:root[data-theme="light"] .btn.danger { color: #C62828; }
+:root[data-theme="light"] .botline.sfl .blh b { color: #0B6E96; }
+:root[data-theme="light"] .bothero .hn em { color: #3F4867; }
+/* locked ladder rungs: the avatar greys out, the words stay readable */
+.rung.locked { opacity: 1; }
+.rung.locked .bav { opacity: .45; }
+.rung.locked .rb b { color: var(--muted); }
+
+/* ---------------------------------------------------------------- one focus style everywhere (components may refine it) */
+:where(button, [role="button"], a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+:where(.sq):focus-visible { outline-offset: -3px; }
+
+/* ---------------------------------------------------------------- sheets: the backdrop fades in with the sheet */
+.sheet-wrap:not([hidden]) { animation: wrapin .2s ease-out both; }
+@keyframes wrapin { from { background-color: transparent; backdrop-filter: none; } }
+
+/* ---------------------------------------------------------------- player bars on narrow screens: for its few seconds the
+   bot's line takes the place of its name and status, instead of squeezing them or covering the board */
+.pname .lvl { white-space: nowrap; }
+@media (max-width: 720px) {
+  .player { position: relative; }
+  .player .say { position: absolute; left: 62px; right: 10px; top: 50%; translate: 0 -50%; max-width: none; z-index: 3; pointer-events: none;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+    background-color: var(--surface2); box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
+    /* vertical room comes from clear borders, so the clamp cuts cleanly after the second line */
+    padding: 0 11px; border: 0 solid transparent; border-block-width: 6px; outline: 1px solid var(--sep); outline-offset: -1px; }
+  .player.brilliant-bot .say { background: linear-gradient(120deg, rgba(26, 155, 240, .16), transparent 70%), var(--surface2); border-color: transparent; outline-color: rgba(26, 155, 240, .5); }
+  .player:has(.clock:not([hidden])) .say { right: 134px; }
+  .player .say[hidden] { display: none; }
+  /* one line each, cut with an ellipsis; a zero basis keeps long words from widening the whole stage */
+  .player .pinfo { flex: 1 1 0; width: 0; min-width: 0; }
+  .player .psub, .player .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* ---------------------------------------------------------------- settings: on a phone the section's note goes under its title */
+.st-sechead h3 { white-space: nowrap; }
+@media (max-width: 560px) { .st-sechead { flex-direction: column; align-items: stretch; gap: 3px; } }
+
+/* ---------------------------------------------------------------- opening trainer: the colour tabs keep one line each */
+.tr-top .histtabs { flex: 1 1 260px; margin-bottom: 0; }
+.tr-top .histtabs button { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- move feedback on the board
+   The badge sits on the destination square's top-right corner, a little over the edge, and stays inside the board on
+   the right-hand file and the top rank (the board clips anything outside it). The offset uses `translate`, so the pop
+   animation's `transform` no longer wipes it out. */
+.badge { transform: none; translate: -68% -32%; }
+.badge.er { translate: calc(-100% - 3px) -32%; }
+.badge.et { translate: -68% 3px; }
+.badge.er.et { translate: calc(-100% - 3px) 3px; }
+
+/* ---------------------------------------------------------------- motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet-wrap:not([hidden]), .puzzle, .whycard { animation: none !important; }
+  * { scroll-behavior: auto !important; }
+}
+
+/* the search tree on the analysis board (app.js: paintTree): under the normal arrows, fading in and out */
+:root { --tree-a: #2F8CFF; --tree-b: #E8466A; }
+:root[data-skin="prism"][data-theme="dark"] { --tree-a: var(--cyan); --tree-b: var(--rose); }
+#treeArrows { z-index: 19; }
+#treeArrows g { transition: opacity .35s ease; }
+.treectl { display: grid; grid-template-columns: auto minmax(0, 1fr) 2.6em; align-items: center; gap: 6px 10px; margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--fill); font-size: 13px; }
+.treectl label { display: contents; }
+.treectl label span { color: var(--muted); font-weight: 600; }
+.treectl input[type="range"] { width: 100%; accent-color: var(--accent); }
+.treectl b { text-align: right; font-variant-numeric: tabular-nums; }
+.treenote { grid-column: 1 / -1; margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+#treeBtn.on { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (prefers-reduced-motion: reduce) { #treeArrows g { transition: none; } }
+.treectl[hidden] { display: none; }
+#ovBtn.on { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+/* Watch: Live analysis strength */
+.ovctl { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--fill); font-size: 13px; }
+.ovctl[hidden] { display: none; }
+.ovseg { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ovseg span { color: var(--muted); font-weight: 600; margin-right: 6px; }
+.ovseg button { padding: 5px 11px; border: 0; border-radius: 8px; background: var(--fill2); color: var(--muted); font: 600 12.5px/1.2 var(--font, inherit); cursor: pointer; }
+.ovseg button.on { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+.ovctl .treenote { margin-top: 8px; }
