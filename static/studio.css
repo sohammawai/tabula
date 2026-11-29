@@ -1,0 +1,171 @@
+/* Customise (features/studio.js): a glass inspector that floats beside the board, so every change is seen as it is
+   made. On a phone it is a sheet along the bottom, under the board. It takes the Prism tokens when they exist and
+   the theme's own surfaces otherwise. */
+
+.studio { position: fixed; z-index: 95; top: calc(var(--topbar-h, 57px) + 10px); right: 14px; width: 372px;
+  max-height: calc(100dvh - var(--topbar-h, 57px) - 24px); display: flex; flex-direction: column; color: var(--text); font-size: 13px;
+  background: var(--glass, var(--surface)); border-radius: calc(16px * var(--px-radius, 1));
+  box-shadow: var(--glass-edge, 0 0 0 1px var(--sep)), 0 30px 90px rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(var(--px-blur, 22px)) saturate(140%); backdrop-filter: blur(var(--px-blur, 22px)) saturate(140%);
+  animation: sxin .26s cubic-bezier(.2, .9, .25, 1.04); }
+.studio[hidden] { display: none; }
+.studio.moved { right: auto; }
+.studio.dragging { animation: none; transition: none; box-shadow: var(--glass-edge, 0 0 0 1px var(--sep)), 0 40px 110px rgba(0, 0, 0, 0.65); }
+.studio::after { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 1px; pointer-events: none; background: var(--spectrum, var(--accent)); opacity: calc(0.5 * var(--px-rims, 1)); }
+@keyframes sxin { from { opacity: 0; transform: translateY(-6px) scale(.985); } to { opacity: 1; transform: none; } }
+
+.sx-head, .sx-tabs, .sx-foot { flex: none; }
+.sx-head { display: flex; align-items: center; gap: 6px; padding: 12px 8px 8px 16px; cursor: grab; user-select: none; touch-action: none; }
+.studio.dragging .sx-head { cursor: grabbing; }
+.sx-head h2 { margin: 0; flex: 1; font-family: var(--headline, var(--display, inherit)); font-weight: var(--px-headw, 700); font-size: 17px; letter-spacing: 0; }
+.sx-acts { display: flex; gap: 2px; }
+.sx-ico { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+.sx-ico:hover:not(:disabled) { background: var(--fill2); color: var(--text); }
+.sx-ico:disabled { opacity: .32; cursor: default; }
+.sx-ico svg, .sx-tabs svg, .sx-r svg, .sx-look .del svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.sx-ico svg { width: 18px; height: 18px; }
+.studio :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.sx-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 0 8px 8px; border-bottom: 1px solid var(--sep); }
+.sx-tabs button { display: grid; justify-items: center; gap: 3px; padding: 7px 2px 6px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: 600 11px/1.1 var(--font, inherit); cursor: pointer; min-width: 0; }
+.sx-tabs button svg { width: 19px; height: 19px; }
+.sx-tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-tabs button:hover { color: var(--text); background: var(--fill); }
+.sx-tabs button[aria-selected="true"] { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.sx-tabs button[aria-selected="true"] svg { color: var(--accent); }
+
+.sx-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 16px; scrollbar-width: thin; outline: none; }
+.sx-foot { display: flex; gap: 6px; justify-content: space-between; padding: 10px 12px 12px; border-top: 1px solid var(--sep); }
+.sx-foot [hidden] { display: none; }
+.sx-foot [data-act="all"] { margin-left: auto; }
+.studio.min .sx-tabs, .studio.min .sx-body, .studio.min .sx-foot { display: none; }
+.studio.min .sx-head { padding-bottom: 12px; }
+
+.sx-group { padding: 14px 0 4px; }
+.sx-group + .sx-group { border-top: 1px solid var(--sep); }
+.sx-group h3 { margin: 0 0 2px; font-size: 12.5px; font-weight: 700; color: var(--text); letter-spacing: .01em; }
+
+/* a row: the name (with a reset beside it once changed), a line of help, the control */
+.sx-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lab ctl" "help help"; align-items: center; column-gap: 10px; padding: 8px 0; }
+.sx-lab { grid-area: lab; display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 26px; }
+.sx-name { font-weight: 600; font-size: 13px; color: var(--text); }
+.sx-help { grid-area: help; margin: 2px 0 0; font-size: 11.5px; line-height: 1.38; color: var(--muted); }
+.sx-group > .sx-help { margin: 2px 0 8px; }
+.sx-ctl { grid-area: ctl; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.sx-row.wide { grid-template-columns: minmax(0, 1fr); grid-template-areas: "lab" "help" "ctl"; }
+.sx-row.wide .sx-ctl { justify-content: flex-start; margin-top: 7px; }
+.sx-row.nolab { grid-template-areas: "help" "ctl"; padding-top: 2px; }
+.sx-row.nolab .sx-ctl { margin-top: 4px; }
+.sx-row.sx-t-rng { grid-template-areas: "lab val" "help help" "ctl ctl"; }
+.sx-row.sx-t-rng .sx-ctl { display: contents; }
+.sx-row.sx-t-rng input[type="range"] { grid-area: ctl; }
+.sx-row.sx-t-rng output { grid-area: val; justify-self: end; }
+.sx-r { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--accent); cursor: pointer; }
+.sx-r svg { width: 14px; height: 14px; }
+.sx-r:hover { background: var(--accent-soft); }
+
+/* sliders: the track fills to the thumb, and a tick marks the standard value */
+.studio input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 3px 0 0; background: transparent; cursor: pointer; }
+.studio input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px;
+  background: linear-gradient(90deg, transparent calc(var(--d, -10%) - 1px), color-mix(in srgb, var(--text) 55%, transparent) calc(var(--d, -10%) - 1px) calc(var(--d, -10%) + 1px), transparent calc(var(--d, -10%) + 1px)) 0 -3px / 100% 10px no-repeat,
+              linear-gradient(90deg, var(--accent) var(--p, 50%), var(--fill2) var(--p, 50%)); }
+.studio input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 4px var(--accent-soft); }
+.studio input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--fill2); }
+.studio input[type="range"]::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--accent); }
+.studio input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 4px var(--accent-soft); }
+.studio input[type="range"]:focus-visible { outline: none; }
+.studio input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft), 0 2px 8px rgba(0, 0, 0, 0.45); }
+.studio input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft); }
+.studio output { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+
+/* colours: the swatch opens the system picker; the code can be typed */
+.sx-col { display: flex; align-items: center; gap: 6px; }
+.sx-col input[type="color"] { -webkit-appearance: none; appearance: none; width: 30px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.3); flex: none; }
+.sx-col input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.sx-col input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
+.sx-col input[type="color"]::-moz-color-swatch { border: 0; border-radius: 8px; }
+.sx-hex { width: 82px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--sep); background: var(--fill); color: var(--text); font: 600 12px/1.2 var(--font, inherit); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.sx-hex.std { color: var(--muted); }
+.sx-hex:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.sx-two { display: flex; gap: 16px; }
+.sx-two .sx-col span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+
+/* switches */
+.sx-switch { position: relative; width: 38px; height: 22px; flex: none; }
+.sx-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.sx-switch i { position: absolute; inset: 0; border-radius: 22px; background: var(--fill2); box-shadow: inset 0 0 0 1px var(--sep); transition: background .15s; pointer-events: none; }
+.sx-switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); transition: transform .18s cubic-bezier(.3, .7, .3, 1); }
+.sx-switch input:checked + i { background: var(--accent); box-shadow: none; }
+.sx-switch input:checked + i::after { transform: translateX(16px); }
+.sx-switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* choices */
+.sx-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.sx-chips button { padding: 5px 10px; border-radius: 8px; border: 0; background: var(--fill); color: var(--muted); font: 600 12px/1.2 var(--font, inherit); cursor: pointer; box-shadow: inset 0 0 0 1px var(--sep); }
+.sx-chips button:hover { color: var(--text); }
+.sx-chips button.on { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* every board, as a strip of two-square swatches */
+.sx-boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 6px; width: 100%; }
+.sx-boards button { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 7px; cursor: pointer; overflow: hidden; background: linear-gradient(135deg, var(--l) 50%, var(--d) 50%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.sx-boards button.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.sx-boards em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-weight: 800; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+
+/* crystal materials (also in Settings > Crystal pieces) */
+.st-mats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; width: 100%; }
+.st-mats button { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 10px; border: 0; background: var(--fill); color: var(--text); font: 600 12px/1.25 var(--font, inherit); text-align: left; cursor: pointer; box-shadow: inset 0 0 0 1px var(--sep); }
+.st-mats button:hover { background: var(--fill2); }
+.st-mats button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.st-mats .gems { display: flex; flex: none; }
+.st-mats .gems i { width: 17px; height: 17px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff 0 7%, var(--c) 26%, var(--t) 66%, color-mix(in srgb, var(--t) 55%, #000)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), 0 0 8px color-mix(in srgb, var(--c) 45%, transparent); }
+.st-mats .gems i + i { margin-left: -5px; }
+
+/* notes that explain why something will not show, with the fix */
+.sx-note { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--sep); display: grid; gap: 8px; justify-items: start; }
+.sx-note p { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+
+/* looks: a small scene for each, its board, its two kinds of glass and its spectrum */
+.sx-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; margin-top: 8px; }
+.sx-look { position: relative; min-width: 0; }
+.sx-look > button { width: 100%; display: grid; gap: 6px; padding: 0; border: 0; background: none; color: var(--muted); font: 600 11.5px/1.2 var(--font, inherit); text-align: center; cursor: pointer; }
+.sx-look > button b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-look > button:hover b, .sx-look.on > button b { color: var(--text); }
+.sx-lp { position: relative; display: block; aspect-ratio: 1.12; border-radius: 12px; overflow: hidden; background: radial-gradient(120% 90% at 70% 0%, color-mix(in srgb, var(--s2) 30%, var(--bg)), var(--bg) 70%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); transition: transform .2s; }
+.sx-look > button:hover .sx-lp { transform: translateY(-1px); }
+.sx-look.on .sx-lp { box-shadow: 0 0 0 2px var(--accent), 0 6px 22px color-mix(in srgb, var(--accent) 35%, transparent); }
+.sx-lp .b { position: absolute; left: 4%; right: 4%; bottom: -8%; height: 62%; transform: perspective(90px) rotateX(52deg); transform-origin: 50% 100%;
+  background: repeating-conic-gradient(var(--l) 0 25%, var(--d) 0 50%) 0 0 / 25% 25%; opacity: .9; }
+.sx-lp .g { position: absolute; bottom: 28%; width: 22%; aspect-ratio: .62; border-radius: 50% 50% 46% 46% / 62% 62% 38% 38%; }
+.sx-lp .g.w { left: 26%; background: radial-gradient(70% 55% at 40% 30%, #fff 0 6%, var(--wc) 30%, var(--wt) 68%, color-mix(in srgb, var(--wt) 50%, #000)); box-shadow: 0 0 14px color-mix(in srgb, var(--wc) 55%, transparent); }
+.sx-lp .g.k { right: 26%; background: radial-gradient(70% 55% at 40% 30%, color-mix(in srgb, #fff 60%, var(--bc)) 0 5%, var(--bc) 24%, var(--bt) 60%, color-mix(in srgb, var(--bt) 40%, #000)); box-shadow: 0 0 12px color-mix(in srgb, var(--bc) 50%, transparent); }
+.sx-lp .s { position: absolute; left: 10%; right: 10%; top: 12%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--s1), var(--s2) 28%, var(--s3) 52%, var(--s4) 76%, var(--s5)); opacity: .9; }
+.sx-look .del { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.sx-look .del svg { width: 12px; height: 12px; }
+.sx-look:hover .del, .sx-look .del:focus-visible { opacity: 1; }
+@media (hover: none) { .sx-look .del { opacity: 1; } }
+.sx-line { display: flex; gap: 6px; margin-top: 8px; }
+.sx-line input[type="text"], .sx-line input:not([type]) { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--sep); background: var(--fill); color: var(--text); font: inherit; font-size: 13px; }
+
+/* the way in, in the top bar */
+#hStudio.on { color: var(--accent); background: var(--accent-soft); }
+
+/* on a phone: a sheet along the bottom, its tabs and buttons on one line so the board above keeps the room */
+@media (max-width: 720px) {
+  .studio, .studio.moved { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: min(46dvh, 440px); border-radius: calc(18px * var(--px-radius, 1)) calc(18px * var(--px-radius, 1)) 0 0; animation-name: sxup;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tabs acts" "body body" "foot foot"; }
+  .sx-head { display: contents; }
+  .sx-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sx-acts { grid-area: acts; align-self: center; padding: 6px 6px 0 0; }
+  .sx-acts .sx-ico { width: 34px; height: 34px; }
+  .sx-tabs { grid-area: tabs; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 6px 2px 4px 8px; border-bottom: 0; gap: 0; }
+  .sx-tabs button { padding: 8px 0; }
+  .sx-tabs button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sx-body { grid-area: body; border-top: 1px solid var(--sep); }
+  .sx-foot { grid-area: foot; padding: 6px 10px 8px; }
+  .studio.min { grid-template-rows: auto; grid-template-areas: "tabs acts"; }
+  .studio.min .sx-tabs { display: grid; }
+  #hStudio { display: none; }
+}
+@keyframes sxup { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .studio { animation: none; } .sx-switch i::after, .sx-lp { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { .studio { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); } }

@@ -17,6 +17,7 @@
   T.hub = {
     add(t) { tiles.push(t); tiles.sort((a, b) => (a.order || 50) - (b.order || 50)); },
     open() { paint(); sheet.open(); },
+    list: () => tiles.slice(),
   };
 
   const btn = document.createElement("button");
@@ -28,7 +29,7 @@
 
   document.addEventListener("keydown", e => {
     if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key.toLowerCase() === "m" && [...document.querySelectorAll(".sheet-wrap")].every(w => w.hidden)) T.hub.open();
+    if (T.actionFor(e.key) === "menu" && [...document.querySelectorAll(".sheet-wrap")].every(w => w.hidden)) T.hub.open();
   });
 
   // the two older entries, so the menu is complete on a phone (where the top bar hides them)
