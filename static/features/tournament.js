@@ -16,7 +16,7 @@
   let t = read(KEY, null);       // { id, bots, rounds, secs, games:[{w,b,result,reason,plies,hid,bril}], running }
   if (t) t.running = false;      // a reload always comes back paused
   let setup = { bots: [9, 16, 15, 14], rounds: 1, secs: 1, random: !!T.S.tourRandomOpen }, view = "standings", nextTimer = null;
-  const allBots = () => [...T.SF_LINE, ...T.STYLE_LINE, ...T.TABULA_LINE, ...T.CUSTOM_LINE()];
+  const allBots = () => [...T.SF_LINE, ...T.STYLE_LINE, 22, ...T.TABULA_LINE, ...T.CUSTOM_LINE()];      // (Tabby plays; Nemesis is about you, so it sits out)
   const saveT = () => write(KEY, t);
 
   // ---------------------------------------------------------------- pairings and tables
@@ -152,7 +152,7 @@
       `<p class="tip">Every bot plays every other bot. The games run live on the board, one after another, and you can pause at any time.</p>` +
       `<div class="glabel">Players <span class="count">${n} picked</span></div>` +
       `<div class="tb-line"><span>Stockfish line</span><div class="tb-bots">${T.SF_LINE.map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` +
-      `<div class="tb-line"><span>Stockfish personalities</span><div class="tb-bots">${T.STYLE_LINE.map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` +
+      `<div class="tb-line"><span>Stockfish personalities</span><div class="tb-bots">${T.STYLE_LINE.concat([22]).map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` +
       `<div class="tb-line"><span>Tabula line</span><div class="tb-bots">${T.TABULA_LINE.map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` +
       (T.CUSTOM_LINE().length ? `<div class="tb-line"><span>Your bots</span><div class="tb-bots">${T.CUSTOM_LINE().map(i => botChip(i, setup.bots.includes(i))).join("")}</div></div>` : "") +
       `<div class="tb-opts"><div><div class="glabel">Games against each bot</div><div class="chips" data-opt="rounds">${[[1, "One"], [2, "Two, colours swapped"]].map(([v, l]) => `<button data-v="${v}" class="${setup.rounds === v ? "on" : ""}">${l}</button>`).join("")}</div></div>` +

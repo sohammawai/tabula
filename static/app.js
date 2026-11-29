@@ -92,8 +92,16 @@
     { name: "Bastion", tag: "Max · Fortress", gtag: "Fortress", desc: "Stockfish 19 at full power, building walls", sf: true, full: true, style: "fortress",
       hue: 45, icon: "r", voice: "bastion",
       bio: "Full-strength Stockfish 19 that is happy with a draw. Of the moves as good as the best, he takes the one with the best drawing chances: pawns locked, files closed, your pieces with nowhere to go. A good sparring partner for learning to break down a defence. Clearly ahead, he wins it." },
+    // ---- signature bots, made to beat people: Tabby (engine/cat.py) and Nemesis (engine/nemesis.py).
+    // Their settings live in S.cat and S.nemesis (their own sheets); refreshSignature() keeps name and tag in step.
+    { name: "Tabby", tag: "1500?", gtag: "Cat", desc: "Plays like a club player, wins like Stockfish", sf: true, full: true, style: "cat", cat: true,
+      hue: 30, icon: "cat", voice: "cat",
+      bio: "She says she only just learned how the horsey moves, and for a while she plays like it. Then you notice you're losing. Tabby wears the disguise of a club player, but full-strength Stockfish checks every move she makes: level, she plays the most human of the best moves; clearly ahead, she plays with you; and she never lets go." },
+    { name: "Nemesis", tag: "Knows you", gtag: "Nemesis", desc: "Built from your own games", sf: true, full: true, style: "nemesis", nemesis: true,
+      hue: 352, icon: "eye", voice: "nemesis",
+      bio: "Nemesis has studied your games: the openings you score worst in, the kinds of positions where you lose the most points, the exact moves you got wrong. It steers every game there, at full strength or at your level. Its file on you is in Menu → Nemesis." },
   ];
-  const TABULA_LINE = [8, 7, 6, 5, 4, 3, 2, 1, 0], SF_LINE = [9, 16, 15, 14, 13, 12, 11, 10], STYLE_LINE = [17, 18, 19, 20, 21];
+  const TABULA_LINE = [8, 7, 6, 5, 4, 3, 2, 1, 0], SF_LINE = [9, 16, 15, 14, 13, 12, 11, 10], STYLE_LINE = [17, 18, 19, 20, 21], SIGNATURE_LINE = [22, 23];
   const BOT_BASE = 100;
   let CUSTOM = [];
   // A bot made in "Your bots" -> a level the rest of the app understands.
@@ -125,11 +133,18 @@
   loadBots();
   const CUSTOM_LINE = () => CUSTOM.map(b => BOT_BASE + b.slot);
   const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.4v6c0 4.8 3.2 8.6 7.5 10.1 4.3-1.5 7.5-5.3 7.5-10.1v-6z" fill="currentColor"/><path d="M12 5.2v13.6c-2.9-1.3-5-4.1-5-7.4V7z" fill="var(--bav-eye,#fff)" opacity=".28"/></svg>';
+  const CAT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 3.2 8.4 7.3a9.8 9.8 0 0 1 7.2 0l4.8-4.1.8 7.6c.6 1.2.9 2.6.9 4 0 4.6-4.5 7.2-10.1 7.2S1.9 19.4 1.9 14.8c0-1.4.3-2.8.9-4z" fill="currentColor"/>' +
+    '<ellipse cx="8.2" cy="14.3" rx="1.75" ry="2.1" fill="var(--bav-eye,#fff)"/><ellipse cx="15.8" cy="14.3" rx="1.75" ry="2.1" fill="var(--bav-eye,#fff)"/>' +
+    '<path d="M8.2 12.6v3.4M15.8 12.6v3.4" stroke="currentColor" stroke-width="1" stroke-linecap="round"/><path d="M10.9 17.9h2.2l-1.1 1.1z" fill="var(--bav-eye,#fff)"/></svg>';
+  const EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.6 12C4.3 7.1 7.9 4.7 12 4.7s7.7 2.4 10.4 7.3c-2.7 4.9-6.3 7.3-10.4 7.3S4.3 16.9 1.6 12z" fill="currentColor"/>' +
+    '<circle cx="12" cy="12" r="4.7" fill="var(--bav-eye,#fff)"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><circle cx="13.2" cy="10.8" r=".85" fill="var(--bav-eye,#fff)"/></svg>';
   const FISH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12c2.6-4.6 8.4-6 13.2-3.2L21 5.5l-1.4 6.5L21 18.5l-5.3-3.3C10.9 18 5.1 16.6 2.5 12z" fill="currentColor"/><circle cx="7.4" cy="11" r="1.25" fill="var(--bav-eye,#fff)"/></svg>';
   function botAvatar(l, color = "w") {
     if (!l) return pieceSvg(color, "k");
     if (l.star) return '<span class="bav star">!!</span>';
     if (l.icon === "fish") return `<span class="bav fish" style="--h:${l.hue}">${FISH}</span>`;
+    if (l.icon === "cat") return `<span class="bav sig cat" style="--h:${l.hue}">${CAT_SVG}</span>`;
+    if (l.icon === "eye") return `<span class="bav sig eye" style="--h:${l.hue}">${EYE_SVG}</span>`;
     if (l.icon === "shield") return `<span class="bav fish shield" style="--h:${l.hue}">${SHIELD}</span>`;
     if (l.icon === "bang") return `<span class="bav star" style="--h:${l.hue}">!!</span>`;
     if (l.icon && "kqrbnp".includes(l.icon)) return `<span class="bav piece" style="--h:${l.hue}">${pieceSvg("w", l.icon)}</span>`;
@@ -191,6 +206,9 @@
     startOn: "home",
     tourMoveLimit: 300, tourRandomOpen: false, trainerRepeats: 2, puzzleSource: "all", puzzleOrder: "newest", puzzleAutoNext: false,
     coachMax: 12, coachAuto: true, whyHeat: true, whySecs: 0.45, ladderCustom: true, humanRating: 1500, humanOn: false,
+    // signature bots (static/features/cat.js, nemesis.js)
+    cat: { name: "Tabby", disguise: 1500, margin: 72, give: 4, grind: 0.6, pounce: true, tone: "sinister" },
+    nemesis: { strength: "full", ratingMode: "edge", edge: 150, rating: 1500, ruthless: 2, targets: null, openings: true, memory: true, taunts: true },
     // the Prism look, piece by piece (Customise, and Settings > Crystal pieces / Prism look / Home scene).
     // An empty colour means the Prism default.
     px: {
@@ -1837,12 +1855,13 @@
     const elo = botMove && L && L.sf && L.elo && engine === "stockfish" ? L.elo : undefined;
     const style = (botMove && L && L.brilliant) || spotting ? "brilliant" : botMove && L && L.style ? L.style : undefined;
     const think = botMove && L && L.brilliant ? 1.5 : botMove && L && L.think ? L.think : undefined;     // Mr. Brilliant takes his time
+    const sig = botMove && L && L.cat ? { cat: catParams() } : botMove && L && L.nemesis ? { nemesis: nemesisParams() } : {};
     // Smooth analysis: cap lc0 so the browser keeps some of the (shared) graphics chip
     const nps_limit = (purpose === "analyse" || spotting) && engine === "lc0" && S.smooth ? SMOOTH_NPS : 0;
     send({ cmd: "go", id, fen: opt.fen || startFen, moves: opt.fen ? [] : hist.slice(0, ply).map(uciOf).concat(opt.extra || []),
            multipv, engine, style, tuning: style === "brilliant" ? S.brilliantStyle : undefined, nps_limit,
            spot: spotting || undefined, think, elo, norepeat: botMove || undefined, learn: (botMove && engine !== "stockfish") || undefined,
-           smooth: engine === "stockfish" ? (!botMove && !!S.smooth) : undefined, ...limit });
+           smooth: engine === "stockfish" ? (!botMove && !!S.smooth) : undefined, ...sig, ...limit });
     renderStatus(); renderToolbar(); renderPill();
   }
   function request(limit, ply, opt) { if (S.halt) return Promise.resolve(null); return new Promise(res => { go("review", limit, ply, opt); cur.resolve = res; }); }
@@ -2111,6 +2130,9 @@
     if (m.creative && m.creative.sets_up) botSay(cur.stm, "plot");
     else if (m.creative && m.creative.keeps) botSay(cur.stm, "keep");
     else if (m.style && m.style.kind) botSay(cur.stm, m.style.kind === "swindler" && m.style.traps ? "plot" : "brag");   // a personality's own move (now and then)
+    else if (m.cat) catSay(cur.stm, m.cat);
+    else if (m.nemesis && m.nemesis.say && (S.nemesis || {}).taunts !== false) botSayText(cur.stm, m.nemesis.say, m.nemesis.kind === "memory");
+    if (m.nemesis) emit("nemesisMove", m.nemesis);
     const mv = game.move(uciObj(choice.uci));
     if (!mv) { toast("Engine move rejected: " + choice.uci); return; }
     hist.push(mv);
@@ -2222,6 +2244,28 @@
     fx.appendChild(el);
     setTimeout(() => el.remove(), revealDuration());
   }
+  // ------------------------------------------------------------------ the signature bots' settings
+  function catParams() { const c = S.cat || {}; return { disguise: +c.disguise || 1500, margin: +c.margin || 72, give: +c.give || 4, grind: c.grind == null ? 0.6 : +c.grind, pounce: c.pounce !== false }; }
+  function nemesisRating() {
+    const n = S.nemesis || {};
+    if (n.ratingMode !== "edge") return Math.round(+n.rating || 1500);
+    const est = window.Tabula && Tabula.ladder ? Tabula.ladder.estimate() : null;
+    const base = est && est.n && est.elo ? est.elo : 1400;
+    return Math.round(Math.max(600, Math.min(2800, base + (+n.edge || 0))) / 50) * 50;
+  }
+  function nemesisParams() {
+    const n = S.nemesis || {};
+    return { strength: n.strength === "human" ? "human" : "full", rating: nemesisRating(), ruthless: +n.ruthless || 2,
+             targets: n.targets || null, openings: n.openings !== false, memory: n.memory !== false };
+  }
+  function refreshSignature() {
+    const c = S.cat || {}, t = LEVELS[22], n = LEVELS[23], nm = S.nemesis || {};
+    t.name = (c.name || "Tabby").trim().slice(0, 18) || "Tabby";
+    t.tag = `${+c.disguise || 1500}?`;
+    n.tag = nm.strength === "human" ? `About ${nemesisRating()}` : "Knows you";
+    n.desc = nm.strength === "human" ? `Plays like ${nemesisRating()}, aimed at you` : "Full strength, aimed at you";
+  }
+  refreshSignature();
   // ------------------------------------------------------------------ bot activity
   // Each bot has a voice. It greets you, reacts to good and bad moves (yours and its own), calls
   // check, mentions a queen capture, says when it sees mate, and signs off at the end.
@@ -2256,6 +2300,13 @@
     bastion: { hi: ["The walls are up.", "Come and try to break in."], brag: ["Another file closed."], bad: ["That loosens your side, not mine.", "A gift. The walls stay up."],
       good: ["A good try at the wall."], check: ["Check."], capQ: ["Queens off. The walls hold easier."], mate: ["I didn't expect to win, but here we are."],
       win: ["The wall held and then some."], lose: ["You broke through. That's hard. Well played."], draw: ["The wall held. A draw."] },
+    cat: { hi: ["Hi! I'm {name}. I only just learned how the horsey moves.", "Purr. Let's play a nice, friendly game.", "Be gentle, I'm new at this."],
+      brag: ["Oops. Was that good?", "I'm having so much fun."], bad: ["I'll keep that.", "Mine now."], good: ["Clever human.", "Ooh. You're fun."],
+      check: ["Boop. Check."], capQ: ["Your queen makes a lovely toy."], mate: ["That's enough playing."], win: ["Good game. Same time tomorrow?", "Thank you for the toy."],
+      lose: ["Hiss. Fine. You win this one.", "I'll remember that."], draw: ["A draw. I'll get bored of you eventually."] },
+    nemesis: { hi: ["I've been studying you.", "Let's go where you're weakest."], brag: ["Just where I wanted it."], bad: ["Again. You did that last time too.", "Predictable."],
+      good: ["Not in your file. Interesting.", "Hm. You've been practising."], check: ["Check."], capQ: ["Your queen. Noted."], mate: ["It ends the way it usually does."],
+      win: ["Your file grows. Good game.", "Same weakness. Good game."], lose: ["You beat the pattern. I'll update the file.", "Well played. That one wasn't in the dossier."], draw: ["Even. For now."] },
     friendly: { hi: ["Hi! Have fun.", "Good luck!"], brag: ["Whoa, did I do that?"], bad: ["Ooh, lucky me!", "Thanks!"], good: ["Wow, great move!", "Nice one!"],
       check: ["Check!"], capQ: ["Yay, a queen!"], mate: ["I think I'm winning!"], win: ["I won! Good game!"], lose: ["Good game! You're strong."], draw: ["A draw! Fun game."] },
   };
@@ -2269,10 +2320,45 @@
     const lines = voiceOf(l)[kind]; if (!lines) return;
     saidAt[color] = now;
     const bar = $(color === orient ? "#playerBottom" : "#playerTop"), el = $(".say", bar);
-    el.textContent = lines[Math.floor(Math.random() * lines.length)];
+    showSay(color, lines[Math.floor(Math.random() * lines.length)].replace("{name}", l.name));
+  }
+  function showSay(color, text) {
+    const bar = $(color === orient ? "#playerBottom" : "#playerTop"), el = $(".say", bar);
+    el.textContent = text;
     el.hidden = false; el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
     clearTimeout(sayTimer[color]);
-    sayTimer[color] = setTimeout(() => { el.classList.remove("in"); el.hidden = true; }, 3800);
+    sayTimer[color] = setTimeout(() => { el.classList.remove("in"); el.hidden = true; }, Math.max(3800, 1600 + text.length * 45));
+  }
+  // a line of the bot's own (Tabby's moods, Nemesis's remarks about your games), with the usual restraint
+  function botSayText(color, text, must) {
+    if (!text || !S.chat || !isEngineSide(color) || (mode !== "play" && mode !== "watch")) return;
+    const l = LEVELS[botFor(color)]; if (!l || l.chatty === 0) return;
+    const now = performance.now();
+    if (!must && now - saidAt[color] < 7000) return;
+    saidAt[color] = now;
+    showSay(color, text);
+  }
+  // Tabby's mood follows the score: sweet while it is level, sly once she is ahead, sinister when she plays with you
+  const CAT_LINES = {
+    toy: { sly: ["Oh? Did I do that?", "I'm having fun. Are you?", "My paw slipped. Right onto your pawn."],
+           sinister: ["You can stop pretending now.", "I could finish this. I'd rather watch.", "Shh. Keep playing. This is my favourite part.",
+                      "Run, little king. It's more fun that way.", "Every square you need, I'm already sitting on.", "Don't stop now. I'm not bored yet."] },
+    human: { sweet: ["Is this a good move? I like it.", "Ooh, shiny bishop.", "I'm just a beginner, be nice!", "Which one was the horsey again?"],
+             sly: ["Hmm. I think I'm doing okay?", "Lucky me!", "Is it my turn? I like my turn."], sinister: ["Tick. Tock."] },
+    alert: ["Hey. Stop that.", "Oh, you want to play properly? Fine.", "Ears back. Now I'm paying attention."],
+    pounce: ["Pounce.", "That's enough playing.", "Gotcha."],
+  };
+  function catSay(color, c) {
+    if (!c || !c.kind || c.kind === "best") return;
+    const tone = (S.cat || {}).tone || "sinister";
+    if (tone === "silent") return;
+    let mood = c.mood || "sweet";
+    if (tone === "sweet" && mood === "sinister") mood = "sly";
+    const pool = c.kind === "pounce" ? CAT_LINES.pounce : c.kind === "alert" ? CAT_LINES.alert : (CAT_LINES[c.kind] || {})[mood];
+    if (!pool || !pool.length) return;
+    const must = c.kind === "pounce" || c.kind === "alert";
+    if (!must && Math.random() > (c.kind === "toy" ? 0.45 : 0.18)) return;
+    botSayText(color, pool[Math.floor(Math.random() * pool.length)], must);
   }
   function clearSay() { $$(".player .say").forEach(e => { e.hidden = true; e.classList.remove("in"); }); saidAt.w = saidAt.b = 0; }
   function reactTo(c, k) {                      // a classified move: the mover may brag, the other side reacts
@@ -3102,7 +3188,7 @@
 
   // new game sheet
   let pick = { level: S.level, tc: S.tc, color: S.color };
-  const BOT_ORDER = [...SF_LINE, ...STYLE_LINE, ...TABULA_LINE];
+  const BOT_ORDER = [...SF_LINE, ...STYLE_LINE, ...SIGNATURE_LINE, ...TABULA_LINE];
   const lineOf = i => (SF_LINE.includes(i) ? SF_LINE : STYLE_LINE.includes(i) ? STYLE_LINE : TABULA_LINE.includes(i) ? TABULA_LINE : null);
   // the bot picker: two lines, Stockfish's and Tabula's own
   function botLines(btn) {
@@ -3111,6 +3197,7 @@
     const mine = CUSTOM_LINE();
     return row("Stockfish line", "Stockfish 19, held to a strength or at full power", SF_LINE, "sfl") +
            row("Stockfish personalities", "Full strength, each with its own taste in moves", STYLE_LINE, "stl") +
+           row("Signature bots", "Made to beat people: one plays with you, one knows you", SIGNATURE_LINE, "sgl") +
            row("Tabula line", "Tabula's own neural network", TABULA_LINE, "tbl") +
            (mine.length ? row("Your bots", "Made in Menu → Your bots", mine, "myl") : "");
   }
@@ -3127,15 +3214,18 @@
     if (l.full) return status.rating ? `Rated ${status.rating}` : "";
     return "";
   }
+  const heroActs = {};       // a button under a bot in the picker (its settings, its dossier): T.heroAction
+  $("#botHero").addEventListener("click", e => { const b = e.target.closest("[data-hero]"); if (b && heroActs[+b.dataset.hero]) heroActs[+b.dataset.hero].run(); });
   function renderHero() {
     const i = pick.level, l = LEVELS[i], line = lineOf(i), rank = line ? line.length - line.indexOf(i) : 0;
     const bars = line ? line.map((_, k) => `<i class="${k < rank ? "on" : ""}"></i>`).join("") : "";
     const rating = botRating(l);
     const hero = $("#botHero");
     hero.className = "bothero" + (l.star ? " star" : "");
+    const act = heroActs[i];
     hero.innerHTML = `${botAvatar(l)}<div class="hb"><div class="hn"><b>${esc(l.name)}</b><em>${esc(l.tag)}</em></div>` +
-      `<p>${esc(l.bio || l.desc)}</p><div class="hm">${line ? `<span class="meter" role="img" aria-label="strength ${rank} of ${line.length}">${bars}</span>` : `<span class="hr">Your bot${l.bio ? " · " + esc(l.desc || "") : ""}</span>`}` +
-      `${rating ? `<span class="hr">${esc(rating)}</span>` : ""}</div></div>`;
+      `<p>${esc(l.bio || l.desc)}</p><div class="hm">${line ? `<span class="meter" role="img" aria-label="strength ${rank} of ${line.length}">${bars}</span>` : `<span class="hr">${l.custom ? "Your bot" : esc(l.desc || "")}${l.custom && l.bio ? " · " + esc(l.desc || "") : ""}</span>`}` +
+      `${rating ? `<span class="hr">${esc(rating)}</span>` : ""}${act ? `<button class="btn small hero-act" data-hero="${i}">${esc(typeof act.label === "function" ? act.label() : act.label)}</button>` : ""}</div></div>`;
     hero.style.animation = "none"; void hero.offsetWidth; hero.style.animation = "";
   }
   $("#tcPick").innerHTML = TCS.map(t => `<button data-v="${t}">${t === "none" ? "No clock" : t === "custom" ? "Custom" : t}</button>`).join("");
@@ -3371,7 +3461,9 @@
   }
   window.Tabula = {
     on(ev, f) { (hooks[ev] = hooks[ev] || []).push(f); }, emit,
-    $, $$, esc, START, LEVELS, SF_LINE, STYLE_LINE, TABULA_LINE, CLS, VAL, PIECE_NAME, S, save, status: () => status,
+    $, $$, esc, START, LEVELS, SF_LINE, STYLE_LINE, SIGNATURE_LINE, TABULA_LINE, CLS, VAL, PIECE_NAME, S, save, status: () => status,
+    botSayText, nemesisRating,
+    refreshSignature() { refreshSignature(); $("#levelPick").innerHTML = botLines(levelBtn); if (!$("#newSheet").hidden) syncNewSheet(); render(false); }, setVoice(name, kind, lines) { if (VOICE[name] && Array.isArray(lines) && lines.length) VOICE[name][kind] = lines.slice(); }, heroAction(i, label, run) { heroActs[i] = { label, run }; }, renderHero: () => { if (!$("#newSheet").hidden) renderHero(); },
     toast, sound, botAvatar, pieceSvg, botLines, miniBoard, makeSheet, fmtSan, sanOf, uciOf, uciObj, other,
     state: () => ({ mode, game, hist, meta, over, startFen, orient, viewPly, thinking, reviewing, drill, wsReady, review: reviewValid() ? review : null, liveCls }),
     fenAt, livePly, clsOf, playerName, botName, botFor, isEngineSide,

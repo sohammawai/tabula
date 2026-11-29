@@ -385,12 +385,17 @@ async def run_sf(ws, msg, board, stop):
     defensive = msg.get("style") == "defensive" and limit is not None
     from engine import styles as STY
     styled = msg.get("style") if msg.get("style") in STY.STYLES and limit is not None else None   # Hawk, Glacier, Fox, Corsair, Bastion
+    catting = msg.get("style") == "cat" and limit is not None                                       # Tabby (engine/cat.py)
+    nemesis = msg.get("style") == "nemesis" and limit is not None                                   # Nemesis (engine/nemesis.py)
+    nem_human = nemesis and (msg.get("nemesis") or {}).get("strength") == "human"
     elo = int(msg.get("elo") or 0) or None
     # a defensive bot needs its five lines even when held to an Elo (your own bots can be both)
     # analysis may ask for many lines (the search tree overlay: up to every legal move); bots keep their own
     # (the five new styles search one line at full strength first, like plain Stockfish; their
     # MultiPV comparison comes after, as extra thinking time: engine/styles.py finish())
-    multipv = 1 if brilliant else 5 if defensive else 1 if styled else 1 if elo else max(1, min(MAX_LINES, int(msg.get("multipv", 1))))
+    multipv = 1 if brilliant or catting or nemesis else 5 if defensive else 1 if styled else 1 if elo else max(1, min(MAX_LINES, int(msg.get("multipv", 1))))
+    if nem_human:                      # Nemesis at a human strength: its moves come from Maia, the search is only a guard
+        limit = chess.engine.Limit(time=0.25)
     if defensive and mode not in ("clock", "nodes"):
         limit = chess.engine.Limit(time=max(0.05, float(msg.get("movetime", 2.0)) * float(msg.get("think", 1.0))))
     if brilliant and mode == "clock":
@@ -433,7 +438,7 @@ async def run_sf(ws, msg, board, stop):
             except Exception as e:
                 print(f"[norepeat] check failed: {e}")
         if repeat_mv is not None:
-            mv, brilliant, defensive, styled = repeat_mv, False, False, None
+            mv, brilliant, defensive, styled, catting, nemesis = repeat_mv, False, False, None, False, False
         if defensive and lines:
             try:
                 from engine import defensive as D
@@ -456,6 +461,28 @@ async def run_sf(ws, msg, board, stop):
                 extra = {"engine_best": res["best"].uci(), "style": res["why"]}
             except Exception as e:
                 print(f"[{styled}] pick failed: {e}")
+        if (catting or nemesis) and lines and not stop.is_set():
+            try:
+                if nem_human:
+                    more = 0.3
+                elif mode == "clock":
+                    from engine import brilliant as B
+                    more = 0.5 * B.budget(time_left=t, inc=inc)[0].time
+                elif getattr(limit, "time", None):
+                    more = 0.5 * limit.time
+                else:
+                    more = 0.3
+                if catting:
+                    from engine import cat as CAT
+                    res = await CAT.choose(eng, board, lines[0], msg.get("cat"), more, roots=roots, game="tabula-eval")
+                    extra = {"engine_best": res["best"].uci(), "cat": res["why"]}
+                else:
+                    from engine import nemesis as NEM
+                    res = await NEM.choose(eng, board, lines[0], msg.get("nemesis"), more, roots=roots, game="tabula-eval")
+                    extra = {"engine_best": res["best"].uci(), "nemesis": res["why"]}
+                mv = res["move"]
+            except Exception as e:
+                print(f"[{'cat' if catting else 'nemesis'}] pick failed: {e}")
         if brilliant and lines and not stop.is_set():
             from engine import brilliant as B
 
@@ -1318,6 +1345,113 @@ async def api_human(q: HumanIn):
         _HUMAN_CACHE.clear()
     _HUMAN_CACHE[key] = out
     return out
+
+
+# ------------------------------------------------------------------ Nemesis: your games, studied
+_nem_study = None
+_hunt = None
+
+
+def nem_study():
+    global _nem_study
+    if _nem_study is None:
+        from engine import nemesis as NEM
+        _nem_study = NEM.Study()
+    return _nem_study
+
+
+class NemStudyIn(BaseModel):
+    games: list = []            # the page's own history (it keeps the last 80 games)
+    depth: str = "quick"
+
+
+@app.post("/api/nemesis/study")
+def api_nemesis_study(q: NemStudyIn):
+    from engine import nemesis as NEM
+    added = NEM.add_page_games(q.games)
+    st = nem_study().start(q.depth if q.depth in NEM.NODES else "quick")
+    return {"added": added, **st}
+
+
+@app.get("/api/nemesis/status")
+def api_nemesis_status():
+    from engine import nemesis as NEM
+    st = nem_study().snapshot()
+    games = NEM.all_games()
+    done = NEM.studied()
+    st["games"] = len(games)
+    st["unstudied"] = sum(1 for g in games if NEM._game_key(g) not in done)
+    return st
+
+
+@app.get("/api/nemesis/profile")
+def api_nemesis_profile():
+    from engine import nemesis as NEM
+    try:
+        return NEM.profile()
+    except Exception as e:
+        print(f"[nemesis] profile failed: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+@app.post("/api/nemesis/stop")
+def api_nemesis_stop():
+    nem_study().cancel()
+    return nem_study().snapshot()
+
+
+@app.post("/api/nemesis/forget")
+def api_nemesis_forget():
+    from engine import nemesis as NEM
+    nem_study().cancel()
+    NEM.forget()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ the Novelty hunter
+def hunt():
+    global _hunt
+    if _hunt is None:
+        from engine import novelty as NOV
+        _hunt = NOV.Hunt()
+    return _hunt
+
+
+@app.post("/api/novelty/start")
+def api_novelty_start(q: dict):
+    return hunt().start(q or {})
+
+
+@app.get("/api/novelty/status")
+def api_novelty_status():
+    return hunt().snapshot()
+
+
+@app.post("/api/novelty/stop")
+def api_novelty_stop():
+    hunt().cancel()
+    return hunt().snapshot()
+
+
+@app.get("/api/novelty/list")
+def api_novelty_list():
+    from engine import novelty as NOV
+    from engine.openings import OPENING_LINES
+    fams = []
+    for name, _ in OPENING_LINES:
+        f = name.split(",")[0].split(":")[0].strip()
+        if f not in fams:
+            fams.append(f)
+    return {"items": NOV.load(), "families": fams, "positions": len(NOV.positions(dict(NOV.DEFAULTS))[0])}
+
+
+@app.post("/api/novelty/mark")
+def api_novelty_mark(q: dict):
+    from engine import novelty as NOV
+    st = q.get("status")
+    if st not in ("new", "starred", "dismissed"):
+        return JSONResponse({"error": "bad status"}, status_code=400)
+    return {"ok": NOV.mark(str(q.get("id")), st)}
 
 
 @app.get("/api/openings")

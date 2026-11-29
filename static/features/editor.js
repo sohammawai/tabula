@@ -53,7 +53,7 @@
     return fen;
   }
 
-  const botSelect = () => `<label class="ed-bot"><span>Against</span><select id="edLevel">${[...T.SF_LINE, ...T.STYLE_LINE, ...T.TABULA_LINE, ...T.CUSTOM_LINE()].map(i => `<option value="${i}" ${i === level ? "selected" : ""}>${esc(LEVELS[i].name)} · ${esc(LEVELS[i].gtag || LEVELS[i].tag)}</option>`).join("")}</select></label>`;
+  const botSelect = () => `<label class="ed-bot"><span>Against</span><select id="edLevel">${[...T.SF_LINE, ...T.STYLE_LINE, ...T.SIGNATURE_LINE, ...T.TABULA_LINE, ...T.CUSTOM_LINE()].map(i => `<option value="${i}" ${i === level ? "selected" : ""}>${esc(LEVELS[i].name)} · ${esc(LEVELS[i].gtag || LEVELS[i].tag)}</option>`).join("")}</select></label>`;
   function board() {
     let h = "";
     for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {

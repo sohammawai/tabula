@@ -88,6 +88,50 @@ a Reset button per section, presets (built-in and your own) and an export / impo
 style, thinking time, an opening book, a personality, chattiness and a draw policy. **Watch** has time
 odds: give either bot ¼× to 8× its thinking time.
 
+### Signature bots and the Novelty hunter
+
+**Tabby, the cat** (`engine/cat.py`) wears a club player's disguise. Her moves come from Maia's network for
+the rating you set (1500 by default), and full-strength Stockfish checks every one. When the game is level she
+plays the most human of the moves as good as the best. Once she is clearly ahead (72% winning chances by default)
+she plays with you: human moves that each cost at most a few points, never below the margin and never far below
+the best lead she has had in the game. If the lead slips, she plays Stockfish's moves until it is back. She takes
+forced mates at once. Her sheet (Menu → Tabby, or **Customise** in the bot picker) sets her name, her disguise,
+the margin, the risk per move, trading down and her voice, which is sweet, then sinister. In 32-game matches
+at 0.1 s a move (`scripts/cat_match.py`), she scored 47% against plain Stockfish (plain Stockfish in her seat:
+48%) with 24% of her moves her own. Against a human-like 1500 (Maia, sampled) she won 16 out of 16.
+
+**Nemesis** (`engine/nemesis.py`) is built from your games. Stockfish studies each of your moves in the games
+you finish against the bots: what it cost and what kind of position it was played in. **Menu → Nemesis** shows
+the file it keeps on you:
+- your accuracy;
+- where you lose points, compared with what you lose in positions just as good or bad for you (only moves
+  while the game was still open count);
+- your openings, your kinds of mistakes and your costliest positions.
+
+Nemesis plays at full strength, steering only between moves Stockfish rates equal and checking each with a
+search of its own. Or it plays like a human of a rating (a step above you by default), and then it only
+re-weighs moves that are about equally good, so it keeps a real player's mistakes. Either way it steers every
+game toward your weak spots: back into positions you once got wrong, into your worst opening, and toward the
+kinds of positions where you lose points. Strength, ruthlessness, targets and its remarks are all in its plan.
+It was tested on a simulated player with a planted weakness: a human-like 1500 that plays like an 1100 once
+the queens are off. After studying 64 of its games, the file put "queens off the board" at the top (×1.93), with
+endgames next. Nemesis then played at the player's own strength over 80 games. It steered 33% of the player's
+moves into queenless positions (25% without targeting), at a cost of 0.1 points per steered move, and scored
+70%, against 64.5% over 100 games for the same bot without targeting. That difference is within the noise at
+this sample size.
+
+**Novelty hunter** (Menu, `engine/novelty.py`) looks through every position of the 53 opening lines for sound
+moves almost nobody plays. A move counts when it:
+- is within 2 points of the best move by Stockfish, confirmed by a longer search;
+- is played by at most 3% of players at any rating, according to Maia;
+- doesn't just transpose back into theory;
+- scores better than the book move against real players.
+
+"Scores better" means what you can expect to score with it against a player of the rating you set, from Maia's
+odds for every reply and Stockfish's verdict on each. Each find also names their likeliest slip. You can
+practise a find in the opening trainer, open it on the board, or star it. A quick hunt over everything takes a
+few minutes; `nightly.bat` runs a deep one overnight, together with a deeper Nemesis study.
+
 **Why this move?** (Y) explains the move on the board in a sentence: what it wins, stops or sets up,
 read from Stockfish's lines (`engine/explain.py`), next to what Tabula's network preferred before any
 search. After a game review, **the coach** writes a note for each key moment the same way.
@@ -109,6 +153,11 @@ The features live in `static/features/*.js`, on a small API that `static/app.js`
 | `python tabula.py bench` | speed of this machine (inference, search, training per network size, Stockfish) |
 | `python tabula.py status` | how much data, which model, latest rating |
 | `python tabula.py test` | every test suite (the original phase 1–7 suites plus the new ones) |
+| `python scripts/nemesis.py study [--deep]` | Nemesis studies the games it hasn't seen (`--deep`: all of them again, 4× deeper) |
+| `python scripts/nemesis.py profile` | print Nemesis's file on you |
+| `python scripts/novelty.py --depth night` | the Novelty hunter, unattended (`--families`, `--side`, `--sound`, `--rare`, `--gain`) |
+| `python scripts/cat_match.py --opp sf` | Tabby's strength and behaviour matches (`--opp maia1500`, `--plain` for the control) |
+| `nightly.bat` | a deep Nemesis study, then a deep novelty hunt; leave it running overnight |
 
 ## How it works
 
@@ -194,8 +243,11 @@ engine/
   rl_fast.py           production self-play RL with gating
   uci.py, match.py     UCI engine; rated matches + Elo estimation
   pipeline.py, bench.py, setup_env.py, openings.py, metrics_logger.py
-server.py, static/     web app
-tests/                 test_phase1..7 (original) + test_fast_paths + test_search
+  maia.py              Maia's human-move networks (models/maia/), read and run in numpy
+  styles.py, cat.py, nemesis.py, novelty.py
+                       the personalities, Tabby, Nemesis and the Novelty hunter
+server.py, static/     web app (features in static/features/, the signature ones styled in signature.css)
+tests/                 test_phase1..7 (original) + test_fast_paths + test_search + test_signature
 ```
 
 ## Changes from the phase 7 code

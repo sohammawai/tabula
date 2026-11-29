@@ -303,3 +303,36 @@ def policies(board, ratings=None):
     """{rating: {move: probability}} for every installed network (one shared input encoding)."""
     x = planes(board)
     return {r: policy(board, r, x) for r in (ratings or available())}
+
+
+def mix(pols: dict, rating: float, evals: dict = None, best_win: float = None) -> dict:
+    """Odds for any rating from the nine bands (the same model as the analysis panel's slider,
+    static/features/rated.js): between two bands, their log-odds interpolated; below 1100 the 1100
+    odds spread wider; above 1900 the 1900 odds lean on Stockfish's verdict (evals: move -> expected
+    score for the mover, best_win: the best move's), more the higher the rating.
+    pols: {band: {move: p}} for the same position. Returns {move: q}, summing to 1."""
+    import math
+    rs = sorted(pols)
+    if not rs:
+        return {}
+    lo, hi = rs[0], rs[-1]
+    moves = list(pols[lo])
+    L = lambda r, m: math.log(max(pols[r].get(m, 0.0), 1e-7))
+    if rating <= lo:
+        t = 1 + (lo - rating) / 800
+        base = {m: L(lo, m) / t for m in moves}
+    elif rating >= hi:
+        base = {m: L(hi, m) for m in moves}
+    else:
+        a = max(r for r in rs if r <= rating)
+        b = min(r for r in rs if r > rating)
+        t = (rating - a) / (b - a)
+        base = {m: (1 - t) * L(a, m) + t * L(b, m) for m in moves}
+    lam = (rating - hi) / 500 if rating > hi and evals and best_win is not None else 0.0
+    if lam:
+        for m in moves:
+            base[m] -= lam * (max(0.0, best_win - evals[m]) if m in evals else 15.0) / 3
+    mx = max(base.values())
+    e = {m: math.exp(v - mx) for m, v in base.items()}
+    tot = sum(e.values())
+    return {m: v / tot for m, v in e.items()}
