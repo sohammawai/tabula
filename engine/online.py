@@ -15,12 +15,14 @@ from typing import Dict, Optional
 
 import chess
 
+from engine import spells as SP
 from engine import variants_rt as VR
 
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MAX_ROOMS = 60                 # (a public site raises it: engine/play_server.py)
 ROOMS: Dict[str, "Room"] = {}
 MODES = ("bot", "local", "friend")
+VARIANTS = {*VR.V, "spell"}     # Spell Chess has rules of its own (engine/spells.py)
 other = lambda c: "b" if c == "w" else "w"
 
 
@@ -36,10 +38,12 @@ def clean(s, most: int) -> str:
 
 class Room:
     def __init__(self, mode: str, variant: str, tc: Optional[list], host_color: str, host_name: str, level: int = 3):
-        if variant not in VR.V:
+        if variant not in VARIANTS:
             raise ValueError("unknown variant")
         if mode not in MODES:
             raise ValueError("unknown kind of game")
+        if variant == "spell" and mode != "friend":
+            raise ValueError("On this page Spell Chess is for two people, each on their own screen.")
         self.code = _code()
         self.mode, self.variant = mode, variant
         self.level = max(1, min(8, int(level)))
@@ -62,7 +66,7 @@ class Room:
         self._new_game()
 
     def _new_game(self):
-        self.game = VR.Game(self.variant)
+        self.game = SP.SpellGame(self.tc is not None) if self.variant == "spell" else VR.Game(self.variant)
         self.result = None
         self.clock = {"w": self.tc[0] * 1000.0, "b": self.tc[0] * 1000.0} if self.tc else None
         self.running, self.since = None, None
@@ -134,6 +138,8 @@ class Room:
         g = self.game
         if g.kind == "pc" and g.b.has_insufficient_material(chess.WHITE if w == "w" else chess.BLACK):
             self._end(None, "time ran out, but not enough material to win")
+        elif g.kind == "spell" and chess.popcount(g.b.occupied_co[w == "w"]) == 1:
+            self._end(None, "time ran out, but not enough material to win")
         else:
             self._end(w, "time ran out")
         return True
@@ -170,12 +176,30 @@ class Room:
                 self.clock[turn] -= took
             if len(self.game.moves) > 2:
                 self.clock[turn] += self.tc[1] * 1000.0
-            self.running = other(turn) if len(self.game.moves) >= 2 else None        # (the clocks start once both have moved)
+            self.running = self.game.turn() if len(self.game.moves) >= 2 else None        # (the clocks start once both have moved)
             self.since = now
         self.offer = None                                   # a move declines a standing offer
         if self.game.over:
             self._end(self.game.over["winner"], self.game.over["why"])
         self.active = time.time()
+
+    def card(self, seat: str, i, card, sel=None, first=None, aim=False) -> Optional[dict]:
+        """Spell Chess: where a card can be played (`aim`: the answer is for this player alone), or playing it."""
+        if self.game.kind != "spell" or seat not in ("w", "b"):
+            raise ValueError("There are no cards here.")
+        if self.result:
+            raise ValueError("The game is over.")
+        if not self.ready():
+            raise ValueError("Your friend isn't here yet.")
+        if self.flag():
+            return None
+        if aim:
+            return self.game.aim(seat, i, card, first)
+        more = self.game.cast(seat, i, card, sel)
+        if self.clock and more.get("seconds"):
+            self.clock[seat] += more["seconds"] * 1000.0
+        self.active = time.time()
+        return None
 
     def forfeit(self, seat: str):
         """The owner has removed this player (engine/hall.py): a game that was going on is lost."""
@@ -191,6 +215,8 @@ class Room:
         """A draw or a takeback. Against a bot the page asks its engine first (`agree`); on one screen both are at once."""
         if seat == "spectator" or kind not in ("draw", "takeback"):
             return
+        if kind == "takeback" and self.variant == "spell":
+            raise ValueError("There are no take-backs in Spell Chess.")
         if kind == "takeback" and not self._can_take_back(seat):
             raise ValueError("There is nothing to take back.")
         if kind == "draw" and self.result:

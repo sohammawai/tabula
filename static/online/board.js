@@ -128,12 +128,13 @@ window.PlayBoard = (() => {
       const v = this.view, h = this._hl; h.innerHTML = ""; if (!v) return;
       if (v.hill) for (const s of ["d4", "e4", "d5", "e5"]) this.cell("hill", s);
       if (v.race) for (const f of FILES) this.cell("finish", f + "8");
+      for (const [s, kind, icon] of v.marks || []) this.cell("spelled " + kind, s).innerHTML = icon || "";       // (Spell Chess: frozen, shielded, mined)
       if (this.look.last && v.last) for (const s of new Set(v.last)) if (s) this.cell("last" + (this.badge && this.badge.sq === s ? " " + this.badge.kind : ""), s);
       for (const [s, col] of this.mine.filter(a => !a[2]).map(a => [a[0], a[3]])) this.cell("mark " + col, s);
       if (v.check && this.look.danger) { const k = [...this.men].find(([, m]) => m.c === v.turn + "K"); if (k) this.cell("check", k[0]); }
       if (this.pre) { const [a, b] = ends(this.pre); if (a) this.cell("pre", a); this.cell("pre", b); }
       if (this.sel) this.cell("sel", this.sel);
-      if (this.stage) this.cell("last", ends(this.stage.move)[1]);
+      if (this.stage) { if (!this.stage.spell) this.cell("last", ends(this.stage.move)[1]); else if (this.stage.first) this.cell("sel", this.stage.first); }
     }
     targets() {                                            // where what is picked up may go: square -> moves
       const out = new Map(), add = (s, u) => out.set(s, [...(out.get(s) || []), u]);
@@ -151,7 +152,7 @@ window.PlayBoard = (() => {
       return out;
     }
     dots() {
-      const d = this._dots; d.innerHTML = ""; const t = this.targets(); if (this.stage) { for (const s of t.keys()) this.cell("ducky", s, d); return; }
+      const d = this._dots; d.innerHTML = ""; const t = this.targets(); if (this.stage) { for (const s of t.keys()) this.cell(this.stage.spell ? "castable" : "ducky", s, d); return; }
       if (!this.look.dots || this.mode === "none") return;
       for (const [s, u] of t) { if (u[0].length > 3 && this.sel && this.code(this.sel)[1] === "K" && t.size > 1 && [...t].some(([o, w]) => o !== s && w[0] === u[0]) && this.code(s)) continue; this.cell(this.code(s) ? "ring" : "dot", s, d); }
     }
@@ -183,7 +184,9 @@ window.PlayBoard = (() => {
     setPre(u) { this.pre = u; this.lights(); }
     /** Duck Chess: the piece has moved; choose one of `free` for the duck. done(square), or stop() when the player takes it back. */
     placeDuck(move, free, done, stop) { this.clear(); this.stage = { move, free: new Set(free), done, stop }; this.host.classList.add("ducking"); this.lights(); this.dots(); }
-    endDuck() { if (!this.stage) return; this.stage = null; this.host.classList.remove("ducking"); const g = this._top.querySelector(".ghost"); if (g) g.remove(); this.lights(); this.dots(); }
+    /** Spell Chess: choose one of `free` for a card. done(square), or stop() when the choice is dropped. */
+    aimAt(free, first, done, stop, colour) { this.clear(); this.stage = { spell: true, free: new Set(free), first, done, stop }; this.host.style.setProperty("--el", colour || "#5FE1FF"); this.host.classList.add("ducking", "aiming"); this.lights(); this.dots(); }
+    endDuck() { if (!this.stage) return; this.stage = null; this.host.classList.remove("ducking", "aiming"); const g = this._top.querySelector(".ghost"); if (g) g.remove(); this.lights(); this.dots(); }
 
     listen() {
       const h = this.host;
@@ -203,7 +206,7 @@ window.PlayBoard = (() => {
       if (e.button) return; e.preventDefault();
       if (this.mine.length) { this.mine = []; this.drawArrows(); this.lights(); }
       if (this.pick) { this.closePick(); this.clear(); return; }
-      if (this.stage) { this.stage.press = s; if (this.stage.free.has(s)) this.ghost(s); else if (this.on.no) this.on.no("duck"); return; }
+      if (this.stage) { const st = this.stage; st.press = s; if (st.free.has(s)) this.ghost(s); else if (st.spell) { this.endDuck(); st.stop(); } else if (this.on.no) this.on.no("duck"); return; }
       if (this.mode === "none") return;
       if (this.pre) { this.setPre(null); if (this.on.pre) this.on.pre(null); }
       const t = this.targets();
@@ -236,7 +239,7 @@ window.PlayBoard = (() => {
       if (s === h.sq && !h.again) return; this.clear();
     }
     drop() { const h = this.held; if (h && h.el && h.el.isConnected && h.sq) { h.el.classList.remove("drag"); if (this.men.get(h.sq) && this.men.get(h.sq).el === h.el) this.put(h.el, h.sq); } this.held = null; }
-    ghost(s) { let g = this._top.querySelector(".ghost"); if (!s) { if (g) g.hidden = true; return; } if (!g) { g = make("ghost"); g.innerHTML = man("duck"); this._top.appendChild(g); } g.hidden = false; const [x, y] = this.xy(s); g.style.left = x * 12.5 + "%"; g.style.top = y * 12.5 + "%"; }
+    ghost(s) { if (this.stage && this.stage.spell) return; let g = this._top.querySelector(".ghost"); if (!s) { if (g) g.hidden = true; return; } if (!g) { g = make("ghost"); g.innerHTML = man("duck"); this._top.appendChild(g); } g.hidden = false; const [x, y] = this.xy(s); g.style.left = x * 12.5 + "%"; g.style.top = y * 12.5 + "%"; }
     choose(list, s, el) {
       if (this.mode === "pre") { const u = list[0]; this.held = null; this.sel = null; if (el) this.men.forEach((m, q) => { if (m.el === el) this.put(el, q); }); this.setPre(u); this.dots(); if (this.on.hand) this.on.hand(null); if (this.on.pre) this.on.pre(u); return; }
       const go = u => { this.held = null; this.sel = null; this.lights(); this.dots(); if (this.on.hand) this.on.hand(null); if (this.on.move) this.on.move(u, !!el); };

@@ -45,8 +45,9 @@ TOOLS = os.path.join(os.path.dirname(HERE), "tools", "cloudflared")
 GUEST_PORT = int(os.environ.get("TABULA_PUBLIC_PORT", "8765"))
 
 # the only files the page has (nothing else can be asked for by name)
-FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "hall.js", "icon.svg", "app.webmanifest")}
+FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "hall.js", "spells.js", "icon.svg", "app.webmanifest")}
 FILES["pieces.js"] = os.path.join(STATIC, "pieces.js")
+FILES["cardset.js"] = os.path.join(STATIC, "cardset.js")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
 
 
@@ -319,6 +320,13 @@ async def _room_socket(ws: WebSocket, code: str, where: str):
             try:
                 if kind == "move":
                     room.move(seat, str(m.get("uci", ""))[:12], m.get("spent"))
+                elif kind == "aim":                              # Spell Chess: the squares a card can go to, for this player only
+                    r = room.card(seat, m.get("i"), m.get("id"), first=m.get("first"), aim=True)
+                    if r is not None:
+                        await ws.send_json({"type": "aim", **r})
+                        continue
+                elif kind == "cast":
+                    room.card(seat, m.get("i"), m.get("id"), m.get("sel"))
                 elif kind == "bot":                              # this browser's engine has chosen the bot's move
                     if not (room.bot_here and room.bot_turn() and seat in ("w", "b") and int(m.get("ply", -1)) == len(room.game.moves)):
                         continue

@@ -876,6 +876,15 @@ sees who is online, invites anyone to a game, watches or ends games, removes peo
 the lobby. Switches for players in Settings, Play: *Public lobby* and *Invitations from the owner*. `PUT_ONLINE.md` has the setup.
 Tests: `tests/test_hall.py`.
 
+### Spell Chess against a person
+
+On the Play page, inside Tabula and on the site: choose *Spell Chess*, then *With a friend* for a link, or *Public lobby*.
+Both players hold cards with the same rules as against a bot, and the server is the referee (`engine/spells.py`,
+`static/online/spells.js`), so a hand, a mine or a Counterspell is never sent to the other side before it shows. Three things
+differ: no heroes, decks or draft, no Time warp card, and no take-backs. These games are not saved to an account and have no review,
+because cards change the board between moves. Switches in Settings, Play: *Spell Chess* and the notice for each card played.
+Tests: `tests/test_spells.py`.
+
 ### Odds games and boards set up by hand
 
 Positions set up by hand can have more material than a normal game allows (twelve pawns, five queens, more than 32
@@ -1075,6 +1084,7 @@ engine/
   usage.py             the usage meter's counts: calls, failures and limits of every online service, by day
   cloudvoice.py        online voices: Microsoft's (edge-tts), Orpheus on Groq, Gemini; the first that works speaks
   cards.py             Spell cards: the card rules (python-chess), Foresight/Spyglass and the bot's choice of card
+  spells.py            Spell Chess between two people: hands, Tempo, traps and whose turn it is, kept by the server
                        the personalities, Tabby, Nemesis and the Novelty hunter
 server.py, static/     web app (features in static/features/; the interface itself: features/shell.js and shell.css)
 tests/                 test_phase1..7 (original) + test_fast_paths + test_search + test_signature + test_threecheck + test_pressure + test_tournaments + test_shadow (+ tourcore.test.js, node)

@@ -28,7 +28,6 @@ from typing import Dict, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from engine import online as ONL
-from engine import variants_rt as VR
 
 CLOCKS = ("1+0", "3+2", "5+3", "10+5", "15+10", "30+0", "none")          # (online.js: TCS)
 PLACES = ("lobby", "analysis", "solo", "saved", "people", "game")
@@ -296,7 +295,7 @@ class Hall:
     @staticmethod
     def _terms(m: dict) -> dict:
         v, clock, color = m.get("variant"), m.get("clock"), m.get("color")
-        if not all(isinstance(x, str) for x in (v, clock, color)) or v not in VR.V or clock not in CLOCKS or color not in ("w", "b", "r"):
+        if not all(isinstance(x, str) for x in (v, clock, color)) or v not in ONL.VARIANTS or clock not in CLOCKS or color not in ("w", "b", "r"):
             raise ValueError("This game can't be offered here.")
         return {"variant": v, "clock": clock, "color": color}
 
