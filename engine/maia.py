@@ -138,45 +138,51 @@ class Net:
 
     @staticmethod
     def _conv3(x, wb):
-        """3x3 same-padding convolution of x [C, 8, 8] -> [O, 8, 8] (im2col + one matmul)."""
+        """3x3 same-padding convolution of x [B, C, 8, 8] -> [B, O, 8, 8] (im2col, then one matmul for
+        the whole batch: positions side by side, so a batch costs little more than one position)."""
         w, b = wb
-        C = x.shape[0]
-        p = np.zeros((C, 10, 10), np.float32)
-        p[:, 1:9, 1:9] = x
-        cols = np.empty((C, 3, 3, 8, 8), np.float32)
+        B, C = x.shape[0], x.shape[1]
+        p = np.zeros((B, C, 10, 10), np.float32)
+        p[:, :, 1:9, 1:9] = x
+        cols = np.empty((C, 3, 3, B, 8, 8), np.float32)
         for dy in range(3):
             for dx in range(3):
-                cols[:, dy, dx] = p[:, dy:dy + 8, dx:dx + 8]
-        out = w @ cols.reshape(C * 9, 64) + b[:, None]
-        return out.reshape(-1, 8, 8)
+                cols[:, dy, dx] = p[:, :, dy:dy + 8, dx:dx + 8].transpose(1, 0, 2, 3)
+        out = w @ cols.reshape(C * 9, B * 64) + b[:, None]          # [O, B*64]
+        return out.reshape(-1, B, 8, 8).transpose(1, 0, 2, 3)
 
-    def logits(self, planes):
-        """planes [112, 8, 8] -> 1858 policy logits in lc0's move order."""
+    def logits_batch(self, planes):
+        """planes [B, 112, 8, 8] -> [B, 1858] policy logits in lc0's move order."""
         x = np.maximum(self._conv3(planes, self.inp), 0)
+        B = x.shape[0]
         for c1, c2, se in self.res:
             y = np.maximum(self._conv3(x, c1), 0)
             y = self._conv3(y, c2)
             if se is not None:
                 w1, b1, w2, b2 = se
-                C = y.shape[0]
-                pooled = y.reshape(C, 64).mean(axis=1)
-                h = np.maximum(w1.reshape(len(b1), C) @ pooled + b1, 0)
-                z = w2.reshape(len(b2), len(b1)) @ h + b2
-                g = 1.0 / (1.0 + np.exp(-z[:C]))
-                y = g[:, None, None] * y + z[C:2 * C][:, None, None]
+                C = y.shape[1]
+                pooled = y.reshape(B, C, 64).mean(axis=2)                       # [B, C]
+                h = np.maximum(pooled @ w1.reshape(len(b1), C).T + b1, 0)
+                z = h @ w2.reshape(len(b2), len(b1)).T + b2                      # [B, 2C]
+                g = 1.0 / (1.0 + np.exp(-z[:, :C]))
+                y = g[:, :, None, None] * y + z[:, C:2 * C][:, :, None, None]
             x = np.maximum(y + x, 0)
         if self.conv_policy:
             y = np.maximum(self._conv3(x, self.pol1), 0)
-            y = self._conv3(y, self.pol).reshape(-1)[:73 * 64]
-            out = np.full(1858, -1e9, np.float32)
+            y = self._conv3(y, self.pol).reshape(B, -1)[:, :73 * 64]
+            out = np.full((B, 1858), -1e9, np.float32)
             m = _conv_map()
             ok = m >= 0
-            out[m[ok]] = y[ok]
+            out[:, m[ok]] = y[:, ok]
             return out
         w, b = self.pol                              # 1x1 conv
-        p = np.maximum(w @ x.reshape(x.shape[0], 64) + b[:, None], 0)
+        p = np.maximum(np.einsum("oc,bcs->bos", w, x.reshape(B, x.shape[1], 64)) + b[None, :, None], 0)
         iw, ib = self.ip
-        return iw @ p.reshape(-1) + ib
+        return p.reshape(B, -1) @ iw.T + ib
+
+    def logits(self, planes):
+        """planes [112, 8, 8] -> 1858 policy logits in lc0's move order."""
+        return self.logits_batch(planes[None])[0]
 
 
 # ---------------------------------------------------------------------------------------- input
@@ -301,8 +307,33 @@ def policy(board, rating, x=None):
 
 def policies(board, ratings=None):
     """{rating: {move: probability}} for every installed network (one shared input encoding)."""
-    x = planes(board)
-    return {r: policy(board, r, x) for r in (ratings or available())}
+    return policies_batch([board], ratings)[0]
+
+
+def _softmax_legal(board, lg):
+    legal = list(board.legal_moves)
+    if not legal:
+        return {}
+    idx = _move_index()
+    z = np.array([lg[idx[lc0_name(board, m)]] for m in legal], np.float64)
+    z = np.exp(z - z.max())
+    z /= z.sum()
+    return dict(zip(legal, z.tolist()))
+
+
+def policies_batch(boards, ratings=None):
+    """[{rating: {move: probability}}] for several positions at once: each network runs once over the
+    whole batch, which is several times quicker than one position after another."""
+    ratings = ratings or available()
+    if not boards:
+        return []
+    x = np.stack([planes(b) for b in boards]).astype(np.float32)
+    out = [dict() for _ in boards]
+    for r in ratings:
+        lg = net(r).logits_batch(x)
+        for i, b in enumerate(boards):
+            out[i][r] = _softmax_legal(b, lg[i])
+    return out
 
 
 def mix(pols: dict, rating: float, evals: dict = None, best_win: float = None) -> dict:
