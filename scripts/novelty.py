@@ -24,7 +24,21 @@ def main():
     ap.add_argument("--rare", type=float, default=N.DEFAULTS["rare"], help="played by at most this many percent at any rating")
     ap.add_argument("--gain", type=float, default=N.DEFAULTS["gain"], help="must beat the book move by this many points somewhere")
     ap.add_argument("--threads", type=int, default=None)
+    ap.add_argument("--prepare", action="store_true",
+                    help="first prepare the openings for Move for a rating (every position of every line, kept on disk)")
+    ap.add_argument("--prepare-only", action="store_true", help="only prepare the openings, no hunt")
     a = ap.parse_args()
+    if a.prepare or a.prepare_only:
+        from engine import human as HUM
+        t0 = time.time()
+        eng = N.open_engine(a.threads or 2)
+        try:
+            n = HUM.prepare_openings(eng, 0.3, progress=lambda d, t: print(f"  prepared {d} of {t}", flush=True) if d % 40 == 0 or d == t else None)
+        finally:
+            eng.quit()
+        print(f"Prepared {n} opening positions for Move for a rating in {time.time() - t0:.0f} s.", flush=True)
+        if a.prepare_only:
+            return
     s = dict(N.DEFAULTS)
     s.update(depth=a.depth, side=a.side, sound=a.sound, rare=a.rare, gain=a.gain, threads=a.threads,
              families=[f.strip() for f in a.families.split(",") if f.strip()] or None)

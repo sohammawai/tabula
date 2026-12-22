@@ -224,6 +224,22 @@ def all_games() -> List[dict]:
     return out
 
 
+def study_games() -> List[dict]:
+    """The games Nemesis studies: yours here, plus the ones imported from chess.com and Lichess (Menu, Import games)
+    unless that is switched off there. (all_games() stays your Tabula games only: Shadow adds the imported ones itself.)"""
+    out = list(all_games())
+    try:
+        from engine import shadow as SH
+        if SH.online_allowed("nemesis"):
+            seen = {_game_key(g) for g in out}
+            for g in SH.online_games():
+                if len(g.get("moves") or []) >= 16 and human_colour(g) and _game_key(g) not in seen:
+                    seen.add(_game_key(g)); out.append(g)
+    except Exception as e:                                  # the imported file unreadable: study what is here
+        print(f"[nemesis] imported games skipped: {e}")
+    return out
+
+
 def add_page_games(games: List[dict]) -> int:
     """Games from the page's history (the browser keeps the last 80): stored so they can be studied."""
     have = {_game_key(g) for g in _read_jsonl(GAMES_LOG) + _read_jsonl(CLIENT_GAMES)}
@@ -292,7 +308,7 @@ class Study:
             if self.status["busy"]:
                 return dict(self.status)
             done = studied()
-            todo = [g for g in all_games() if _game_key(g) not in done]
+            todo = [g for g in study_games() if _game_key(g) not in done]
             self.status.update(busy=bool(todo), done=0, total=len(todo), current=None, error=None, started=time.time())
             if not todo:
                 self.status["finished"] = time.time()
@@ -305,13 +321,24 @@ class Study:
     def cancel(self):
         self.stop.set()
 
+    def _paused(self, paused: bool):
+        with self.lock:
+            self.status["paused"] = paused
+
     def _run(self, todo, depth):
         eng = None
         try:
-            eng = _engine(max(1, min(4, (os.cpu_count() or 4) // 4)), 128)
+            from engine.power import gov
+            power = gov()
+            want = max(1, min(4, (os.cpu_count() or 4) // 4))
+            eng = _engine(max(1, power.bg_threads(want)), 128)
             nodes = NODES.get(depth, NODES["quick"])
             os.makedirs(DIR, exist_ok=True)
             for i, g in enumerate(todo):
+                # Settings > Performance: wait while background work is paused, and follow the level's threads
+                if not power.gate(self.stop, lambda paused: self._paused(paused)):
+                    break
+                power.fit(eng, want)
                 if self.stop.is_set():
                     break
                 with self.lock:
@@ -430,7 +457,7 @@ def profile(force: bool = False) -> dict:
     if not force and m is not None and _PROFILE_CACHE["mtime"] == m and _PROFILE_CACHE["data"] is not None:
         return _PROFILE_CACHE["data"]
     data = build_profile(list(studied().values()))
-    data["games_total"] = len(all_games())
+    data["games_total"] = len(study_games())
     _PROFILE_CACHE.update(mtime=m, data=data)
     return data
 

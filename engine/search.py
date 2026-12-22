@@ -60,6 +60,12 @@ from engine import fastboard as fb
 INF = float("inf")
 
 
+def _kingless(board: chess.Board) -> bool:
+    """A side has no king (a position set up by hand): it can't be mated, and loses when all its pieces are captured,
+    so 'not enough material to mate' is no draw there."""
+    return board.king(chess.WHITE) is None or board.king(chess.BLACK) is None
+
+
 def q_to_cp(q: float) -> int:
     """Leela's mapping from expected-score difference to centipawns."""
     q = max(-0.999, min(0.999, q))
@@ -211,7 +217,7 @@ class Search:
         if not moves:
             node.terminal = True
             node.expanded = True
-            if board.is_check():
+            if board.is_check() or not board.occupied_co[board.turn]:   # mated, or (no king) every piece captured
                 node.tval = -1.0
                 node.solved = -1
             else:
@@ -220,7 +226,7 @@ class Search:
         # The root is only ever "finished" by checkmate/stalemate above: a
         # repeated or 50-move position at the root is a claimable draw, and
         # claiming it is the game controller's decision, not the search's.
-        if not is_root and (board.halfmove_clock >= 100 or board.is_insufficient_material() or
+        if not is_root and (board.halfmove_clock >= 100 or (board.is_insufficient_material() and not _kingless(board)) or
                             self._is_repetition(node, path_nodes, hist_keys)):
             node.terminal = True
             node.expanded = True

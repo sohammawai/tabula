@@ -5,7 +5,7 @@
   "use strict";
   const T = window.Tabula; if (!T) return;
   const { $, esc, CLS } = T;
-  const BAD = ["blunder", "mistake", "inaccuracy"];
+  const BAD = ["blunder", "miss", "mistake", "inaccuracy"];
   const maxNotes = () => Math.max(2, +T.S.coachMax || 12);
   const PHASE_NAME = { o: "opening", m: "middlegame", e: "endgame" };
 
@@ -33,13 +33,13 @@
     });
     return { mine, you, ph, turn, book, opening: T.openingInfo(N).name, acc: review.acc, counts: review.counts, N, name: playerName };
   }
-  const num = k => `${Math.floor(k / 2) + 1}${k % 2 ? "…" : "."}`;
+  const num = k => { const h = T.state().hist[k]; return `${T.moveNo(k)}${(h ? h.color === "b" : k % 2) ? "…" : "."}`; };
   function summaryText(s) {
     const out = [], side = c => (c === "w" ? "White" : "Black"), who = c => (s.mine ? (c === s.you ? "You" : s.name(c)) : side(c));
     const f = a => (a == null ? "–" : a.toFixed(1) + "%");
     if (s.mine) out.push(`You played at ${f(s.acc[s.you])} accuracy${s.acc[T.other(s.you)] != null ? `; ${s.name(T.other(s.you))} at ${f(s.acc[T.other(s.you)])}` : ""}.`);
     else out.push(`${s.name("w")} played at ${f(s.acc.w)} accuracy, ${s.name("b")} at ${f(s.acc.b)}.`);
-    if (s.turn) out.push(`The game turned on move ${Math.floor(s.turn.k / 2) + 1}: ${who(s.turn.color) === "You" ? "your" : who(s.turn.color) + "'s"} ${s.turn.san} gave up about ${Math.round(s.turn.loss)}% of the winning chances.`);
+    if (s.turn) out.push(`The game turned on move ${T.moveNo(s.turn.k)}: ${who(s.turn.color) === "You" ? "your" : who(s.turn.color) + "'s"} ${s.turn.san} gave up about ${Math.round(s.turn.loss)}% of the winning chances.`);
     else out.push("Neither side made a move that swung the game by itself.");
     const c = s.mine ? s.you : null;
     if (c) {
@@ -63,7 +63,7 @@
     if (!e) return;
     const c = s.you, cnt = {};
     for (const k of ["brilliant", "great", "best", "inaccuracy", "mistake", "blunder"]) cnt[k] = s.counts[c][k] || 0;
-    e.sum = { ph: s.ph[c], cnt, opening: s.opening || "", turn: s.turn && s.turn.color === c ? Math.floor(s.turn.k / 2) + 1 : null };
+    e.sum = { ph: s.ph[c], cnt, opening: s.opening || "", turn: s.turn && s.turn.color === c ? T.moveNo(s.turn.k) : null };
     T.saveHist(h);
   }
 
@@ -103,7 +103,7 @@
       let d = null;
       try {
         const r = await fetch("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fen: st.startFen, moves: base.slice(0, n.k), move: base[n.k] }) });
+          body: JSON.stringify({ fen: st.startFen, moves: base.slice(0, n.k), move: base[n.k], known: T.knownOf(n.k) }) });
         if (r.ok) d = await r.json();
       } catch (e) { /* the note falls back to the review's own numbers */ }
       n.text = noteText(d, n.m, n.san); n.state = "done";

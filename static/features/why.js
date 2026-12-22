@@ -7,7 +7,7 @@
   const { $, esc } = T;
   const cache = new Map();
   let open = null;            // { key, k, data, loading, heat }
-  let heatOn = T.S.whyHeat !== false;
+  let heatOn = T.S.whyHeat !== false, again = 0;
   const set = html => { if (card._h !== html) { card._h = html; card.innerHTML = html; } };
 
   const row = $(".threatrow");
@@ -26,23 +26,28 @@
 
   const moveAt = () => { const st = T.state(), k = T.livePly() - 1; return k >= 0 && st.hist[k] ? { k, mv: st.hist[k], st } : null; };
   const keyOf = (st, k) => st.startFen + "|" + st.hist.slice(0, k + 1).map(T.uciOf).join(" ");
+  const tagOf = k => { const c = T.clsOf(k); return c ? c.cls : ""; };          // the label on the board; the words follow it
 
-  async function ask() {
+  // quiet: the label changed while the card was open (the analysis went deeper): new words, without closing the old ones
+  async function ask(quiet) {
     const m = moveAt(); if (!m) return;
-    const { k, mv, st } = m, key = keyOf(st, k);
-    if (open && open.key === key && !open.loading) { close(); return; }
-    open = { key, k, data: cache.get(key) || null, loading: !cache.has(key) };
-    paint(); T.showTab("game");
-    if (!open.loading) return;
+    const { k, mv, st } = m, key = keyOf(st, k), tag = tagOf(k), ck = key + "|" + tag;
+    if (quiet !== true && open && open.key === key && !open.loading) { close(); return; }
+    const old = quiet === true && open ? open : null;
+    open = { key, k, tag, data: cache.get(ck) || (old && old.data) || null, loading: !cache.has(ck) && !(old && old.data) };
+    paint(); if (!old) T.showTab("game");
+    if (cache.has(ck)) return;
     const mine = open;
     let data = null;
     try {
       const r = await fetch("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fen: st.startFen, moves: st.hist.slice(0, k).map(T.uciOf), move: T.uciOf(mv), seconds: +T.S.whySecs || 0.45 }) });
+        body: JSON.stringify({ fen: st.startFen, moves: st.hist.slice(0, k).map(T.uciOf), move: T.uciOf(mv), seconds: +T.S.whySecs || 0.45, known: T.knownOf(k) }) });
       data = r.ok ? await r.json() : { error: r.status === 404 ? "This needs the newer server. Restart serve.bat." : "The server could not explain this move." };
     } catch (e) { data = { error: "The server is not answering." }; }
-    if (data && data.why) cache.set(key, data);
+    if (data && !data.error) data.tag = tag;
+    if (data && data.why) { if (cache.size > 300) cache.clear(); cache.set(ck, data); }
     if (open !== mine) return;
+    if (data && data.error && old) return;                    // (the words from before stay)
     open.data = data; open.loading = false;
     paint();
   }
@@ -65,13 +70,13 @@
     if (!open) { set(""); heat.innerHTML = ""; return; }
     const st = T.state(), mv = st.hist[open.k];
     if (!mv) { open = null; card.hidden = true; heat.innerHTML = ""; return; }
-    const num = `${Math.floor(open.k / 2) + 1}${mv.color === "w" ? "." : "…"}`;
+    const num = `${T.moveNo(open.k)}${mv.color === "w" ? "." : "…"}`;
     const head = (tag) => `<div class="why-head">${tag}<b>${num} ${esc(mv.san)}</b><span>${esc(T.playerName(mv.color))}</span>` +
       `<button class="btn icon ghost small" data-why="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
     if (open.loading) { set(head("") + '<p class="why-main loading">Looking at the move…</p>'); heat.innerHTML = ""; return; }
     const d = open.data || {};
     if (d.error) { set(head("") + `<p class="why-main">${esc(d.error)}</p>`); heat.innerHTML = ""; return; }
-    const w = d.why, v = w ? T.CLS[w.verdict] : null;          // the review's own labels and colours
+    const w = d.why, v = T.CLS[d.tag] || (w ? T.CLS[w.verdict] : null);          // the label on the board, else Stockfish's own
     let html = head(v ? `<span class="vd" style="background:${v.color}">${v.label}</span>` : "");
     if (w) {
       html += `<p class="why-main">${esc(w.headline)}</p>`;
@@ -101,7 +106,7 @@
     }).join("");
   }
 
-  btn.onclick = ask;
+  btn.onclick = () => ask();
   card.onclick = e => {
     const t = e.target.closest("[data-why]"); if (!t) return;
     if (t.dataset.why === "close") close();
@@ -111,11 +116,15 @@
     if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
     if (T.actionFor(e.key) === "why" && !btn.hidden && [...document.querySelectorAll(".sheet-wrap")].every(w => w.hidden)) ask();
   });
+  // the analysis changed its mind about the move while the card is open: the card follows
+  const stale = () => open && !open.loading && tagOf(open.k) !== open.tag;
+  function follow() { if (stale()) { clearTimeout(again); again = setTimeout(() => { if (stale()) ask(true); }, 700); } }
+  T.on("feedback", follow);
   // the card follows the board: stepping to another move closes it; flipping the board redraws the heat
   T.on("render", () => {
     const m = moveAt();
     if (open && (!m || keyOf(m.st, m.k) !== open.key)) open = null;
-    paint();
+    paint(); follow();
   });
   $("#tabs").addEventListener("click", () => setTimeout(paintHeat, 0));
   T.why = { ask, close, state: () => open };

@@ -198,7 +198,7 @@ def run_setup(try_gpu: bool = True, skip_pip: bool = False):
         raise SystemExit("Python 3.9 or newer is required (3.11 / 3.12 recommended).")
     accel = "cpu"
     if not skip_pip:
-        _pip(["numpy", "python-chess>=1.10,<2.0", "onnxruntime", "onnx", "fastapi", "uvicorn", "websockets"])
+        _pip(["numpy", "python-chess>=1.10,<2.0", "onnxruntime", "onnx", "fastapi", "uvicorn", "websockets", "edge-tts>=7,<8"])
         accel = install_torch(try_gpu)
     sf = install_stockfish()
     cores, ram = machine_summary()

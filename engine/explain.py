@@ -296,12 +296,35 @@ def verdict(loss: float, is_best: bool) -> str:
     return "blunder"
 
 
-LEAD = {"inaccuracy": "is an inaccuracy", "mistake": "is a mistake", "blunder": "is a blunder"}
+LEAD = {"inaccuracy": "is an inaccuracy", "mistake": "is a mistake", "blunder": "is a blunder", "miss": "is a miss"}
+
+# What the page has already said about the move. The game review, or the analysis running on the board, looked at it
+# for longer than the short look taken here, so the words keep to that label, those percentages and that better move:
+# the badge on the board and the explanation beside it never disagree.
+_FINE = ("best", "great", "brilliant")
+_LABELS = _FINE + ("excellent", "good", "inaccuracy", "mistake", "blunder", "miss", "book", "obvious")
+
+
+def settle(known, board: chess.Board, mv: chess.Move) -> Optional[dict]:
+    """The page's label for the move, checked: {"v", "best", "before", "after"}, or None without one."""
+    if not isinstance(known, dict) or known.get("cls") not in _LABELS:
+        return None
+    best = None
+    try:
+        best = chess.Move.from_uci(str(known.get("best") or ""))
+        if best not in board.legal_moves:
+            best = None
+    except ValueError:
+        pass
+    num = lambda k: float(known[k]) if isinstance(known.get(k), (int, float)) and 0 <= known[k] <= 100 else None
+    cls = known["cls"]
+    return {"v": "best" if cls in _FINE else cls, "best": best, "before": num("before"), "after": num("after")}
 
 
 def compose(board: chess.Board, mv: chess.Move, played: dict, best: dict, threat: Optional[dict] = None,
-            recapture: Optional[Tuple[int, int]] = None) -> dict:
-    """played / best: {"move", "pv", "win", "mate"} (win = expected score % for the mover).
+            recapture: Optional[Tuple[int, int]] = None, label: Optional[str] = None) -> dict:
+    """played / best: {"move", "pv", "win", "mate"} (win = expected score % for the mover). label: the page's own
+    word for the move, when it has one ("book" and "obvious" are never called worse than playable).
     Returns the explanation: verdict, headline, extra points, the best move with its reason, and
     the parts on their own ("reason": what a good move does, "problem": what a bad one costs)."""
     san = board.san(mv)
@@ -311,6 +334,10 @@ def compose(board: chess.Board, mv: chess.Move, played: dict, best: dict, threat
     mated = played["mate"] is not None and played["mate"] < 0
     if mated and not (best["mate"] is not None and best["mate"] < 0):
         v = "blunder"                                  # it walks into a mate the best move avoids, whatever the percentages say
+    if label in ("book", "obvious"):
+        v = v if v in ("best", "excellent") else "good"
+    elif label:
+        v = label
     rc = lambda m: recapture[1] if recapture and m.to_square == recapture[0] else None    # (square, piece taken)
     why = [] if mated else reasons(board, mv, played["pv"], played["mate"], best["win"], threat, rc(mv))
     best_san = board.san(best["move"])
@@ -422,8 +449,10 @@ async def find_threat(eng, board: chess.Board, limit, game=None) -> Optional[dic
     return {"uci": pv[0].uci(), "san": dots + nb.san(pv[0]), "why": why}
 
 
-async def explain(eng, board: chess.Board, mv: chess.Move, seconds: float = 0.4, game=None) -> dict:
-    """Stockfish's side of the explanation for `mv` played on `board`."""
+async def explain(eng, board: chess.Board, mv: chess.Move, seconds: float = 0.4, game=None, known=None) -> dict:
+    """Stockfish's side of the explanation for `mv` played on `board`. known: what the page already says about the
+    move, {"cls", "best", "before", "after"} (see settle)."""
+    k = settle(known, board, mv)
     limit = chess.engine.Limit(time=seconds)
     infos = await eng.analyse(board, limit, multipv=2, game=game)
     if isinstance(infos, dict):
@@ -439,6 +468,22 @@ async def explain(eng, board: chess.Board, mv: chess.Move, seconds: float = 0.4,
         played = pack(info)
         if played["win"] > best["win"]:           # a shallower look can flatter the move: never above the best
             played["win"] = best["win"]
+    if k:
+        if k["v"] == "best":
+            best = played
+        elif k["v"] not in ("book", "obvious"):
+            want = k["best"] if k["best"] and k["best"] != mv else best["move"] if best["move"] != mv else None
+            if want is None:                          # the label says there was better and names nothing: the second line
+                want = next((i["pv"][0] for i in infos if i["pv"][0] != mv), None)
+            if want is None:
+                k = None                              # (one legal move: there was nothing better)
+            elif want != best["move"]:
+                other = next((pack(i) for i in infos if i["pv"][0] == want), None)
+                best = other or pack(await eng.analyse(board, chess.engine.Limit(time=seconds * 0.5), root_moves=[want], game=game))
+        if k and k["before"] is not None and k["after"] is not None and k["v"] not in ("book", "obvious"):
+            best, played = dict(best, win=max(k["before"], k["after"])), dict(played, win=k["after"])
+            if k["v"] == "best":
+                best = played
     threat = await find_threat(eng, board, chess.engine.Limit(time=max(0.08, seconds * 0.35)), game=game)
     recapture = None
     if board.move_stack:                              # did the opponent just take something? then taking back is no "win"
@@ -447,7 +492,7 @@ async def explain(eng, board: chess.Board, mv: chess.Move, seconds: float = 0.4,
         pb.pop()
         if pb.is_capture(prev):
             recapture = (prev.to_square, chess.PAWN if pb.is_en_passant(prev) else pb.piece_type_at(prev.to_square))
-    res = compose(board, mv, played, best, threat, recapture)
+    res = compose(board, mv, played, best, threat, recapture, k["v"] if k else None)
     b = board.copy(stack=False)
     line = []
     for m in played["pv"][:8]:

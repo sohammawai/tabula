@@ -122,7 +122,13 @@
     const s = setup(), st = status || {};
     if (st.busy) {
       const cur = st.current || {};
-      return `<section class="nv-run busy"><div class="nv-runtop"><div><b>Hunting</b><span>${esc(cur.opening || "Starting")}${cur.moves && cur.moves.length ? ` · after ${esc(cur.moves.slice(-4).join(" "))}` : ""}</span></div>` +
+      if (st.task === "prepare") {
+        return `<section class="nv-run busy"><div class="nv-runtop"><div><b>${status.paused ? "Paused (engines off, or the performance level)" : "Preparing the openings"}</b><span>So Move for a rating is instant in every line the hunter knows</span></div>` +
+          `<button class="btn" data-a="stop">Stop</button></div>` +
+          `<div class="nm-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${st.total}" aria-valuenow="${st.done}"><i style="width:${(100 * st.done / Math.max(1, st.total)).toFixed(1)}%"></i></div>` +
+          `<p class="nv-runtxt">${st.total ? `Position ${Math.min(st.done + 1, st.total)} of ${st.total}` : "Starting"} · each one worked out once and kept. It runs in the background: close this and play if you like.</p></section>`;
+      }
+      return `<section class="nv-run busy"><div class="nv-runtop"><div><b>${status.paused ? "Paused (engines off, or the performance level)" : "Hunting"}</b><span>${esc(cur.opening || "Starting")}${cur.moves && cur.moves.length ? ` · after ${esc(cur.moves.slice(-4).join(" "))}` : ""}</span></div>` +
         `<button class="btn" data-a="stop">Stop</button></div>` +
         `<div class="nm-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${st.total}" aria-valuenow="${st.done}"><i style="width:${(100 * st.done / Math.max(1, st.total)).toFixed(1)}%"></i></div>` +
         `<p class="nv-runtxt">Position ${Math.min(st.done + 1, st.total)} of ${st.total} · ${st.found} found so far. It runs in the background: close this and play if you like.</p></section>`;
@@ -130,7 +136,7 @@
     const fams = families.map(f => `<button class="nm-chip${s.families.includes(f) ? " on" : ""}" data-fam="${esc(f)}" aria-pressed="${s.families.includes(f)}">${esc(f)}</button>`).join("");
     const seg = (k, opts) => `<div class="seg sg-seg" role="group">${opts.map(([v, l]) => `<button data-set="${k}" data-v="${v}" class="${String(s[k]) === String(v) ? "on" : ""}" aria-pressed="${String(s[k]) === String(v)}">${l}</button>`).join("")}</div>`;
     return `<section class="nv-run${view.open ? " open" : ""}"><div class="nv-runtop"><div><b>${items.length ? "Hunt again" : "Start a hunt"}</b><span>${s.families.length ? `${s.families.length} opening${s.families.length === 1 ? "" : "s"}` : "Every opening"} · ${s.side === "both" ? "both colours" : s.side === "w" ? "as White" : "as Black"} · ${DEPTHS.find(d => d[0] === s.depth)[1].toLowerCase()}</span></div>` +
-      `<div class="nv-runbtns"><button class="btn ghost" data-a="toggle" aria-expanded="${view.open}">${view.open ? "Hide settings" : "Settings"}</button><button class="btn primary" data-a="start">Hunt</button></div></div>` +
+      `<div class="nv-runbtns"><button class="btn ghost" data-a="toggle" aria-expanded="${view.open}">${view.open ? "Hide settings" : "Settings"}</button><button class="btn ghost" data-a="prepare" title="Work out Move for a rating for every position of every line the hunter knows, so the purple arrow is instant in the opening">Prepare openings</button><button class="btn primary" data-a="start">Hunt</button></div></div>` +
       (view.open ? `<div class="nv-setup">` +
         `<div class="nm-set col"><span class="nm-sl">Openings</span><div class="nm-chips">${fams}</div><span class="nv-hint">${s.families.length ? "Only these." : "None picked means all of them."}</span></div>` +
         `<div class="nm-set"><span class="nm-sl">Your colour</span>${seg("side", [["both", "Both"], ["w", "White"], ["b", "Black"]])}</div>` +
@@ -186,6 +192,10 @@
     if (b.dataset.show) { view.show = b.dataset.show; keepView(); paint(); return; }
     const a = b.dataset.a, card = b.closest(".nv-card"), it = card ? items.find(x => x.id === card.dataset.id) : null;
     if (a === "start") start();
+    else if (a === "prepare") (async () => {
+      try { status = await (await fetch("/api/novelty/prepare", { method: "POST" })).json(); } catch (e) { err = "The server is not answering."; }
+      view.open = false; paint(); watch();
+    })();
     else if (a === "stop") fetch("/api/novelty/stop", { method: "POST" }).then(() => setTimeout(async () => { await load(); paint(); }, 600));
     else if (a === "toggle") { view.open = !view.open; paint(); }
     else if (it && a === "practise") practise(it);
@@ -215,7 +225,7 @@
   async function open() { sheet.open(); if (!items.length && !status) sheet.body.innerHTML = `<p class="nm-loading">Opening the hunter…</p>`; await load(); paint(); watch(); }
   T.hub.add({ order: 52, title: "Novelty hunter", desc: "Sound surprise moves in your openings", open,
     icon: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M10.5 7.5v6M7.5 10.5h6"/></svg>',
-    sub: () => { const n = items.filter(i => i.status !== "dismissed").length; return status && status.busy ? "Hunting…" : n ? `${n} surprise weapon${n === 1 ? "" : "s"}` : ""; } });
+    sub: () => { const n = items.filter(i => i.status !== "dismissed").length; return status && status.busy ? (status.task === "prepare" ? "Preparing openings…" : "Hunting…") : n ? `${n} surprise weapon${n === 1 ? "" : "s"}` : ""; } });
   load();
   T.novelty = { open, items: () => items };
 })();

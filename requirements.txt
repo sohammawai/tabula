@@ -9,6 +9,7 @@ onnx>=1.14
 fastapi>=0.100
 uvicorn>=0.23
 websockets>=12
+edge-tts>=7,<8     # online voices (Microsoft's, free, no key) when Voicebox is not running
 
 # Stockfish is a separate program, not a pip package. `python tabula.py setup`
 # downloads it into tools/stockfish. It is used ONLY to create the warm-start

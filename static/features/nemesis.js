@@ -72,7 +72,7 @@
   T.on("game", () => setTimeout(() => {
     const st = T.state();
     if (st.mode !== "play" || st.meta.level !== LVL || st.hist.length > 1) return;
-    if (!prof || !prof.ready) { T.toast(`Nemesis has no file on you yet, so it plays as plain Stockfish. After ${(prof && prof.min_games) || 5} finished games it can study you: Menu → Nemesis.`, 5200); return; }
+    if (!prof || !prof.ready) { T.toast(`Nemesis has no file on you yet, so it plays as plain Stockfish. After ${(prof && prof.min_games) || 5} finished games it can study you: Play, Nemesis.`, 5200); return; }
     const line = cfg().taunts === false ? null : personalLine();
     if (line) T.botSayText(T.other(st.meta.human), line, true);
   }, 2200));
@@ -177,7 +177,8 @@
   function header() {
     const st = status || {}, p = prof || {}, busy = st.busy, n = st.unstudied || 0;
     const prog = busy && st.total ? `<div class="nm-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${st.total}" aria-valuenow="${st.done}"><i style="width:${(100 * st.done / st.total).toFixed(1)}%"></i></div>` +
-      `<p class="nm-progtxt">Studying game ${Math.min(st.done + 1, st.total)} of ${st.total} with Stockfish. You can keep playing; it runs in the background.</p>` : "";
+      (st.paused ? `<p class="nm-progtxt">Paused: the engines are off, or the performance level (under Engines) pauses background work. It carries on by itself.</p>` :
+      `<p class="nm-progtxt">Studying game ${Math.min(st.done + 1, st.total)} of ${st.total} with Stockfish. You can keep playing; it runs in the background.</p>`) : "";
     const when = fmtWhen(st.finished);
     const sub = p.games ? `File on you · ${p.games} game${p.games === 1 ? "" : "s"} studied${when ? ` · updated ${when}` : ""}` : "No file on you yet";
     return `<header class="sg-hero nm-hero">${T.botAvatar(LEVELS[LVL])}<div class="sg-id"><h3 class="nm-title">Nemesis</h3><p>${esc(sub)}</p></div>` +

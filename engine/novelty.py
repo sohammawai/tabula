@@ -306,7 +306,7 @@ class Hunt:
             if self.status["busy"]:
                 return dict(self.status)
             todo, known = positions(s)
-            self.status.update(busy=True, done=0, total=len(todo), current=None, found=0, error=None, started=time.time(), finished=None, settings=s)
+            self.status.update(busy=True, task="hunt", done=0, total=len(todo), current=None, found=0, error=None, started=time.time(), finished=None, settings=s)
             self.stop.clear()
             self.thread = threading.Thread(target=self._run, args=(todo, known, s), name="novelty-hunt", daemon=True)
             self.thread.start()
@@ -314,6 +314,50 @@ class Hunt:
 
     def cancel(self):
         self.stop.set()
+
+    def prepare(self) -> dict:
+        """Prepare the openings for Move for a rating: every position of every line the hunter knows, worked
+        out in advance (Maia's odds and Stockfish's verdicts, kept on disk by engine/human.py), so the purple
+        arrow is instant in the opening. Runs like a hunt: in the background, at the performance level."""
+        with self.lock:
+            if self.status["busy"]:
+                return dict(self.status)
+            self.status.update(busy=True, task="prepare", done=0, total=0, current={"opening": "Openings for Move for a rating", "moves": []},
+                               found=0, error=None, started=time.time(), finished=None, paused=False)
+            self.stop.clear()
+            self.thread = threading.Thread(target=self._prepare_run, name="novelty-prepare", daemon=True)
+            self.thread.start()
+            return dict(self.status)
+
+    def _prepare_run(self):
+        from engine import human as HUM
+        from engine.power import gov
+        power = gov()
+        eng = None
+
+        def paused(p):
+            with self.lock:
+                self.status["paused"] = p
+
+        def progress(done, total):
+            with self.lock:
+                self.status.update(done=done, total=total, found=done)
+        try:
+            eng = open_engine(max(1, power.bg_threads(2)))
+            HUM.prepare_openings(eng, 0.15, self.stop, progress=progress,
+                                 gate=lambda: power.gate(self.stop, paused), fit=lambda: power.fit(eng, 2))
+        except Exception as e:
+            with self.lock:
+                self.status["error"] = str(e)
+            print(f"[novelty] preparing the openings failed: {e}")
+        finally:
+            if eng is not None:
+                try:
+                    eng.quit()
+                except Exception:
+                    pass
+            with self.lock:
+                self.status.update(busy=False, current=None, finished=time.time(), task=None)
 
     def _run(self, todo, known, s):
         eng = None
@@ -346,12 +390,22 @@ def open_engine(threads: Optional[int] = None):
 
 def run(todo, known, s, hunt: Optional[Hunt] = None, log=None):
     """The hunt itself (the thread, or scripts/novelty.py). Finds are merged into the file as they come."""
+    from engine.power import gov
+    power = gov()
     scan, verify = DEPTH[s["depth"]]
-    eng = open_engine(s.get("threads"))
+    want = s.get("threads") or max(1, (os.cpu_count() or 4) // 3)
+    eng = open_engine(max(1, power.bg_threads(want)))
     try:
         found = 0
         for i, pos in enumerate(todo):
             if hunt is not None:
+                # Settings > Performance: wait while background work is paused, and follow the level's threads
+                def paused(p, hunt=hunt):
+                    with hunt.lock:
+                        hunt.status["paused"] = p
+                if not power.gate(hunt.stop, paused):
+                    break
+                power.fit(eng, want)
                 if hunt.stop.is_set():
                     break
                 with hunt.lock:
