@@ -32,6 +32,7 @@
   const pattern = body => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240">${body}</svg>`)}")`;
   const TEX = {
     wood: () => [noise(0.006, 0.11, 3, 3, [0.24, 0.11, 0.03], 1.5, -0.62), noise(0.11, 0.006, 3, 7, [0.16, 0.06, 0.01], 1.6, -0.6)],
+    satin: () => [noise(0.004, 0.2, 2, 3, [0.2, 0.13, 0.07], 0.42, -0.17), noise(0.2, 0.004, 2, 7, [0.07, 0.04, 0.02], 0.5, -0.19)],      // a fine, quiet grain
     marble: () => [noise(0.011, 0.015, 5, 11, [0.38, 0.4, 0.44], -2.3, 0.62, "turbulence"), noise(0.013, 0.011, 5, 4, [0.9, 0.93, 0.95], -2.1, 0.5, "turbulence")],
     stone: () => [noise(0.7, 0.7, 2, 2, [0.2, 0.18, 0.15], 1.1, -0.42), noise(0.6, 0.6, 2, 9, [0.1, 0.09, 0.07], 1.2, -0.45)],
     linen: () => {
@@ -922,7 +923,7 @@
     ] },
     { id: "board", title: "Board", icon: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>', items: [
       boardPicker, customColours,
-      seg("texture", "Texture", [["auto", "From the theme"], ["none", "None"], ["wood", "Wood"], ["marble", "Marble"], ["stone", "Stone"], ["linen", "Linen"], ["metal", "Metal"], ["glass", "Glass"], ["neon", "Neon"], ["pixel", "8-bit"], ["prism", "Prism glass"]], { on: "board", help: "Painted over the square colours." }),
+      seg("texture", "Texture", [["auto", "From the theme"], ["none", "None"], ["satin", "Fine grain"], ["wood", "Wood"], ["marble", "Marble"], ["stone", "Stone"], ["linen", "Linen"], ["metal", "Metal"], ["glass", "Glass"], ["neon", "Neon"], ["pixel", "8-bit"], ["prism", "Prism glass"]], { on: "board", help: "Painted over the square colours." }),
       seg("coordStyle", "Coordinates", [["inside", "Inside"], ["outside", "Outside"], ["all", "On every square"], ["off", "Off"]], { on: "layout", kw: "letters numbers files ranks" }),
       seg("corners", "Corners", [["rounded", "Rounded"], ["round", "Very round"], ["square", "Square"]]),
       seg("frame", "Frame", [["glow", "Glow"], ["shadow", "Shadow"], ["line", "Thin line"], ["wood", "Wooden frame"], ["none", "None"]]),
@@ -1417,6 +1418,7 @@
   const BUILTIN = [
     { name: "Midnight study (standard)", s: { skin: "hall", room: "midnight", board: "club", pieces: "birch", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
     { name: "Crystal", s: { skin: "hall", room: "crystal", board: "prism", pieces: "prism", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", light: "pointer", three: true, crystalLive: true, px: clone(T.DEF.px), hl: clone(T.DEF.hl) } },
+    { name: "Championship match", s: { skin: "hall", room: "midnight", board: "championship", pieces: "championship", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "square", font: "system", soundPack: "board", light: "off", coordStyle: "outside" } },
     { name: "Tournament hall", s: { skin: "hall", board: "tournament", pieces: "classic", theme: "light", bg: "plain", accent: "#1E8C58", texture: "auto", frame: "shadow", corners: "square", font: "system", soundPack: "tourn", fx: "subtle", coordStyle: "outside", light: "off" } },
     { name: "Wooden set", s: { skin: "hall", room: "ember", board: "wood", pieces: "wood", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "wood", corners: "square", font: "serif", soundPack: "board", fx: "subtle", light: "off" } },
     { name: "Marble", s: { skin: "hall", board: "marble", pieces: "marble", theme: "light", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "serif", soundPack: "marble", light: "off" } },

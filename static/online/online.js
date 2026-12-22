@@ -28,7 +28,7 @@
   const S = { ...DEF, ...store.get("settings", {}) };
   const save = () => { store.set("settings", S); dress(); };
   const THEMES = {
-    walnut: ["Walnut", "#E7D3B0", "#A2774F"], tournament: ["Tournament", "#EEEBD8", "#6E9257"], ocean: ["Ocean", "#DCE7F2", "#5F8FB4"], slate: ["Slate", "#C9D1DC", "#5F6C80"], midnight: ["Midnight", "#8391B8", "#3A4670"],
+    walnut: ["Walnut", "#E7D3B0", "#A2774F"], championship: ["Championship", "#C6B79F", "#695A50"], tournament: ["Tournament", "#EEEBD8", "#6E9257"], ocean: ["Ocean", "#DCE7F2", "#5F8FB4"], slate: ["Slate", "#C9D1DC", "#5F6C80"], midnight: ["Midnight", "#8391B8", "#3A4670"],
     rose: ["Rose", "#F3DFE3", "#B06A7E"], sand: ["Sand", "#F2E8D5", "#C9A877"], plum: ["Plum", "#DDD3EA", "#8468A8"], mint: ["Mint", "#E3F0EA", "#67A190"], baize: ["Baize", "#E9EBD2", "#5F8F62"], garnet: ["Garnet", "#F0DCC8", "#9C5A4A"], harbour: ["Harbour", "#DCE9EF", "#5E8CA3"], coal: ["Coal", "#A9ADB5", "#4A4E57"], custom: ["Your own", null, null],
   };
   // the room: the main app's own choice (on the same computer), unless one is chosen here

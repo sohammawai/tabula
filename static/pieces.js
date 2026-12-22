@@ -3,10 +3,11 @@
    elephant and counsellor, for the Play page).
    window.TabulaPieces.names -> { id: display name }, in menu order.
 
-   Six drawings ("geometries") and a set of finishes:
+   Seven drawings ("geometries") and a set of finishes:
      modern  - rounded, simple silhouettes (Tabula, Ivory, Ink, Midnight, Glass, Neon)
      classic - Staunton-style silhouettes (Classic, Wood, Marble, Royal, Sculpted)
      turned  - broad pieces off a lathe, with a bold outline (Birch)
+     match   - tall Staunton pieces as at a title match: ringed stems, a carved knight (Championship)
      flat    - geometric shapes, no outlines (Flat)
      pixel   - 8-bit, drawn on a 15 x 15 grid (Pixel)
      letters - lettered tokens, for notation practice (Letters) */
@@ -131,6 +132,21 @@
   TURNED.A = { body: [FOOT, MODERN.A.body[0]], detail: [RIM, ...MODERN.A.detail], eye: MODERN.A.eye };
   TURNED.F = { body: [FOOT, ...MODERN.F.body.slice(0, 5)], detail: [RIM, ...MODERN.F.detail] };
 
+  // Tall and slender, after the classic Staunton pattern (1849): a stepped base, ringed stems, a carved knight.
+  const STEP = '<path d="M10 41.2c0-1.7.6-2.7 1.8-3.2.3-2 1.7-3.1 3.6-3.5h14.2c1.9.4 3.3 1.5 3.6 3.5 1.2.5 1.8 1.5 1.8 3.2z"/>', STEPS = 'M12.2 38h20.6';
+  const ring = (y, rx, ry = 1.2) => `<ellipse cx="22.5" cy="${y}" rx="${rx}" ry="${ry}"/>`;
+  const MATCH = {
+    P: { body: [STEP, '<path d="M20 23.4h5c.3 5 1.9 8.6 4.9 11.1H15.1c3-2.5 4.6-6.1 4.9-11.1z"/>', '<circle cx="22.5" cy="16.2" r="5"/>', ring(21.8, 5.2), ring(23.7, 3.9, 1)], detail: [STEPS] },
+    R: { body: [STEP, '<path d="M17.2 18.4h10.6c.2 6.6 1.3 12 3.1 16.1H14.1c1.8-4.1 2.9-9.5 3.1-16.1z"/>', '<path d="M14.2 9.6h4.1V12h2.5V9.6h3.4V12h2.5V9.6h4.1v5.2c0 1.5-1.2 2.5-2.8 2.5H17c-1.6 0-2.8-1-2.8-2.5z"/>', ring(18.3, 7)], detail: [STEPS, 'M15.2 14h14.6', 'M15.6 31.8h13.8'] },
+    N: { body: [STEP, '<path d="M15 34.5c-.4-3.9 1.3-6.3 3.5-8.6 1.3-1.4 2-2.7 1.9-4.1-1.7 1.4-3.5 1.9-5.3 2.2-1 1-2.3 1.2-3.3.3-1-.8-1.1-2-.3-3.1 1.7-2.3 2.9-4.4 3.7-7.1.7-2.4 2-4.1 4.1-5.3l.6-4 2.7 2.7c6.8.9 10.3 6.7 9.9 13.7-.3 4.6-2.2 8.3-2.1 13.3z"/>'],
+         detail: [STEPS, 'M23.6 9.6c1.2 1 1.7 2.3 1.5 3.9M26.6 11.3c1.2 1.4 1.6 3 1.2 4.8M28.9 14.2c1 1.7 1.2 3.5.5 5.4M30 18.2c.6 1.9.5 3.7-.4 5.4', 'M12.8 22.2c1.2.2 2.2-.1 3-.9', 'M20.4 21.8c1.7-1.1 2.7-2.7 2.9-4.7'], eye: [18.9, 13.7] },
+    B: { body: [STEP, '<path d="M19.7 24h5.6c.4 4.5 2 8 5 10.5H14.7c3-2.5 4.6-6 5-10.5z"/>', '<path d="M22.5 7.5c3.7 3 5.5 6 5.5 8.7 0 2-1 3.5-2.5 4.4h-6c-1.5-.9-2.5-2.4-2.5-4.4 0-2.7 1.8-5.7 5.5-8.7z"/>', '<circle cx="22.5" cy="6.2" r="1.7"/>', ring(21.4, 5.6), ring(23.5, 4.3, 1.1)], detail: [STEPS, 'M25.5 11.7l-3 4.3'] },
+    Q: { body: [STEP, '<path d="M19.3 22h6.4c.5 5.2 2.2 9.4 5.5 12.5H13.8c3.3-3.1 5-7.3 5.5-12.5z"/>', '<circle cx="22.5" cy="4.7" r="1.6"/><path d="M18 10.2c.8-2.6 2.3-3.9 4.5-3.9s3.7 1.3 4.5 3.9z"/>', '<path d="M18.3 18.2l-3.7-9.4c1 1.5 2.6 1.6 3.7.2 1 1.5 3 1.5 4.2 0 1.2 1.5 3.2 1.5 4.2 0 1.1 1.4 2.7 1.3 3.7-.2l-3.7 9.4z"/>', ring(19.1, 6.2), ring(21.3, 4.9, 1.1)], detail: [STEPS, 'M17.7 15.6c3-.8 6.6-.8 9.6 0'] },
+    K: { body: [STEP, '<path d="M19.3 22.3h6.4c.5 5.1 2.2 9.2 5.5 12.2H13.8c3.3-3 5-7.1 5.5-12.2z"/>', '<path d="M21.2 9.4l.5-2.9-2.7.4V3.5l2.7.4-.4-2.8h2.4l-.4 2.8 2.7-.4v3.4l-2.7-.4.5 2.9z"/>', '<path d="M18.2 18.5l-2.3-7.8c2-1.3 4.2-1.9 6.6-1.9s4.6.6 6.6 1.9l-2.3 7.8z"/>', ring(19.4, 6.3), ring(21.6, 4.9, 1.1)], detail: [STEPS, 'M16.9 13.2c3.5-1.2 7.7-1.2 11.2 0'] },
+  };
+  MATCH.A = { body: [STEP, CLASSIC.A.body[1]], detail: [STEPS, ...CLASSIC.A.detail.slice(0, 2)], eye: CLASSIC.A.eye };
+  MATCH.F = { body: [STEP, ...CLASSIC.F.body.slice(1)], detail: [STEPS, ...CLASSIC.F.detail.filter(d => d !== 'M15.4 36.6h14.2')] };
+
   // Finishes. fill/stroke/detail per colour; defs for gradients and filters (ids prefixed by set).
   const lg = (id, stops, x2 = 1, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>`;
   const rg = (id, stops) => `<radialGradient id="${id}" cx="0.35" cy="0.3" r="0.85">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</radialGradient>`;
@@ -157,6 +173,10 @@
                 w: { fill: "#F0D9B8", stroke: "#23180F", detail: "#7A5735", grain: "#C39A6B", side: "url(#birch-side-w)" }, b: { fill: "#4B4541", stroke: "#0E0B0A", detail: "#B5A595", grain: "#26211E", side: "url(#birch-side-b)" },
                 defs: lg("birch-side-w", [[0, "rgba(120,74,32,.30)"], [0.2, "rgba(255,248,232,.55)"], [0.42, "rgba(255,248,232,.12)"], [1, "rgba(110,64,26,.46)"]], 1, 0) +
                       lg("birch-side-b", [[0, "rgba(0,0,0,.34)"], [0.2, "rgba(255,240,224,.26)"], [0.42, "rgba(255,240,224,.04)"], [1, "rgba(0,0,0,.52)"]], 1, 0) },
+    championship: { name: "Championship", geo: "match", sw: 1.05, faint: true,
+                w: { fill: "#E8C58C", stroke: "#4A2F16", detail: "#8A5F30", grain: "#C2935A", side: "url(#championship-side-w)" }, b: { fill: "#2B211D", stroke: "#0B0706", detail: "#A98B74", rim: "rgba(240,222,198,.5)", grain: "#15100D", side: "url(#championship-side-b)" },
+                defs: lg("championship-side-w", [[0, "rgba(104,60,20,.42)"], [0.24, "rgba(255,246,222,.72)"], [0.38, "rgba(255,246,222,.18)"], [0.62, "rgba(150,92,38,.10)"], [1, "rgba(92,50,16,.62)"]], 1, 0) +
+                      lg("championship-side-b", [[0, "rgba(0,0,0,.44)"], [0.24, "rgba(255,226,200,.42)"], [0.36, "rgba(255,226,200,.06)"], [1, "rgba(0,0,0,.6)"]], 1, 0) },
     royal:    { name: "Royal", geo: "classic", sw: 1.2,
                 w: { fill: "url(#royal-gw)", stroke: "#5A3C00", detail: "#7A5200" }, b: { fill: "url(#royal-gb)", stroke: "#0F1217", detail: "#D8DEE6" },
                 defs: lg("royal-gw", [[0, "#FFF4B8"], [0.45, "#F2C94C"], [0.75, "#C8961C"], [1, "#9C6F08"]]) + lg("royal-gb", [[0, "#8E98A6"], [0.45, "#4B5361"], [1, "#1B2027"]]) },
@@ -200,7 +220,7 @@
   }
   /** Turned wood: the grain runs up the piece, light falls from the left, and the outline goes on last. */
   function turned(set, id, c, p, k) {
-    const s = TURNED[k], body = s.body.join(""), clip = `${id}-${c}${k}-clip`;
+    const s = (set.geo === "match" ? MATCH : TURNED)[k], body = s.body.join(""), clip = `${id}-${c}${k}-clip`;
     return `<defs><clipPath id="${clip}">${body}</clipPath></defs>${p.rim ? `<g fill="none" stroke="${p.rim}" stroke-width="${(set.sw || 1.7) + 1}" stroke-linejoin="round">${body}</g>` : ""}<g fill="${p.fill}">${body}</g><g clip-path="url(#${clip})">` +
       `<path d="M10 42c1.6-9-1.2-17 1-25s.4-10 .8-15M13.6 42c1.8-8-.6-16 1-24s.2-10 .6-16M17 42c1.2-8 .2-15 1-22s-.6-12 0-18M20.2 42c.8-6-.4-9 .2-13M24.6 42c-.8-9 1-17-.2-25s.6-10 .2-15M28 42c-1-8 .8-16-.4-24s.8-10 .4-16M31.4 42c-1.4-9 1-17-.4-25s.6-10 .4-15M34.6 42c-1.2-8 .6-16-.6-25" fill="none" stroke="${p.grain}" stroke-width=".6" stroke-linecap="round" opacity="${set.faint ? 0.3 : 0.6}"/>` +
       (set.faint ? "" : `<path d="M21.2 28.6c-.9-2.2-.9-5 .3-7 1.3 2 1.3 4.8.4 7z" fill="none" stroke="${p.grain}" stroke-width=".5" opacity=".55"/>`) + `<rect x="8" y="0" width="29" height="45" fill="${p.side}"/></g>` +
@@ -276,7 +296,7 @@
     for (const c of ["w", "b"]) {
       const p = set[c];
       for (const k of ["K", "Q", "R", "B", "N", "P", "A", "F"]) {
-        const g = set.geo === "turned" ? turned(set, id, c, p, k) : set.geo === "classic" ? drawn(CLASSIC, set, p, k) : set.geo === "flat" ? flat(set, p, k)
+        const g = set.geo === "turned" || set.geo === "match" ? turned(set, id, c, p, k) : set.geo === "classic" ? drawn(CLASSIC, set, p, k) : set.geo === "flat" ? flat(set, p, k)
           : set.geo === "pixel" ? pixel(set, p, k) : set.geo === "letters" ? letters(set, p, k) : drawn(MODERN, set, p, k);
         // the Staunton drawing is slimmer than the others: scale it up from its base; pixel art scales down
         const fit = set.geo === "classic" ? '<g transform="translate(22.5 41) scale(1.1) translate(-22.5 -41)">'

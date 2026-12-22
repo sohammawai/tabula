@@ -25,7 +25,7 @@
     prism: ["#A3B0D6", "#444F79", "Prism glass", "prism"],
     midnight: ["#D6E0F5", "#5E7BBC", "Midnight"],
     brown: ["#F0D9B5", "#B58863", "Brown"], icy: ["#DDE8EE", "#7FA3BA", "Icy sea"], purple: ["#ECE6F7", "#8C79C2", "Purple"],
-    coral: ["#F7E6DA", "#D98472", "Coral"], tournament: ["#EEEED2", "#6E9A5C", "Tournament"], bubblegum: ["#FDEAF1", "#EE93B5", "Bubblegum"],
+    coral: ["#F7E6DA", "#D98472", "Coral"], tournament: ["#EEEED2", "#6E9A5C", "Tournament"], championship: ["#C6B79F", "#695A50", "Championship", "satin"], bubblegum: ["#FDEAF1", "#EE93B5", "Bubblegum"],
     sky: ["#EDF6FD", "#8DB8E2", "Sky"], olive: ["#E9E7CB", "#8C8B52", "Olive"], cherry: ["#F4DEDC", "#A2514E", "Cherry"],
     dusk: ["#CFC8DE", "#6F5F8E", "Dusk"], mint: ["#E4F3EA", "#6DAF8E", "Mint"],
     wood: ["#E8C595", "#A86F3B", "Wood", "wood"], marble: ["#EBEAE6", "#8C979A", "Marble", "marble"], stone: ["#D3CFC6", "#7F786D", "Stone", "stone"],

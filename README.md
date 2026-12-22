@@ -103,7 +103,7 @@ for one setting, **What I changed** (only the settings that differ from the stan
 | Section | What you can change |
 |---|---|
 | Board | 28 boards, plain and textured (wood, marble, stone, linen, metal, glass, neon, 8-bit) or your own two colours; coordinates inside, outside, on every square or off; corners; frame |
-| Pieces | 17 sets drawn for Tabula (Birch, Classic, Wood, Maple, Marble, Royal, Sculpted, Glass, Neon, Flat, Pixel, Letters, …) or your own uploaded pictures; size, shadow, animation speed, effects, blindfold |
+| Pieces | 18 sets drawn for Tabula (Birch, Championship, Classic, Wood, Maple, Marble, Royal, Sculpted, Glass, Neon, Flat, Pixel, Letters, …) or your own uploaded pictures; size, shadow, animation speed, effects, blindfold |
 | Highlights & arrows | every highlight colour, legal-move markers, each arrow colour and thickness, how many engine arrows |
 | Room and theme | the room, accent colour, background (or your own picture), font, text size, compact mode |
 | Sound | volume, sound packs (Wooden board by default, Tournament, Marble), each sound on or off, low-time warning |
