@@ -1,0 +1,12 @@
+# Tabula Play on Render's free plan (see PUT_ONLINE.md). It never needs the rest of Tabula's requirements.
+services:
+  - type: web
+    name: tabula-play
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-play.txt
+    startCommand: python play_site.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"

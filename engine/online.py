@@ -1,0 +1,305 @@
+"""Rooms for the Play page (static/online/): a game between two people over the internet, against a bot, or two
+people on one screen, in any variant engine/variants_rt.py knows.
+
+The server is the referee: it holds the game, checks every move, runs the clocks and decides the result, so a player
+can't move for the other side, take back alone, or stop a clock. A room is reached with its code; each seat has a secret
+token kept by that player's browser, so a reload or a lost connection puts them back in their seat.
+"""
+from __future__ import annotations
+
+import random
+import re
+import secrets
+import time
+from typing import Dict, Optional
+
+import chess
+
+from engine import variants_rt as VR
+
+ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+MAX_ROOMS = 60                 # (a public site raises it: engine/play_server.py)
+ROOMS: Dict[str, "Room"] = {}
+MODES = ("bot", "local", "friend")
+other = lambda c: "b" if c == "w" else "w"
+
+
+def _now_ms() -> float:
+    return time.monotonic() * 1000.0
+
+
+def clean(s, most: int) -> str:
+    """Text from a player: no control or invisible characters, no tags, not too long."""
+    s = re.sub("[\\x00-\\x1f\\x7f<>\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\ufeff]", "", str(s or ""))
+    return re.sub(r"\s+", " ", s).strip()[:most]
+
+
+class Room:
+    def __init__(self, mode: str, variant: str, tc: Optional[list], host_color: str, host_name: str, level: int = 3):
+        if variant not in VR.V:
+            raise ValueError("unknown variant")
+        if mode not in MODES:
+            raise ValueError("unknown kind of game")
+        self.code = _code()
+        self.mode, self.variant = mode, variant
+        self.level = max(1, min(8, int(level)))
+        base = float(tc[0]) if tc else 0
+        self.tc = [int(max(10, min(3 * 3600, base))), int(max(0, min(60, float(tc[1]))))] if base > 0 else None      # seconds, increment
+        self.host_token = secrets.token_urlsafe(16)
+        hc = host_color if host_color in ("w", "b") else random.choice("wb")
+        name = clean(host_name, 20) or ("Player 1" if mode == "local" else "You" if mode == "bot" else "Host")
+        self.seats = {hc: {"token": self.host_token, "name": name, "kind": "human"},
+                      other(hc): {"token": self.host_token if mode == "local" else None, "kind": "bot" if mode == "bot" else "human",
+                                  "name": f"Level {self.level}" if mode == "bot" else "Player 2" if mode == "local" else "Your friend"}}
+        self.active = time.time()
+        self.chat = []
+        self.conns = {}                 # websocket -> {"seat": "w" | "b" | "both" | "spectator", "token": ...}
+        self.bot_busy = False           # the server's engine is choosing a move
+        self.bot_here = False           # True: this room's bot is played by the player's own browser (static/online/vengine.js)
+        self.games = 0
+        self.score = {"host": 0.0, "other": 0.0}      # the match so far, by person
+        self.owner = None               # (a public site: whose room it is, for its limits)
+        self._new_game()
+
+    def _new_game(self):
+        self.game = VR.Game(self.variant)
+        self.result = None
+        self.clock = {"w": self.tc[0] * 1000.0, "b": self.tc[0] * 1000.0} if self.tc else None
+        self.running, self.since = None, None
+        self.offer = None               # {"kind": "draw" | "takeback", "by": seat}
+        self.rematch = set()
+        self.games += 1
+
+    # ------------------------------------------------ seats
+    def seat_of(self, token: Optional[str]) -> str:
+        if token and token == self.host_token:
+            return "both" if self.mode == "local" else next(c for c, s in self.seats.items() if s["token"] == token)
+        for c, s in self.seats.items():
+            if token and s["token"] == token:
+                return c
+        return "spectator"
+
+    def join(self, token: Optional[str], name: str):
+        """(seat, token): an empty human seat is taken by the first newcomer; the rest watch."""
+        name = clean(name, 20)
+        seat = self.seat_of(token)
+        if seat != "spectator":
+            if seat in self.seats and name:
+                self.seats[seat]["name"] = name
+            return seat, token
+        if self.mode == "friend":
+            for c, s in self.seats.items():
+                if s["kind"] == "human" and s["token"] is None:
+                    s["token"] = secrets.token_urlsafe(16)
+                    s["name"] = name or "Friend"
+                    self.say(None, f"{s['name']} joined.")
+                    return c, s["token"]
+        return "spectator", None
+
+    def person(self, c: str) -> str:
+        return "host" if self.seats[c]["token"] == self.host_token else "other"
+
+    def ready(self) -> bool:
+        """Both seats are taken (a game with a friend starts when they arrive)."""
+        return all(s["kind"] == "bot" or s["token"] for s in self.seats.values())
+
+    def online(self, c: str) -> bool:
+        if self.seats[c]["kind"] == "bot":
+            return True
+        return any(v["seat"] in (c, "both") for v in self.conns.values())
+
+    def bot_turn(self) -> bool:
+        return self.mode == "bot" and not self.result and self.seats[self.game.turn()]["kind"] == "bot"
+
+    # ------------------------------------------------ the clock
+    def left(self, c: str) -> float:
+        if not self.clock:
+            return 0.0
+        t = self.clock[c]
+        if self.running == c and self.since is not None:
+            t -= _now_ms() - self.since
+        return t
+
+    def flag(self) -> bool:
+        """True if the side to move has run out of time (the game is then over)."""
+        if self.result or not self.clock or not self.running:
+            return False
+        c = self.running
+        if self.left(c) > 0:
+            return False
+        self.clock[c] = 0.0
+        self.running = None
+        w = other(c)
+        # no win on time without the material to mate, where a king is mated
+        g = self.game
+        if g.kind == "pc" and g.b.has_insufficient_material(chess.WHITE if w == "w" else chess.BLACK):
+            self._end(None, "time ran out, but not enough material to win")
+        else:
+            self._end(w, "time ran out")
+        return True
+
+    def _end(self, winner, why):
+        self.result = {"winner": winner, "why": why}
+        self.game.lifted = True
+        self.running = None
+        self.offer = None
+        if self.mode != "local":
+            for c in ("w", "b"):
+                self.score[self.person(c)] += 0.5 if winner is None else 1.0 if winner == c else 0.0
+
+    # ------------------------------------------------ actions
+    def move(self, seat: str, u: str, spent=None):
+        """`spent`: how long the player's own page says the move took (ms). What the network added is not charged, up to
+        half a second a move, so that a friend far away doesn't lose on the clock to the distance."""
+        if self.result:
+            raise ValueError("The game is over.")
+        turn = self.game.turn()
+        if seat not in (turn, "both"):
+            raise ValueError("It isn't your move.")
+        if not self.ready():
+            raise ValueError("Your friend isn't here yet.")
+        if self.flag():
+            return
+        now = _now_ms()
+        self.game.push(u)                                   # (raises ValueError for an illegal move)
+        if self.clock:
+            if self.running == turn and self.since is not None:
+                took = now - self.since
+                if isinstance(spent, (int, float)) and 0 <= spent < took:
+                    took = max(spent, took - 500.0)
+                self.clock[turn] -= took
+            if len(self.game.moves) > 2:
+                self.clock[turn] += self.tc[1] * 1000.0
+            self.running = other(turn) if len(self.game.moves) >= 2 else None        # (the clocks start once both have moved)
+            self.since = now
+        self.offer = None                                   # a move declines a standing offer
+        if self.game.over:
+            self._end(self.game.over["winner"], self.game.over["why"])
+        self.active = time.time()
+
+    def resign(self, seat: str):
+        c = self.game.turn() if seat == "both" else seat
+        if not self.result and c in ("w", "b"):
+            self._end(other(c), f"{'White' if c == 'w' else 'Black'} resigned")
+
+    def ask(self, seat: str, kind: str, agree: bool = False):
+        """A draw or a takeback. Against a bot the page asks its engine first (`agree`); on one screen both are at once."""
+        if seat == "spectator" or kind not in ("draw", "takeback"):
+            return
+        if kind == "takeback" and not self._can_take_back(seat):
+            raise ValueError("There is nothing to take back.")
+        if kind == "draw" and self.result:
+            return
+        if self.mode == "friend":
+            if self.offer and self.offer["kind"] == kind and self.offer["by"] == other(seat):
+                self._grant(kind, self.offer["by"])
+            else:
+                self.offer = {"kind": kind, "by": seat}
+        elif kind == "takeback" or self.mode == "local" or agree:
+            self._grant(kind, seat)
+        else:
+            raise ValueError("The bot declines the draw and plays on.")
+
+    def _can_take_back(self, seat: str) -> bool:
+        n = len(self.game.moves)
+        if self.result and (self.mode == "friend" or not self.game.over):
+            return False
+        return n > 0 and (seat in ("both", "w") or n > 1)
+
+    def _grant(self, kind: str, by: str):
+        self.offer = None
+        if kind == "draw":
+            self._end(None, "draw agreed")
+            return
+        if self.result and self.mode != "local":           # (taking back the last move also takes back its result)
+            w = self.result["winner"]
+            for c in ("w", "b"):
+                self.score[self.person(c)] -= 0.5 if w is None else 1.0 if w == c else 0.0
+        self.result = None
+        # back to the asker's own move: one ply when the other side is to move, otherwise two
+        self.game.back(1 if by == "both" or self.game.turn() != by else 2)
+        if self.clock:
+            self.running = self.game.turn() if len(self.game.moves) >= 2 else None
+            self.since = _now_ms()
+
+    def decline(self, seat: str):
+        if self.offer and self.offer["by"] != seat and seat != "spectator":
+            self.offer = None
+
+    def ask_rematch(self, seat: str) -> bool:
+        """True when a new game starts (both asked; against the bot or on one screen at once). Colours swap."""
+        if not self.result or seat == "spectator":
+            return False
+        self.rematch.add(seat)
+        if self.mode != "friend" or self.rematch >= {"w", "b"}:
+            self.seats = {"w": self.seats["b"], "b": self.seats["w"]}
+            self._new_game()
+            self.active = time.time()
+            return True
+        return False
+
+    def say(self, seat: Optional[str], text: str):
+        text = clean(text, 160)
+        if not text:
+            return
+        who = "" if seat is None else (self.seats[seat]["name"] if seat in self.seats else "Watching")
+        self.chat.append({"n": (self.chat[-1]["n"] + 1) if self.chat else 1, "who": who, "seat": seat, "text": text})
+        self.chat = self.chat[-60:]
+        self.active = time.time()
+
+    # ------------------------------------------------ what a player sees
+    def snapshot(self, seat: str) -> dict:
+        pov = seat if seat in ("w", "b") else (self.game.turn() if seat == "both" else "spectator")
+        v = self.game.view(pov)
+        mine = seat == "both" or seat == self.game.turn()
+        legal = self.game.legal() if (mine and not self.result and self.ready() and not self.bot_turn()) else []
+        fogged = self.game.kind == "fog" and not self.result
+        out = {**v, "type": "state", "code": self.code, "mode": self.mode, "variant": self.variant, "you": seat, "game": self.games, "ply": len(self.game.moves),
+               "start": self.game.start_fen, "level": self.level, "ready": self.ready(), "result": self.result,
+               "players": {c: {"name": s["name"], "online": self.online(c), "bot": s["kind"] == "bot", "joined": bool(s["token"]) or s["kind"] == "bot",
+                               "score": self.score[self.person(c)] if self.mode != "local" else 0} for c, s in self.seats.items()},
+               "clock": ({"w": max(0, round(self.left("w"))), "b": max(0, round(self.left("b"))), "running": self.running, "inc": self.tc[1], "base": self.tc[0]} if self.clock else None),
+               "offer": self.offer, "rematch": sorted(self.rematch), "legal": legal, "chat": self.chat[-40:],
+               "taken": self.game.taken if not fogged else {pov: self.game.taken.get(pov, {})}}
+        if self.bot_turn() and self.bot_here and seat in ("w", "b"):
+            # this browser plays the bot: everything but what the bot itself may not know
+            most = max(60.0, min(6000.0, self.left(self.game.turn()) / 25.0)) if self.clock and self.running else None
+            out["think"] = {"level": self.level, "most": most, "view": self.game.bot_view() if fogged else None}
+        return out
+
+
+def _code() -> str:
+    while True:
+        c = "".join(secrets.choice(ALPHABET) for _ in range(6))
+        if c not in ROOMS:
+            return c
+
+
+def create(mode: str, variant: str, tc, color: str, name: str, level: int = 3, owner: Optional[str] = None, most_of_one: int = 0) -> Room:
+    prune()
+    r = Room(mode, variant, tc, color, name, level)
+    if owner and most_of_one:
+        mine = sorted((x for x in ROOMS.values() if x.owner == owner), key=lambda x: (bool(x.conns), x.active))
+        if len(mine) >= most_of_one:
+            if mine[0].conns:
+                raise ValueError("You have too many games open. Close one first.")
+            ROOMS.pop(mine[0].code, None)                  # (the oldest quiet room of the same person makes way)
+    if len(ROOMS) >= MAX_ROOMS:
+        idle = sorted((x for x in ROOMS.values() if not x.conns), key=lambda x: x.active)
+        if not idle:
+            raise ValueError("Every table is taken right now. Try again in a few minutes.")
+        ROOMS.pop(idle[0].code, None)
+    r.owner = owner
+    ROOMS[r.code] = r
+    return r
+
+
+def prune():
+    """Rooms left alone are closed: a day for a game with a friend, a few hours for the rest, an hour once it is over."""
+    now = time.time()
+    for code, r in list(ROOMS.items()):
+        if r.conns:
+            continue
+        idle = now - r.active
+        if idle > (24 * 3600 if r.mode == "friend" else 6 * 3600) or (r.result and idle > 3600):
+            ROOMS.pop(code, None)

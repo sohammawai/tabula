@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" data-v="{v}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0E1A">
+<meta name="description" content="Eighteen ways to play chess: against a bot, with a friend by a link, or two on one screen.">
+<title>Tabula Play</title>
+<link rel="icon" href="/play/f/icon.svg?v={v}" type="image/svg+xml">
+<link rel="manifest" href="/play/f/app.webmanifest?v={v}">
+<link rel="preload" href="/play/f/unbounded.woff2?v={v}" as="font" type="font/woff2" crossorigin>
+<style>@font-face { font-family: "Unbounded"; src: url("/play/f/unbounded.woff2?v={v}") format("woff2"); font-weight: 200 900; font-display: swap; }</style>
+<link rel="stylesheet" href="/play/f/online.css?v={v}">
+<script>/* the room before the first paint (online.js, ROOMS) */ try { const s = JSON.parse(localStorage.getItem("tabula.play.settings") || "{}"), a = JSON.parse(localStorage.getItem("tabula.settings.v3") || "null"), r = s.room && s.room !== "auto" ? s.room : a && a.skin === "hall" ? (a.theme === "light" ? "daylight" : a.room) : ""; if (r) document.documentElement.dataset.room = r; } catch (e) { /* private window */ }</script>
+</head>
+<body>
+<div class="sky" aria-hidden="true"></div>
+<header class="top">
+  <a class="brand" href="/play" aria-label="Tabula Play: all games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 3.5h8v8h-8zM12.5 12.5h8v8h-8z"/><path d="M12.5 3.5h8v8h-8zM3.5 12.5h8v8h-8z" opacity=".32"/></svg><b>Tabula</b></a>
+  <div class="top-mid" id="topMid"></div>
+  <nav class="top-act">
+    <a class="ic wide" id="home" href="/" hidden>Back to Tabula</a>
+    <button class="ic" id="btnSnd" title="Sound on or off" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 10v4h3.5L12 18V6L7.5 10z"/><path class="wv" d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/><path class="no" d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg></button>
+    <button class="ic" id="btnSet" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    <button class="ic" id="btnFull" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </nav>
+</header>
+<main id="app"></main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/play/f/pieces.js?v={v}"></script>
+<script src="/play/f/vengine.js?v={v}"></script>
+<script src="/play/f/guide.js?v={v}"></script>
+<script src="/play/f/board.js?v={v}"></script>
+<script src="/play/f/review.js?v={v}"></script>
+<script src="/play/f/solo.js?v={v}"></script>
+<script src="/play/f/online.js?v={v}"></script>
+</body>
+</html>

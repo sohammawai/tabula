@@ -1,0 +1,5 @@
+# Tabula Play as a site of its own (play_site.py)
+fastapi>=0.110,<1
+uvicorn>=0.27,<1
+websockets>=12
+chess>=1.11,<2

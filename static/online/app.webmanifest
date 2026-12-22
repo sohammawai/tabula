@@ -1,0 +1,2 @@
+{ "name": "Tabula Play", "short_name": "Tabula", "start_url": "/play", "scope": "/play", "display": "standalone", "background_color": "#0A0E1A", "theme_color": "#0A0E1A",
+  "icons": [{ "src": "/play/f/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
