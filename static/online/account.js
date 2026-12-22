@@ -1,6 +1,6 @@
 /* The account on the Play page: sign in with Google, your finished games, and your settings.
    Everything here is optional: a guest plays without it, and through a friend's link nothing of it shows. Inside Tabula the
-   account is kept on this computer, and Google has to be told about the app once (setup below). The server's side is engine/accounts.py. online.js hands over what it shares in init(). */
+   account is kept on this computer and a name is enough; Google works there too once it has been told about the app (setup below). The server's side is engine/accounts.py. online.js hands over what it shares in init(). */
 window.PlayAccount = (() => {
   "use strict";
   let X = null, on = false, here = false, setup = false, claim = false, user = null, timer = 0, solo0 = null;                  // X: what online.js shares
@@ -54,12 +54,32 @@ window.PlayAccount = (() => {
   const row = g => { const v = X.GU.of(g.variant), o = g.you === "w" ? "b" : "w", p = g.players || {}, who = g.mode === "local" ? `${p.w} and ${p.b}` : `${g.mode === "bot" ? "Bot, " : ""}${p[o] || "Friend"}`, d = new Date(g.played * 1000), y = d.getFullYear() !== new Date().getFullYear();
     return `<div class="old" style="--hue:${v.hue}"><a href="/play?saved=${encodeURIComponent(g.id)}"><span class="em">${v.emblem}</span><span class="what"><b>${v.name}</b><small>${X.esc(who)}</small></span><span class="res ${g.result}">${SAYS[g.result] || ""}<small>${d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) })}</small></span></a><button data-drop-game="${X.esc(g.id)}" title="Remove this game" aria-label="Remove this game">${X.I.x}</button></div>`; };
 
-  const why = () => (here ? "Sign in to play under your own name and picture, and to keep your finished games, results and settings in your account on this computer." : "Sign in to find your finished games, results and settings on every device."), FINE = '<p class="fine">Tabula gets your name and picture from Google, not your email address or password.</p>';
-  /** The way in: Google's button, or first the one-time setup. */
-  const door = () => (setup ? `<button class="gbtn" data-acc="setup">${G_LOGO}<span>Sign in with Google</span></button>` : google()) + FINE + (here && !setup ? '<button class="quiet" data-acc="setup">Google setup</button>' : "");
+  const why = () => (here ? "Sign in to keep your finished games, results and settings under your name, on this computer." : "Sign in to find your finished games, results and settings on every device."), FINE = '<p class="fine">Tabula gets your name and picture from Google, not your email address or password.</p>';
+  const how = u => (u.local ? "Signed in on this computer" : `Signed in with Google${u.owner ? ", owner of this site" : ""}`);
+  /** Google inside Tabula: its button, or the way to the one-time setup. */
+  const other = text => (setup ? `<button class="quiet" data-acc="setup">${text}</button>` : google() + '<button class="quiet" data-acc="setup">Google setup</button>');
+  /** The way in. */
+  const door = () => (here ? '<button class="btn gold big wide" data-acc="in">Sign in</button>' : google() + FINE);
+  /** Inside Tabula: a name, and that is all. */
+  async function signIn() {
+    const s = X.sheet(`<h3>Sign in</h3><p>${why()}</p><div class="names" id="names" hidden></div>
+      <form class="keys" autocomplete="off"><label><span id="nameAsk">Your name</span><input class="field" name="who" maxlength="20" autofocus autocomplete="nickname" placeholder="For example Asha"></label><p class="bad" role="alert"></p>
+      <button class="btn gold big wide" type="submit">Sign in</button></form><p class="fine">No password: anyone who uses this computer can choose your name.</p><div class="row ways">${other("Use a Google account instead")}<button class="btn" data-close>Not now</button></div>`, "small");
+    const f = s.box.querySelector("form"), bad = s.box.querySelector(".bad"), list = s.box.querySelector("#names"), go = f.querySelector("button"); let busy = false;
+    const enter = async name => {
+      if (busy) return; if (!name.trim()) { bad.textContent = "Type a name first."; f.who.focus(); return; } busy = go.disabled = true; bad.textContent = "";
+      try { const r = await fetch("/play/auth/here", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "That didn't work."); }
+      catch (e) { bad.textContent = /fetch/i.test(e.message) ? "The server didn't answer." : e.message; busy = go.disabled = false; return; }
+      await load(); if (user) { X.S.name = user.name; X.save(); } s.close(); X.rejoin(); X.toast(user ? `Hello, ${user.name}. Your games are kept from now on.` : "Signing in didn't work. Try again.");
+    };
+    f.onsubmit = e => { e.preventDefault(); enter(f.who.value); }; list.onclick = e => { const b = e.target.closest("[data-name]"); if (b) enter(b.dataset.name); };
+    let names = []; try { names = (await (await fetch("/play/auth/names", { cache: "no-store" })).json()).names || []; } catch (e) { /* a new name still works */ }
+    if (!s.el.isConnected) return; if (!names.length) { if (!f.who.value) { f.who.value = X.S.name; f.who.select(); } return; }
+    list.innerHTML = names.map(n => `<button class="btn" type="button" data-name="${X.esc(n)}"><span class="face">${face("", n)}</span><span>${X.esc(n)}</span></button>`).join(""); list.hidden = false; s.box.querySelector("#nameAsk").textContent = "Or a new name"; if (document.activeElement === f.who && !f.who.value) list.querySelector("button").focus({ preventScroll: true });
+  }
   function setUp() {
     const back = `${location.origin}/play/auth/callback`;
-    const s = X.sheet(`<h3>Set up Google sign-in</h3><p>Google asks everyone who runs an app to register it. You do this once, it is free, and then the button signs you in.</p>
+    const s = X.sheet(`<h3>Set up Google sign-in</h3><p>Google asks everyone who runs an app to register it. You do this once and it is free. You don't need it to keep your games: a name is enough on this computer.</p>
       <ol class="steps"><li>Open <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Cloud, Clients</a>, make a project if you have none, and fill in the few questions about the app. Choose <b>External</b> as the audience.</li>
       <li>Press <b>Create client</b> and choose <b>Web application</b>. Under <b>Authorised redirect URIs</b>, add this address:<div class="copyrow"><input class="field" readonly value="${X.esc(back)}" aria-label="Redirect address"><button class="btn" type="button" data-copy>Copy</button></div></li>
       <li>Under <b>Audience</b>, add your own Google address as a test user, or publish the app.</li>
@@ -78,14 +98,15 @@ window.PlayAccount = (() => {
     f.onsubmit = async e => {
       e.preventDefault(); bad.textContent = ""; go.disabled = true;
       try { const r = await fetch("/play/auth/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_id: f.cid.value, client_secret: f.secret.value }) }), j = await r.json().catch(() => ({}));
-        if (r.ok) { setup = false; X.closeAll(); open(); X.toast("Saved. You can sign in now."); return; } bad.textContent = j.error || "That didn't work."; }
+        if (r.ok) { setup = false; X.closeAll(); if (user) X.settings("account"); else open(); X.toast("Saved. You can use your Google account now."); return; } bad.textContent = j.error || "That didn't work."; }
       catch (x) { bad.textContent = "The server didn't answer."; } go.disabled = false;
     };
   }
 
   function open() {
+    if (!user && here) { signIn(); return; }
     if (!user) { X.sheet(`<h3>Sign in</h3><p>${why()} You can also play without it.</p>${door()}<div class="row end"><button class="btn" data-close>Not now</button></div>`, "small"); return; }
-    const s = X.sheet(`<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><h3>${X.esc(user.name)}</h3><small>Signed in with Google${user.owner ? ", owner of this site" : ""}</small></div></div><div class="tally" id="tally"></div><div class="olds" id="olds"><div class="wait"><i></i></div></div><div class="row end"><button class="btn" data-acc="settings">Settings</button><button class="btn" data-acc="out">Sign out</button><button class="btn gold" data-close>Done</button></div>`, "account");
+    const s = X.sheet(`<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><h3>${X.esc(user.name)}</h3><small>${how(user)}</small></div></div><div class="tally" id="tally"></div><div class="olds" id="olds"><div class="wait"><i></i></div></div><div class="row end"><button class="btn" data-acc="settings">Settings</button><button class="btn" data-acc="out">Sign out</button><button class="btn gold" data-close>Done</button></div>`, "account");
     let shown = 0; const list = s.box.querySelector("#olds"), tally = s.box.querySelector("#tally");
     const count = c => { tally.innerHTML = [["win", "Won"], ["draw", "Drawn"], ["loss", "Lost"]].map(([k, n]) => `<span class="${k}"><b>${c[k]}</b>${n}</span>`).join(""); };
     const more = async () => {
@@ -110,7 +131,7 @@ window.PlayAccount = (() => {
     try { await api("", "DELETE"); } catch (e) { X.toast(e.message); return; } user = null; solo0 = null; setMark({}); clearTimeout(timer); paint(); X.closeAll(); X.hello(); X.toast("Your account is deleted.");
   }
   /** The Account page of the settings window. */
-  const tab = tog => `${user ? `<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><b>${X.esc(user.name)}</b><small>Signed in with Google${user.owner ? ", owner of this site" : ""}</small></div></div>${tog("keep", "Save my finished games")}${tog("sync", here ? "Keep my settings in the account" : "Same settings on every device", "Also the puzzle level and the last choices in the lobby.")}${tog("photo", "Show my picture to the other player")}` : `<p>${why()}</p>${door()}`}${tog("signin", "Account button at the top")}${user ? '<div class="row"><button class="btn" data-acc="games">My games</button><button class="btn" data-acc="out">Sign out</button><button class="btn danger" data-acc="delete">Delete my account</button></div>' : ""}${claim && user && !user.owner ? '<p class="fine"><a target="_self" href="/play/auth/google?role=owner&next=%2Fplay%3Fpeople">I own this site</a>. Google then also tells Tabula your email address, once, to check it.</p>' : ""}`;
+  const tab = tog => `${user ? `<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><b>${X.esc(user.name)}</b><small>${how(user)}</small></div></div>${tog("keep", "Save my finished games")}${tog("sync", here ? "Keep my settings in the account" : "Same settings on every device", "Also the puzzle level and the last choices in the lobby.")}${user.local ? `<div class="row ways">${other("Connect a Google account")}</div>` : tog("photo", "Show my picture to the other player")}` : `<p>${why()}</p>${door()}`}${tog("signin", "Account button at the top")}${user ? '<div class="row"><button class="btn" data-acc="games">My games</button><button class="btn" data-acc="out">Sign out</button><button class="btn danger" data-acc="delete">Delete my account</button></div>' : ""}${claim && user && !user.owner ? '<p class="fine"><a target="_self" href="/play/auth/google?role=owner&next=%2Fplay%3Fpeople">I own this site</a>. Google then also tells Tabula your email address, once, to check it.</p>' : ""}`;
   /** One of the switches on that page has been changed. */
   function toggled(k) { if (k === "signin") paint(); if (k === "keep" || k === "photo") X.hello(); if (k === "sync" && user) { clearTimeout(timer); timer = 0; if (X.S.sync) load(true); else setMark({}); } }
 
@@ -122,12 +143,12 @@ window.PlayAccount = (() => {
 
   return {
     init(x, available, owned) {
-      X = x; claim = !!owned; on = !!available; setup = available === "setup"; here = setup || available === "here"; const h = location.hash.match(/^#signin=(\w+)$/); if (h) history.replaceState(null, "", location.pathname + location.search); if (!on) return; paint(); $("#btnMe").onclick = open; if (setup) return;
+      X = x; claim = !!owned; on = !!available; setup = available === "setup"; here = setup || available === "here"; const h = location.hash.match(/^#signin=(\w+)$/); if (h) history.replaceState(null, "", location.pathname + location.search); if (!on) return; paint(); $("#btnMe").onclick = open;
       load().then(() => { if (h) X.toast(user && h[1] === "owner" ? `Welcome, ${user.name}. This site is yours.` : user && h[1] === "notowner" ? "You are signed in, but this Google account isn't the owner's." : h[1] === "done" && user ? `Signed in as ${user.name}.` : h[1] === "cancelled" ? "Signing in was cancelled." : here ? "Signing in didn't work. Check the client ID and secret in Google setup." : "Signing in didn't work. Try again.", 3400); });
     },
     changed, tab, toggled, face, open, get user() { return user; }, get on() { return on; }, game: id => api(`/games/${encodeURIComponent(id)}`),
     hello: () => (on ? { keep: X.S.keep, photo: X.S.photo } : {}),
     /** A quiet line under the result, for a guest: signing in now still saves this game. */
-    offer: () => (on && !setup && !user && X.S.signin ? '<button class="quiet" data-acc="in">Sign in to keep this game</button>' : ""),
+    offer: () => (on && !user && X.S.signin ? '<button class="quiet" data-acc="in">Sign in to keep this game</button>' : ""),
   };
 })();

@@ -445,6 +445,37 @@ def test_setup_inside_tabula(inside, tmp_path):
     assert again.ready and again.cid == REAL
 
 
+def test_a_name_is_enough_inside_tabula(inside):
+    b, say = inside, lambda x, name, h=None: x.ask("POST", "/play/auth/here", {"name": name}, inside.mine if h is None else h)
+    assert b.ask("GET", "/play/auth/names")[1] == {"names": []}
+    for h in ({}, {"Origin": "https://evil.example"}, {"Origin": "http://evil.example", "Host": "evil.example"}):
+        assert say(b, "Asha", h)[0] == 403
+    assert b.ask("GET", "/play/auth/names", headers={"Host": "evil.example"})[0] == 403
+    for wrong in ("", "  ", "\u200b", None, 5, ["x"], "x" * 2000):
+        assert say(b, wrong)[0] in (400, 413)
+    assert b.ask("POST", "/play/auth/here", [], b.mine)[0] == 400 and b.me() is None
+    assert say(b, " Asha ")[0] == 200
+    me = b.me()
+    assert me["name"] == "Asha" and me["local"] and not me["owner"]
+    again, other = Browser(b.site), Browser(b.site)
+    say(again, "ASHA"), say(other, "Ben")
+    assert again.me()["id"] == me["id"] != other.me()["id"]
+    assert sorted(x.lower() for x in b.ask("GET", "/play/auth/names")[1]["names"]) == ["asha", "ben"]
+    b.home.save(me["id"], {"id": "g", "played": 1, "variant": "standard", "mode": "bot", "result": "win", "data": {"moves": []}})
+    b.home.cid, b.home.secret = CID, SECRET              # (Google is set up later: the games go along)
+    assert b.sign_in("asha-google", "Asha G")["id"] == me["id"] and not b.me()["local"]
+    assert len(b.ask("GET", "/play/me/games")[1]["games"]) == 1 and b.ask("GET", "/play/auth/names")[1] == {"names": ["Ben"]}
+    assert other.sign_in("asha-google")["id"] == me["id"]        # (it has an account: Ben's stays Ben's)
+    say(other, "Ben")
+    assert other.me()["local"] and other.me()["id"] != me["id"]
+
+
+def test_the_site_never_takes_just_a_name(site):
+    b = Browser(site)
+    assert b.ask("POST", "/play/auth/here", {"name": "Eve"}, {"Origin": f"http://127.0.0.1:{site.port}"})[0] in (404, 405)
+    assert b.ask("GET", "/play/auth/names")[0] == 404
+
+
 def test_client_from_the_environment_stays(monkeypatch, tmp_path):
     monkeypatch.setenv("GOOGLE_CLIENT_ID", CID)
     monkeypatch.setenv("GOOGLE_CLIENT_SECRET", SECRET)

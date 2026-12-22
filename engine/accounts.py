@@ -1,8 +1,9 @@
 """Accounts for the Play page: sign in with Google, and what is kept for the player who does.
 
 Signing in is optional. Someone who does keeps their finished games, results and settings; everyone else plays as before.
-The site (play_site.py) has accounts for every device. Inside Tabula they are kept on this computer (data/play), and the page
-itself asks once for the client that Google gives you. A friend coming through your link has none.
+The site (play_site.py) has accounts for every device. Inside Tabula they are kept on this computer (data/play), and a name is
+all it takes: no password, because whoever sits at the computer can open the files anyway. Google can be used there too, once the page
+has been given a client of your own. A friend coming through your link has none.
 
   Google    the authorization code flow with PKCE, state and nonce. The code is exchanged here, server to server, so the
             identity comes straight from Google over HTTPS. Asked for: the name and the picture, not the e-mail address.
@@ -43,6 +44,7 @@ STAY = 90 * 86400                  # a session lasts this long after the last vi
 MOST_GAMES = 2000                  # for each player; the oldest make way
 MOST_SETTINGS = 16384              # bytes
 PAGE = 20
+HERE = "here:"                     # in place of Google's number, for somebody who signed in on this computer with a name
 NO_STORE = {"Cache-Control": "no-store"}
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "play")
 
@@ -185,7 +187,7 @@ class Accounts:
         if not r:
             return None
         # (mark: the Google account, for the list of removed people. It stays the same when an account is deleted and made again)
-        return {**dict(zip(("id", "name", "photo", "settings", "settings_at", "ends"), r[0])), "mark": "u:" + _hash(r[0][6])[:32], "owner": r[0][7] in self.owners}
+        return {**dict(zip(("id", "name", "photo", "settings", "settings_at", "ends"), r[0])), "mark": "u:" + _hash(r[0][6])[:32], "owner": r[0][7] in self.owners, "local": r[0][6].startswith(HERE)}
 
     def renew(self, token: str) -> None:
         now = int(time.time())
@@ -314,8 +316,8 @@ class Accounts:
 
 
 class HomeAccounts(Accounts):
-    """The accounts inside Tabula, on your own computer. The Google client is typed in on the page, once, and kept in a
-    file beside the accounts; GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET take its place when they are set."""
+    """The accounts inside Tabula, on your own computer: a name is enough. For Google, the client is typed in on the page,
+    once, and kept in a file beside the accounts; GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET take its place when they are set."""
 
     def __init__(self, folder: str = FOLDER):
         self.file = os.path.join(folder, "signin.json")
@@ -328,6 +330,28 @@ class HomeAccounts(Accounts):
                     d = json.load(f)
                 cid, secret = str(d["client_id"]), str(d["client_secret"])
         super().__init__(cid, secret, Store(path=os.path.join(folder, "accounts.db")))
+
+    # ------------------------------------------------ a name, and no more
+    def names(self) -> list:
+        """Who has signed in here with a name, the last one first."""
+        with self.store.tx() as run:
+            return [r[0] for r in run("SELECT name FROM users WHERE google LIKE ? ORDER BY seen DESC, name LIMIT 12", (HERE + "%",))]
+
+    def enter_here(self, name: str) -> str:
+        """The same name is the same person, however it is written. Returns the token of a new session."""
+        from engine.online import clean
+        name = clean(name, 20)
+        if not name:
+            raise ValueError("Type a name first.")
+        return self.enter(HERE + name.casefold(), name, "")
+
+    def adopt(self, token: Optional[str], google: str) -> None:
+        """Somebody signed in with a name connects Google: their games go along, unless this Google account has its own."""
+        u = self.who(token)
+        if u and u["local"]:
+            with self.store.tx() as run:
+                if not run("SELECT 1 FROM users WHERE google = ?", (google,)):
+                    run("UPDATE users SET google = ? WHERE id = ?", (google, u["id"]))
 
     def set_client(self, cid: str, secret: str) -> None:
         """Raises ValueError with what to tell the person."""
@@ -370,7 +394,7 @@ def _next(path: Optional[str]) -> str:
 
 
 def _public(u: dict) -> dict:
-    return {"id": u["id"], "name": u["name"], "photo": u["photo"], "owner": u["owner"]}
+    return {"id": u["id"], "name": u["name"], "photo": u["photo"], "owner": u["owner"], "local": u["local"]}
 
 
 def attach(app: FastAPI, acc: Accounts) -> None:
@@ -397,10 +421,45 @@ def attach(app: FastAPI, acc: Accounts) -> None:
             return None, bad("Your account can't be reached right now.", 503)
 
     if isinstance(acc, HomeAccounts):
+        def ours(request: Request) -> bool:
+            """From the page itself, on this computer."""
+            return request.url.hostname in LOCAL and request.headers.get("origin") is not None and acc.own(request)
+
+        @app.get("/play/auth/names")
+        async def names(request: Request):
+            if request.url.hostname not in LOCAL:
+                return bad("Not from this page.", 403)
+            n, no = await ask(acc.names)
+            return no or JSONResponse({"names": n}, headers=NO_STORE)
+
+        @app.post("/play/auth/here")
+        async def sign_in_here(request: Request):
+            """Sign in with a name."""
+            if not ours(request):
+                return bad("Not from this page.", 403)
+            body = b""
+            async for part in request.stream():
+                body += part
+                if len(body) > 1024:
+                    return bad("This name is too long.", 413)
+            try:
+                name = json.loads(body)["name"]
+                if not isinstance(name, str):
+                    raise TypeError
+                token = await asyncio.to_thread(acc.enter_here, name)
+            except (KeyError, TypeError, ValueError) as e:
+                return bad(str(e) if type(e) is ValueError else "Type a name first.", 400)
+            except Exception as e:
+                print(f"[play] accounts: {type(e).__name__}: {e}", flush=True)
+                return bad("Accounts can't be opened on this computer right now.", 503)
+            r = JSONResponse({"ok": True}, headers=NO_STORE)
+            acc.put(r, "session", token, STAY)
+            return r
+
         @app.post("/play/auth/setup")
         async def setup(request: Request):
-            """The Google client, typed in on the page. Only from the page itself, on this computer."""
-            if request.url.hostname not in LOCAL or request.headers.get("origin") is None or not acc.own(request):
+            """The Google client, typed in on the page."""
+            if not ours(request):
                 return bad("Not from this page.", 403)
             body = b""
             async for part in request.stream():
@@ -451,6 +510,8 @@ def attach(app: FastAPI, acc: Accounts) -> None:
             from engine.online import clean
             proof = _email(c.get("email")) if owner and c.get("email_verified") is True else ""
             proof = proof if proof in acc.owners else ""
+            if isinstance(acc, HomeAccounts):
+                acc.adopt(acc.token(request), str(c["sub"]))
             token = acc.enter(str(c["sub"]), clean(c.get("given_name") or c.get("name"), 20) or "Player", _photo(c.get("picture")), proof)
             how = ("owner" if proof else "notowner") if owner else "done"
         except Exception as e:

@@ -8,7 +8,7 @@ There are two ways. Both put only the Play page online. The rest of Tabula, your
 | Account needed | none | GitHub and Render; for sign-in also Google Cloud and Neon. All free |
 | Address | new each time | stays the same |
 | Bots and analysis | Stockfish and Fairy-Stockfish on your PC, for you | Tabula's own variant engine, in each player's browser |
-| Sign in with Google | for you, on your PC, once you set it up | for everyone, once you set it up |
+| Sign in | with a name, at your PC. Google if you set it up | with Google, for everyone, once you set it up |
 | Public lobby | for whoever has your link | for everyone |
 | You as the owner | always, at your PC | after step D below |
 | Set-up | one click | about 10 minutes, and 15 more for sign-in, once |
@@ -24,7 +24,7 @@ The link stops working when you close Tabula or press **Go offline**.
 
 Tabula shows the link only once it works. If Cloudflare's free links are out of order, it tries three addresses and then says so: try again later, or use the always-on site below.
 
-You can also sign in with Google on this page: press **Sign in** at the top and follow the steps there. Your account, games and settings are then kept in `data/play` on your PC. Friends who come through your link play as guests.
+To keep your own games on this page, press **Sign in** at the top and type your name. There is no password and nothing to set up. Your games and settings are kept in `data/play` on your PC. You can connect a Google account later in **Settings, Account**, and your games go along. Friends who come through your link play as guests.
 
 ## 2. An always-on site
 

@@ -865,8 +865,8 @@ they do, they will use these games too.)
 (`engine/accounts.py`, `static/online/account.js`) to find their finished games, results and settings on every device. Guests
 play and join by a link as before. In the page's Settings, Account: *Save my finished games*, *Same settings on every device*,
 *Show my picture to the other player*, *Account button at the top*, and deleting the account. The Play page inside
-Tabula has the same button: it asks once for your own Google client (kept in `data/play/signin.json`) and keeps accounts on
-this computer; friends who come through your link play as guests. Tests: `tests/test_accounts.py`.
+Tabula has the same button, and there a name is enough: no password, no setup, everything kept on this computer. Google can be
+connected too, with a client of your own (kept in `data/play/signin.json`); friends who come through your link play as guests. Tests: `tests/test_accounts.py`.
 
 ### The public lobby, and who is online
 

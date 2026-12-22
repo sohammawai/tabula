@@ -450,7 +450,7 @@ class Hall:
         p = self.people.get(key)
         if p is None:
             p = self.people[key] = Person(key)
-        p.owner, p.signed, p.google = owner, bool(u), u["name"] if u else ""
+        p.owner, p.signed, p.google = owner, bool(u), u["name"] if u and not u["local"] else ""
         p.marks |= marks
         p.tabs[ws] = {"where": where, "address": at, "cookie": cookie, "photo": u["photo"] if u else "", "at": "lobby", "away": False, "last": ""}
         self._told(p, ws, m)

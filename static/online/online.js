@@ -428,6 +428,8 @@
     dress(); mute(); if ((screen && screen.lobby && was !== JSON.stringify(L)) || (new URLSearchParams(location.search).has("solo") && s0 !== JSON.stringify(solved))) route(); else if (G && G.st && !G.ana) side(true);
   }
   const account = () => ACC.init({ S, save, store, esc, sheet, ask, toast, copy, GU, I, apply, settings: t => { settings.tab = t; settings(); }, closeAll: () => $$(".veil").forEach(v => (v._close ? v._close() : v.remove())), leave: () => screen && screen.leave,
+    // (signed in without a reload: a connection keeps the cookies it was opened with, so the game's is opened again)
+    rejoin: () => { HALL.again(); if (G && !G.closed && G.ws) G.ws.close(); },
     hello: () => { HALL.again(); if (G && G.token && G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify({ type: "hello", token: G.token, name: S.name, me: HALL.me, ...ACC.hello() })); } }, INFO.account, INFO.claim);
   let HALL_ON = false;
   const hall = () => { HALL_ON = true; HALL.init({ S, L, E, GU, TCS, ACC, esc, sheet, ask, toast, copy, snd, go, keepRoom, closeAll: () => $$(".veil").forEach(v => (v._close ? v._close() : v.remove())), info: () => INFO, link: async what => { INFO.link = await (await fetch(`/play/link/${what}`, { method: "POST" })).json(); } }); };
