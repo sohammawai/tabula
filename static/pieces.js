@@ -3,9 +3,10 @@
    elephant and counsellor, for the Play page).
    window.TabulaPieces.names -> { id: display name }, in menu order.
 
-   Five drawings ("geometries") and a set of finishes:
+   Six drawings ("geometries") and a set of finishes:
      modern  - rounded, simple silhouettes (Tabula, Ivory, Ink, Midnight, Glass, Neon)
      classic - Staunton-style silhouettes (Classic, Wood, Marble, Royal, Sculpted)
+     turned  - broad pieces off a lathe, with a bold outline (Birch)
      flat    - geometric shapes, no outlines (Flat)
      pixel   - 8-bit, drawn on a 15 x 15 grid (Pixel)
      letters - lettered tokens, for notation practice (Letters) */
@@ -112,6 +113,24 @@
         "......###......", ".....#####.....", ".....#####.....", "....#######....", "...#########...", "...#########...", "..............."],
   };
 
+  // Turned on a lathe: one broad foot, a round collar, heavy heads.
+  const FOOT = '<path d="M9.3 41c0-3.5 2-5.7 5-6.2h16.4c3 .5 5 2.7 5 6.2z"/>', RIM = 'M12.6 37.9h19.8';
+  const TURNED = {
+    P: { body: [FOOT, '<path d="M18.5 23.4h8c.6 4.6 2.5 8.2 4.9 11.4H13.6c2.4-3.2 4.3-6.8 4.9-11.4z"/>', '<circle cx="22.5" cy="14.4" r="6.3"/>', '<rect x="15.2" y="20.4" width="14.6" height="3.7" rx="1.85"/>'], detail: [RIM] },
+    R: { body: [FOOT, '<path d="M16 18h13l2 16.8H14z"/>', '<path d="M11.4 7.6h5.8v3.3h2.7V7.6h5.2v3.3h2.7V7.6h5.8V15c0 1.8-1.3 3-3 3H14.4c-1.7 0-3-1.2-3-3z"/>'], detail: [RIM, 'M12.6 14.2h19.8', 'M15.6 30.6h13.8'] },
+    N: { body: [FOOT, '<path d="M14 34.8c.1-4.6 2.5-7.9 5.8-10.6-2.5.3-4.3 1.2-6 2.5-1.7 1.2-3.7.8-4.5-.9-.7-1.5-.3-2.9.7-4.3l4.1-5.9c.8-2.7 2.3-4.9 4.6-6.5l.4-4.9 4.2 3.5c7.4 1.2 11.8 6.9 11.8 14.7 0 5-1.6 8.6-1.8 12.4z"/>'],
+         detail: [RIM, 'M23.4 11.2c1.5 1.4 2.1 2.9 2 4.7M27.4 13.8c1.2 1.7 1.6 3.4 1.2 5.3M30 18.4c.7 1.9.8 3.7.1 5.5', 'M11.7 23.6c.8.1 1.5-.1 2.1-.6'], eye: [17.7, 15.3] },
+    B: { body: [FOOT, '<path d="M18 25.6h9c.6 3.6 2.3 6.6 4.5 9.2h-18c2.2-2.6 3.9-5.6 4.5-9.2z"/>', '<path d="M22.5 7.4c5.3 3.7 8 7.5 8 11 0 1.8-.7 3.3-1.9 4.4H16.4c-1.2-1.1-1.9-2.6-1.9-4.4 0-3.5 2.7-7.3 8-11z"/>', '<circle cx="22.5" cy="5.8" r="2.4"/>', '<rect x="14.2" y="22.4" width="16.6" height="3.7" rx="1.85"/>'],
+         detail: [RIM, 'M27 12.4l-4.7 5.4'] },
+    Q: { body: [FOOT, '<path d="M16.6 26h11.8c.5 3.3 2 6.3 4 8.8H12.6c2-2.5 3.5-5.5 4-8.8z"/>', '<path d="M14.3 23.4L8.8 12.4l5.4 4.8 1.2-8.8 4 7.8 3.1-9.4 3.1 9.4 4-7.8 1.2 8.8 5.4-4.8-5.5 11z"/>',
+                '<circle cx="8.4" cy="11.4" r="2"/><circle cx="15.2" cy="7.2" r="2"/><circle cx="22.5" cy="5.5" r="2.3"/><circle cx="29.8" cy="7.2" r="2"/><circle cx="36.6" cy="11.4" r="2"/>', '<rect x="12.7" y="22.9" width="19.6" height="3.7" rx="1.85"/>'],
+         detail: [RIM, 'M15 20.2c4.8-1.1 10.2-1.1 15 0'] },
+    K: { body: [FOOT, '<path d="M16.6 28h11.8c.5 2.7 2 4.9 4 6.8H12.6c2-1.9 3.5-4.1 4-6.8z"/>', '<path d="M20.5 14.6l.8-5-4.7.9V4.5l4.7.9-.8-4.3h4l-.8 4.3 4.7-.9v6l-4.7-.9.8 5z"/>', '<path d="M14.6 25.4l-3-9c3.4-1.7 7-2.5 10.9-2.5s7.5.8 10.9 2.5l-3 9z"/>', '<rect x="12.7" y="24.9" width="19.6" height="3.7" rx="1.85"/>'],
+         detail: [RIM, 'M13 19.8c6-1.9 13-1.9 19 0'] },
+  };
+  TURNED.A = { body: [FOOT, MODERN.A.body[0]], detail: [RIM, ...MODERN.A.detail], eye: MODERN.A.eye };
+  TURNED.F = { body: [FOOT, ...MODERN.F.body.slice(0, 5)], detail: [RIM, ...MODERN.F.detail] };
+
   // Finishes. fill/stroke/detail per colour; defs for gradients and filters (ids prefixed by set).
   const lg = (id, stops, x2 = 1, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>`;
   const rg = (id, stops) => `<radialGradient id="${id}" cx="0.35" cy="0.3" r="0.85">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</radialGradient>`;
@@ -134,6 +153,10 @@
                 w: { fill: "url(#maple-gw)", stroke: "#3E2A14", detail: "#6B4A24", grain: "#B98B52" }, b: { fill: "url(#maple-gb)", stroke: "#140A04", detail: "#C79C6E", grain: "#1E0F06" },
                 defs: lg("maple-gw", [[0, "#FFF1D6"], [0.3, "#F2D3A2"], [0.34, "#E9C48C"], [0.62, "#E2B77A"], [0.66, "#D9A96A"], [1, "#C4904F"]], 0.25, 1) +
                       lg("maple-sheen", [[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,.9)"], [1, "rgba(255,255,255,0)"]], 1, 0) + lg("maple-gb", [[0, "#8A5A36"], [0.3, "#6A3F22"], [0.34, "#5C351C"], [0.62, "#4A2914"], [0.66, "#3E220F"], [1, "#2A1508"]], 0.25, 1) },
+    birch:    { name: "Birch", geo: "turned",
+                w: { fill: "#F0D9B8", stroke: "#23180F", detail: "#7A5735", grain: "#C39A6B", side: "url(#birch-side-w)" }, b: { fill: "#4B4541", stroke: "#0E0B0A", detail: "#B5A595", grain: "#26211E", side: "url(#birch-side-b)" },
+                defs: lg("birch-side-w", [[0, "rgba(120,74,32,.30)"], [0.2, "rgba(255,248,232,.55)"], [0.42, "rgba(255,248,232,.12)"], [1, "rgba(110,64,26,.46)"]], 1, 0) +
+                      lg("birch-side-b", [[0, "rgba(0,0,0,.34)"], [0.2, "rgba(255,240,224,.26)"], [0.42, "rgba(255,240,224,.04)"], [1, "rgba(0,0,0,.52)"]], 1, 0) },
     royal:    { name: "Royal", geo: "classic", sw: 1.2,
                 w: { fill: "url(#royal-gw)", stroke: "#5A3C00", detail: "#7A5200" }, b: { fill: "url(#royal-gb)", stroke: "#0F1217", detail: "#D8DEE6" },
                 defs: lg("royal-gw", [[0, "#FFF4B8"], [0.45, "#F2C94C"], [0.75, "#C8961C"], [1, "#9C6F08"]]) + lg("royal-gb", [[0, "#8E98A6"], [0.45, "#4B5361"], [1, "#1B2027"]]) },
@@ -174,6 +197,16 @@
         `<g clip-path="url(#${id})"><rect x="9" y="2" width="9" height="40" fill="url(#maple-sheen)" opacity="${p === set.w ? 0.55 : 0.3}" transform="rotate(10 13 22)"/></g>`;
     }
     return g;
+  }
+  /** Turned wood: the grain runs up the piece, light falls from the left, and the outline goes on last. */
+  function turned(set, id, c, p, k) {
+    const s = TURNED[k], body = s.body.join(""), clip = `${id}-${c}${k}-clip`;
+    return `<defs><clipPath id="${clip}">${body}</clipPath></defs>${p.rim ? `<g fill="none" stroke="${p.rim}" stroke-width="${(set.sw || 1.7) + 1}" stroke-linejoin="round">${body}</g>` : ""}<g fill="${p.fill}">${body}</g><g clip-path="url(#${clip})">` +
+      `<path d="M10 42c1.6-9-1.2-17 1-25s.4-10 .8-15M13.6 42c1.8-8-.6-16 1-24s.2-10 .6-16M17 42c1.2-8 .2-15 1-22s-.6-12 0-18M20.2 42c.8-6-.4-9 .2-13M24.6 42c-.8-9 1-17-.2-25s.6-10 .2-15M28 42c-1-8 .8-16-.4-24s.8-10 .4-16M31.4 42c-1.4-9 1-17-.4-25s.6-10 .4-15M34.6 42c-1.2-8 .6-16-.6-25" fill="none" stroke="${p.grain}" stroke-width=".6" stroke-linecap="round" opacity="${set.faint ? 0.3 : 0.6}"/>` +
+      (set.faint ? "" : `<path d="M21.2 28.6c-.9-2.2-.9-5 .3-7 1.3 2 1.3 4.8.4 7z" fill="none" stroke="${p.grain}" stroke-width=".5" opacity=".55"/>`) + `<rect x="8" y="0" width="29" height="45" fill="${p.side}"/></g>` +
+      `<g fill="none" stroke="${p.detail}" stroke-width="${set.faint ? 0.9 : 1.25}" stroke-linecap="round">${s.detail.map(d => `<path d="${d}"/>`).join("")}</g>` +
+      (s.eye ? `<circle cx="${s.eye[0]}" cy="${s.eye[1]}" r="${set.faint ? 1.05 : 1.45}" fill="${c === "w" ? p.stroke : p.detail}"/>` : "") +
+      `<g fill="none" stroke="${p.stroke}" stroke-width="${set.sw || 1.7}" stroke-linejoin="round">${body}</g>`;
   }
   function flat(set, p, k) {
     const s = FLAT[k];
@@ -243,7 +276,7 @@
     for (const c of ["w", "b"]) {
       const p = set[c];
       for (const k of ["K", "Q", "R", "B", "N", "P", "A", "F"]) {
-        const g = set.geo === "classic" ? drawn(CLASSIC, set, p, k) : set.geo === "flat" ? flat(set, p, k)
+        const g = set.geo === "turned" ? turned(set, id, c, p, k) : set.geo === "classic" ? drawn(CLASSIC, set, p, k) : set.geo === "flat" ? flat(set, p, k)
           : set.geo === "pixel" ? pixel(set, p, k) : set.geo === "letters" ? letters(set, p, k) : drawn(MODERN, set, p, k);
         // the Staunton drawing is slimmer than the others: scale it up from its base; pixel art scales down
         const fit = set.geo === "classic" ? '<g transform="translate(22.5 41) scale(1.1) translate(-22.5 -41)">'

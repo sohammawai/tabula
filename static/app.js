@@ -183,7 +183,7 @@
   const reviewNodes = () => Math.max(100, Math.round(+S.reviewNodes || 1200));
   const SMOOTH_NPS = 3000;      // lc0 positions/s while analysing in Smooth mode (about 2x Tabula's own search)
   const DEF = {
-    theme: "dark", board: "club", pieces: "classic", skin: "hall", room: "midnight", roomBoard: true, railNames: true, railHover: true, liveLines: true, bar: {}, crystalLive: true, anim: 200, size: 100, sound: true, premove: true, legal: true,
+    theme: "dark", board: "club", pieces: "birch", skin: "hall", room: "midnight", roomBoard: true, railNames: true, railHover: true, liveLines: true, bar: {}, crystalLive: true, anim: 200, size: 100, sound: true, premove: true, legal: true,
     last: true, coords: true, fig: false, queen: false, confirm: true, evalbar: true, engArrows: true, spoil: false,
     limit: "time", movetime: 3, nodes: 5000, level: 8, tc: "none", color: "w",
     custom: { youMin: 10, youInc: 5, engMin: 10, engInc: 5 },
@@ -295,7 +295,7 @@
   if (!S.hallV1) {                                       // the new interface, once; your board and pieces are kept for the room chooser
     S.hallPrev = { skin: S.skin, board: S.board, pieces: S.pieces, texture: S.texture, frame: S.frame, accent: S.accent, font: S.font, theme: S.theme, bg: S.bg, light: S.light };
     const had = !!localStorage.getItem("tabula.settings.v3");
-    Object.assign(S, { skin: "hall", room: S.theme === "light" ? "daylight" : "midnight", players: "panel", toolbar: "panel", panel: 400, size: 100, frame: "table", font: "system", accent: "", texture: "auto", board: "club", pieces: "classic", light: "off", hallV1: 1 });
+    Object.assign(S, { skin: "hall", room: S.theme === "light" ? "daylight" : "midnight", players: "panel", toolbar: "panel", panel: 400, size: 100, frame: "table", font: "system", accent: "", texture: "auto", board: "club", pieces: "birch", light: "off", hallV1: 1 });
     if (S.panels) S.panels.moveInput = false;
     if (!had) S.hallPrev = null;
   }
@@ -438,6 +438,7 @@
   if (!S.brilV3) { S.bril = { ...S.bril, ...BRIL_PRESETS.chesscom, rating: S.bril.rating || "auto" }; delete S.bril.before; delete S.bril.noMate; S.brilV3 = 1; if (!S.clsModel) S.clsModel = "chesscom"; save(); }
   // the chess.com preset refitted on chess.com's own Brilliant moves (scripts/brilliant_bench.js, 100 games): move anyone
   // still on the old chess.com numbers to the new ones, once; tuned settings are left alone
+  if (!S.birchV1) { if (S.pieces === "classic") S.pieces = "birch"; S.birchV1 = 1; save(); }      // Birch is the standard set, once
   if (!S.soundV2) { if (S.soundPack === "classic" || S.soundPack === "wood") S.soundPack = "board"; S.soundV2 = 1; save(); }      // the real board, once
   if (!S.brilV4) {
     const OLD = { near: 2, sac: 2, after: 40, won: 97, endgame: true, onlyGap: 10, ignored: true, generous: true, forced: true, promo: true, illusion: 0 };

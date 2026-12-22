@@ -39,7 +39,7 @@
   // the main app's board colours and pieces, on the same computer
   const tabula = () => { try { return JSON.parse(localStorage.getItem("tabula.settings.v3") || "null") || {}; } catch (e) { return {}; } }, appBoard = () => { try { const b = JSON.parse(localStorage.getItem("tabula.board.now") || "null"); return b && /^#[0-9a-f]{6}$/i.test(b[0]) && /^#[0-9a-f]{6}$/i.test(b[1]) ? b : null; } catch (e) { return null; } };
   const colours = k => (k === "auto" ? [SAME, ...(appBoard() || THEMES.walnut.slice(1))] : THEMES[k] || THEMES.walnut);
-  const pieceSet = k => { const own = x => window.TabulaPieces.sets.includes(x) && !["prism", "custom"].includes(x); return k !== "auto" && own(k) ? k : own(tabula().pieces) ? tabula().pieces : "classic"; };
+  const pieceSet = k => { const own = x => window.TabulaPieces.sets.includes(x) && !["prism", "custom"].includes(x); return k !== "auto" && own(k) ? k : own(tabula().pieces) ? tabula().pieces : "birch"; };
   const roomNow = () => (S.room !== "auto" && ROOMS[S.room] ? S.room : appRoom());
   let screen = null;                                       // what is open now: { board, close(), key(e) }
   function dress() {

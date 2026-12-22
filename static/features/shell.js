@@ -247,14 +247,14 @@
 
   // ================================================================ the rooms: the whole look, one click
   const ROOMS = {
-    midnight: { name: "Midnight study", desc: "Ink blue, brass and a walnut board", board: "club", pieces: "classic", c: ["#0A0E1A", "#1A2339", "#F3C969"] },
-    forest: { name: "Billiard room", desc: "Deep green and a baize board", board: "baize", pieces: "classic", c: ["#08120E", "#16291F", "#E9C46A"] },
-    ember: { name: "Fireside", desc: "Warm brown, firelight, a garnet board", board: "garnet", pieces: "classic", c: ["#130C09", "#2B1D16", "#FFB35C"] },
-    amethyst: { name: "Amethyst", desc: "Violet dusk with a purple board", board: "amethyst", pieces: "classic", c: ["#0E0A1A", "#231A41", "#D3A9FF"] },
-    harbour: { name: "Harbour", desc: "Sea blue and a cool board", board: "harbour", pieces: "classic", c: ["#06121A", "#122C3D", "#74DFE6"] },
-    graphite: { name: "Graphite", desc: "Quiet greys, nothing in the way", board: "ash", pieces: "classic", c: ["#0D0E10", "#202327", "#E6EAF2"] },
+    midnight: { name: "Midnight study", desc: "Ink blue, brass and a walnut board", board: "club", pieces: "birch", c: ["#0A0E1A", "#1A2339", "#F3C969"] },
+    forest: { name: "Billiard room", desc: "Deep green and a baize board", board: "baize", pieces: "birch", c: ["#08120E", "#16291F", "#E9C46A"] },
+    ember: { name: "Fireside", desc: "Warm brown, firelight, a garnet board", board: "garnet", pieces: "birch", c: ["#130C09", "#2B1D16", "#FFB35C"] },
+    amethyst: { name: "Amethyst", desc: "Violet dusk with a purple board", board: "amethyst", pieces: "birch", c: ["#0E0A1A", "#231A41", "#D3A9FF"] },
+    harbour: { name: "Harbour", desc: "Sea blue and a cool board", board: "harbour", pieces: "birch", c: ["#06121A", "#122C3D", "#74DFE6"] },
+    graphite: { name: "Graphite", desc: "Quiet greys, nothing in the way", board: "ash", pieces: "birch", c: ["#0D0E10", "#202327", "#E6EAF2"] },
     crystal: { name: "Crystal", desc: "Ray-traced glass pieces on a glass board", board: "prism", pieces: "prism", lamp: "pointer", c: ["#05070F", "#151C38", "#8EA6FF"] },
-    daylight: { name: "Daylight", desc: "Bright and calm, for a sunny room", board: "club", pieces: "classic", light: true, c: ["#E9EEF7", "#FFFFFF", "#2F62D9"] },
+    daylight: { name: "Daylight", desc: "Bright and calm, for a sunny room", board: "club", pieces: "birch", light: true, c: ["#E9EEF7", "#FFFFFF", "#2F62D9"] },
   };
   const roomNow = () => (S.skin === "hall" ? (S.theme === "light" ? "daylight" : ROOMS[S.room] && !ROOMS[S.room].light ? S.room : "midnight") : S.skin);
   /** Go to a room. withBoard: its board and pieces come along (otherwise only the colours of the room change). */

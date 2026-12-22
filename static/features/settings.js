@@ -1415,7 +1415,7 @@
 
   // ---------------------------------------------------------------- built-in presets: each changes only what it is about
   const BUILTIN = [
-    { name: "Midnight study (standard)", s: { skin: "hall", room: "midnight", board: "club", pieces: "classic", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
+    { name: "Midnight study (standard)", s: { skin: "hall", room: "midnight", board: "club", pieces: "birch", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
     { name: "Crystal", s: { skin: "hall", room: "crystal", board: "prism", pieces: "prism", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", light: "pointer", three: true, crystalLive: true, px: clone(T.DEF.px), hl: clone(T.DEF.hl) } },
     { name: "Tournament hall", s: { skin: "hall", board: "tournament", pieces: "classic", theme: "light", bg: "plain", accent: "#1E8C58", texture: "auto", frame: "shadow", corners: "square", font: "system", soundPack: "tourn", fx: "subtle", coordStyle: "outside", light: "off" } },
     { name: "Wooden set", s: { skin: "hall", room: "ember", board: "wood", pieces: "wood", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "wood", corners: "square", font: "serif", soundPack: "board", fx: "subtle", light: "off" } },
