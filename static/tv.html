@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabula · Big screen</title>
+<link rel="stylesheet" href="/static/tv.css?v=3">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="pieceDefs"></defs></svg>
+<header class="tv-top">
+  <div class="tv-brand">Tabula</div>
+  <div class="tv-ev"><h1 id="tvName">Waiting for a tournament</h1><p id="tvMeta"></p></div>
+  <div class="tv-now"><span class="tv-live" id="tvLive" hidden>Live</span><b id="tvClock">--:--</b></div>
+</header>
+<main class="tv-main">
+  <section class="tv-stage" id="tvStage" aria-label="Your game"></section>
+  <section class="tv-side">
+    <nav class="tv-tabs" id="tvTabs" aria-label="Panels"></nav>
+    <div class="tv-panel" id="tvPanel"></div>
+    <div class="tv-booth" id="tvBooth" aria-live="polite" hidden></div>
+    <button class="tv-voice" id="tvVoice" type="button">Commentary voices: off (tap to switch on)</button>
+    <div class="tv-progress"><i id="tvProg"></i></div>
+  </section>
+</main>
+<script src="/static/pieces.js"></script>
+<script src="/static/features/tourcore.js?v=1"></script>
+<script src="/static/voicebox.js?v=11"></script>
+<script src="/static/boothvoice.js?v=8"></script>
+<script src="/static/tv.js?v=4"></script>
+</body>
+</html>
