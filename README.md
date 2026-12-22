@@ -864,8 +864,17 @@ they do, they will use these games too.)
 `play_site.py` runs the Play page alone, for a free host; `PUT_ONLINE.md` has the steps. Players may sign in with Google
 (`engine/accounts.py`, `static/online/account.js`) to find their finished games, results and settings on every device. Guests
 play and join by a link as before. In the page's Settings, Account: *Save my finished games*, *Same settings on every device*,
-*Show my picture to the other player*, *Account button at the top*, and deleting the account. Tabula on your own computer has
-no accounts and needs none. Tests: `tests/test_accounts.py`.
+*Show my picture to the other player*, *Account button at the top*, and deleting the account. The Play page inside
+Tabula has the same button: it asks once for your own Google client (kept in `data/play/signin.json`) and keeps accounts on
+this computer; friends who come through your link play as guests. Tests: `tests/test_accounts.py`.
+
+### The public lobby, and who is online
+
+`engine/hall.py` and `static/online/hall.js`. On the Play page players post requests and accept them; the two then sit in an
+ordinary room. The owner of the page (the Google account in `OWNER_EMAIL` on the site, the person at the computer inside Tabula)
+sees who is online, invites anyone to a game, watches or ends games, removes people for a while or for good, and opens or closes
+the lobby. Switches for players in Settings, Play: *Public lobby* and *Invitations from the owner*. `PUT_ONLINE.md` has the setup.
+Tests: `tests/test_hall.py`.
 
 ### Odds games and boards set up by hand
 

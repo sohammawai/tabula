@@ -177,6 +177,11 @@ class Room:
             self._end(self.game.over["winner"], self.game.over["why"])
         self.active = time.time()
 
+    def forfeit(self, seat: str):
+        """The owner has removed this player (engine/hall.py): a game that was going on is lost."""
+        if self.mode == "friend" and self.ready() and not self.result and seat in ("w", "b"):
+            self._end(other(seat), "the other player was removed")
+
     def resign(self, seat: str):
         c = self.game.turn() if seat == "both" else seat
         if not self.result and c in ("w", "b"):

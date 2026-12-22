@@ -8,7 +8,9 @@ There are two ways. Both put only the Play page online. The rest of Tabula, your
 | Account needed | none | GitHub and Render; for sign-in also Google Cloud and Neon. All free |
 | Address | new each time | stays the same |
 | Bots and analysis | Stockfish and Fairy-Stockfish on your PC, for you | Tabula's own variant engine, in each player's browser |
-| Sign in with Google | no | yes, if you set it up |
+| Sign in with Google | for you, on your PC, once you set it up | for everyone, once you set it up |
+| Public lobby | for whoever has your link | for everyone |
+| You as the owner | always, at your PC | after step D below |
 | Set-up | one click | about 10 minutes, and 15 more for sign-in, once |
 
 ## 1. From your computer
@@ -19,6 +21,10 @@ There are two ways. Both put only the Play page online. The rest of Tabula, your
 4. Copy the link and send it to your friend. They open it in any browser, on a computer or a phone, type a name and play.
 
 The link stops working when you close Tabula or press **Go offline**.
+
+Tabula shows the link only once it works. If Cloudflare's free links are out of order, it tries three addresses and then says so: try again later, or use the always-on site below.
+
+You can also sign in with Google on this page: press **Sign in** at the top and follow the steps there. Your account, games and settings are then kept in `data/play` on your PC. Friends who come through your link play as guests.
 
 ## 2. An always-on site
 
@@ -61,7 +67,28 @@ Signing in is optional for players. Someone who signs in finds their finished ga
 | `GOOGLE_CLIENT_SECRET` | from B |
 | `DATABASE_URL` | from A |
 
+**D. Make the site yours.** On the same **Environment** page add one more, and save.
+
+| Key | Value |
+|---|---|
+| `OWNER_EMAIL` | the address of your Google account. Several accounts: put commas between them |
+
+Then open your site, sign in, go to **Settings, Account** and press **I own this site**. Google asks once whether Tabula may see your email address: it is compared with `OWNER_EMAIL`, and only a fingerprint of it is kept. From then on your usual sign-in is enough. To take the role away from an account, remove its address there.
+
 Never put these values in a file of the repository: it is public.
+
+### The public lobby, and what the owner can do
+
+Under **Public lobby** a player chooses a game and presses **Post a request**. Whoever presses **Play** on it is their opponent, and the game starts for both. A player sees the open requests and how many people are online, but not who they are.
+
+The owner has a button at the top with the number of people online. It opens a page that shows who is there and what they are doing. There you can:
+
+- invite anyone to a game. They have a minute to accept, and they can say no or turn invitations off in **Settings, Play**
+- watch a game between two people, or end it
+- remove somebody for 10 minutes, a day, or until you let them back. A guest who is removed is known by the browser and, for up to a day, by the internet address, so others in the same home may be kept out too
+- close the lobby, or leave it only to people who are signed in
+
+Players are told in the lobby that the owner can see who is online and watch games.
 
 ### If sign-in doesn't work
 
@@ -69,6 +96,7 @@ Never put these values in a file of the repository: it is public.
 |---|---|
 | No **Sign in** button | One of the three values is missing. Render's **Logs** say which |
 | Google says `redirect_uri_mismatch` | The address in B3 isn't exactly right: `https`, no slash at the end |
+| "This Google account isn't the owner's" | `OWNER_EMAIL` isn't the address of the account you chose |
 | "Signing in didn't work" | Look in **Logs** for a line with `[play] sign-in`. `invalid_client` means the secret is wrong |
 | "Your account can't be reached right now" | The site can't reach the database: check `DATABASE_URL` |
 
@@ -82,7 +110,7 @@ With an address of your own, also set `PUBLIC_URL` to it, such as `https://play.
 
 ### What is kept about a player
 
-The name and the picture from Google, a number that Google uses for that person, their finished games, and their settings. Not the email address. A player can delete all of it in **Settings, Account**.
+The name and the picture from Google, a number that Google uses for that person, their finished games, and their settings. Not the email address. For people the owner has removed: their name, and fingerprints of the account, the browser and the internet address. A player can delete their account and all that is in it in **Settings, Account**.
 
 ### Try the site on your own computer first
 

@@ -1,6 +1,6 @@
 # Tabula Play on Render's free plan (see PUT_ONLINE.md). It never needs the rest of Tabula's requirements.
 # Sign-in with Google is set up afterwards, in the service's Environment page, never in this file:
-#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, DATABASE_URL
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, DATABASE_URL, OWNER_EMAIL
 services:
   - type: web
     name: tabula-play
@@ -19,6 +19,7 @@ services:
         - engine/__init__.py
         - engine/accounts.py
         - engine/fairy.py
+        - engine/hall.py
         - engine/online.py
         - engine/play_server.py
         - engine/variants_rt.py

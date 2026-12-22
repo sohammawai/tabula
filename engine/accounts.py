@@ -1,15 +1,18 @@
-"""Accounts for the Play page as a site of its own: sign in with Google, and what is kept for the player who does.
+"""Accounts for the Play page: sign in with Google, and what is kept for the player who does.
 
-Signing in is optional. Someone who does keeps their finished games, results and settings on every device; everyone else
-plays as before. Only play_site.py has accounts: inside Tabula, and for a friend coming through its link, there are none.
+Signing in is optional. Someone who does keeps their finished games, results and settings; everyone else plays as before.
+The site (play_site.py) has accounts for every device. Inside Tabula they are kept on this computer (data/play), and the page
+itself asks once for the client that Google gives you. A friend coming through your link has none.
 
   Google    the authorization code flow with PKCE, state and nonce. The code is exchanged here, server to server, so the
             identity comes straight from Google over HTTPS. Asked for: the name and the picture, not the e-mail address.
   session   a random token in an HttpOnly cookie; the database holds only its SHA-256
+  owner     whoever signs in through "I own this site" with an address in OWNER_EMAIL. Only then is the e-mail address asked
+            for, and only its fingerprint is kept. The owner sees and manages who is online (engine/hall.py)
   database  Postgres when DATABASE_URL is set (Neon's free plan, for example), otherwise a file on this computer
 
-Settings, all from the environment: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, DATABASE_URL, and PUBLIC_URL for an address of
-your own (Render tells its own address). Without the first two the page simply has no sign-in. PUT_ONLINE.md has the steps.
+Settings of the site, all from the environment: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, DATABASE_URL, OWNER_EMAIL (several with
+commas), and PUBLIC_URL for an address of your own (Render tells its own address). Without the first two the page simply has no sign-in. PUT_ONLINE.md has the steps.
 """
 from __future__ import annotations
 
@@ -41,6 +44,7 @@ MOST_GAMES = 2000                  # for each player; the oldest make way
 MOST_SETTINGS = 16384              # bytes
 PAGE = 20
 NO_STORE = {"Cache-Control": "no-store"}
+FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "play")
 
 TABLES = (
     "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, google TEXT NOT NULL UNIQUE, name TEXT NOT NULL, photo TEXT NOT NULL, "
@@ -50,6 +54,9 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS games (uid TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, played BIGINT NOT NULL, "
     "variant TEXT NOT NULL, mode TEXT NOT NULL, result TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (uid, id))",
     "CREATE INDEX IF NOT EXISTS games_played ON games (uid, played)",
+    "CREATE TABLE IF NOT EXISTS owners (uid TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS removed (mark TEXT PRIMARY KEY, batch TEXT NOT NULL, name TEXT NOT NULL, ends BIGINT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS site (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
 )
 
 
@@ -123,6 +130,15 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _email(address) -> str:
+    """The fingerprint of an e-mail address. (Gmail takes no notice of dots and capitals, so neither does this.)"""
+    a = str(address or "").strip().lower()
+    user, at, host = a.partition("@")
+    if not user or not at or "." not in host:
+        return ""
+    return _hash(f"{user.replace('.', '')}@gmail.com" if host in ("gmail.com", "googlemail.com") else a)
+
+
 def _photo(url) -> str:
     """Google's address of the player's picture, or nothing: other players' browsers load it, so no other host will do."""
     u = str(url or "")
@@ -134,19 +150,27 @@ def _photo(url) -> str:
 
 
 class Accounts:
-    def __init__(self, cid: str, secret: str, store: Store, base: str = ""):
+    def __init__(self, cid: str, secret: str, store: Store, base: str = "", owners=()):
         self.cid, self.secret, self.store = cid, secret, store
+        self.owners = {x for x in map(_email, owners) if x}
         self.base = base.rstrip("/")                         # the address people reach the site at; "" on your own computer
 
+    @property
+    def ready(self) -> bool:
+        return bool(self.cid and self.secret)
+
     # ------------------------------------------------ players and their sessions
-    def enter(self, google: str, name: str, photo: str) -> str:
-        """The player with this Google identity, made at the first visit. Returns the token of a new session."""
+    def enter(self, google: str, name: str, photo: str, owner: str = "") -> str:
+        """The player with this Google identity, made at the first visit. Returns the token of a new session.
+        `owner`: the fingerprint of an address that Google has confirmed and that is one of the owner's."""
         now, token = int(time.time()), secrets.token_urlsafe(32)
         with self.store.tx() as run:
             run("INSERT INTO users (id, google, name, photo, created, seen) VALUES (?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (google) DO UPDATE SET name = excluded.name, photo = excluded.photo, seen = excluded.seen",
                 (secrets.token_hex(12), google, name, photo, now, now))
             uid = run("SELECT id FROM users WHERE google = ?", (google,))[0][0]
+            if owner in self.owners:
+                run("INSERT INTO owners (uid, email) VALUES (?, ?) ON CONFLICT (uid) DO UPDATE SET email = excluded.email", (uid, owner))
             run("DELETE FROM sessions WHERE ends < ?", (now,))
             run("INSERT INTO sessions (hash, uid, ends) VALUES (?, ?, ?)", (_hash(token), uid, now + STAY))
         return token
@@ -156,8 +180,12 @@ class Accounts:
             return None
         now = int(time.time())
         with self.store.tx() as run:
-            r = run("SELECT u.id, u.name, u.photo, u.settings, u.settings_at, s.ends FROM sessions s JOIN users u ON u.id = s.uid WHERE s.hash = ? AND s.ends > ?", (_hash(token), now))
-        return dict(zip(("id", "name", "photo", "settings", "settings_at", "ends"), r[0])) if r else None
+            r = run("SELECT u.id, u.name, u.photo, u.settings, u.settings_at, s.ends, u.google, o.email FROM sessions s JOIN users u ON u.id = s.uid "
+                    "LEFT JOIN owners o ON o.uid = u.id WHERE s.hash = ? AND s.ends > ?", (_hash(token), now))
+        if not r:
+            return None
+        # (mark: the Google account, for the list of removed people. It stays the same when an account is deleted and made again)
+        return {**dict(zip(("id", "name", "photo", "settings", "settings_at", "ends"), r[0])), "mark": "u:" + _hash(r[0][6])[:32], "owner": r[0][7] in self.owners}
 
     def renew(self, token: str) -> None:
         now = int(time.time())
@@ -172,7 +200,7 @@ class Accounts:
     def forget(self, uid: str) -> None:
         """Delete the player and everything kept for them."""
         with self.store.tx() as run:
-            for sql in ("DELETE FROM games WHERE uid = ?", "DELETE FROM sessions WHERE uid = ?", "DELETE FROM users WHERE id = ?"):
+            for sql in ("DELETE FROM games WHERE uid = ?", "DELETE FROM sessions WHERE uid = ?", "DELETE FROM owners WHERE uid = ?", "DELETE FROM users WHERE id = ?"):
                 run(sql, (uid,))
 
     def set_settings(self, uid: str, text: str) -> int:
@@ -180,6 +208,28 @@ class Accounts:
         with self.store.tx() as run:
             run("UPDATE users SET settings = ?, settings_at = ? WHERE id = ?", (text, at, uid))
         return at
+
+    # ------------------------------------------------ the owner's lists (engine/hall.py)
+    def hall(self):
+        """The lobby's switches, and who has been removed."""
+        now = int(time.time())
+        with self.store.tx() as run:
+            run("DELETE FROM removed WHERE ends > 0 AND ends < ?", (now,))
+            kept = run("SELECT value FROM site WHERE name = 'hall'")
+            return json.loads(kept[0][0]) if kept else {}, [tuple(r) for r in run("SELECT mark, batch, name, ends FROM removed")]
+
+    def hall_keep(self, switches: dict) -> None:
+        with self.store.tx() as run:
+            run("INSERT INTO site (name, value) VALUES ('hall', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", (json.dumps(switches),))
+
+    def hall_remove(self, rows) -> None:
+        with self.store.tx() as run:
+            for r in rows:
+                run("INSERT INTO removed (mark, batch, name, ends) VALUES (?, ?, ?, ?) ON CONFLICT (mark) DO UPDATE SET batch = excluded.batch, name = excluded.name, ends = excluded.ends", r)
+
+    def hall_restore(self, batch: str) -> None:
+        with self.store.tx() as run:
+            run("DELETE FROM removed WHERE batch = ?", (batch,))
 
     # ------------------------------------------------ games
     def save(self, uid: str, g: dict) -> None:
@@ -263,6 +313,38 @@ class Accounts:
         return urllib.parse.urlsplit(o).netloc == conn.headers.get("host") and conn.url.hostname in LOCAL
 
 
+class HomeAccounts(Accounts):
+    """The accounts inside Tabula, on your own computer. The Google client is typed in on the page, once, and kept in a
+    file beside the accounts; GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET take its place when they are set."""
+
+    def __init__(self, folder: str = FOLDER):
+        self.file = os.path.join(folder, "signin.json")
+        cid, secret = (os.environ.get(k, "").strip() for k in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"))
+        self.fixed = bool(cid and secret)
+        if not self.fixed:
+            cid = secret = ""
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                with open(self.file, encoding="utf-8") as f:
+                    d = json.load(f)
+                cid, secret = str(d["client_id"]), str(d["client_secret"])
+        super().__init__(cid, secret, Store(path=os.path.join(folder, "accounts.db")))
+
+    def set_client(self, cid: str, secret: str) -> None:
+        """Raises ValueError with what to tell the person."""
+        cid, secret = str(cid or "").strip(), str(secret or "").strip()
+        if self.fixed:
+            raise ValueError("The Google client is set outside Tabula, in GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.")
+        if not re.fullmatch(r"[0-9A-Za-z_-]{6,120}\.apps\.googleusercontent\.com", cid):
+            raise ValueError("The client ID should end in .apps.googleusercontent.com.")
+        if not re.fullmatch(r"[\x21-\x7e]{10,200}", secret):
+            raise ValueError("The client secret doesn't look right. Copy it again from Google.")
+        os.makedirs(os.path.dirname(self.file), exist_ok=True)
+        with open(self.file + ".new", "w", encoding="utf-8") as f:
+            json.dump({"client_id": cid, "client_secret": secret}, f)
+        os.replace(self.file + ".new", self.file)
+        self.cid, self.secret = cid, secret
+
+
 def from_env() -> Optional[Accounts]:
     """The accounts this server has been set up for, or None (and why, in the log)."""
     env = lambda k: os.environ.get(k, "").strip()
@@ -276,8 +358,8 @@ def from_env() -> Optional[Accounts]:
     if not url and env("RENDER"):
         print("[play] sign-in is off: DATABASE_URL is not set, and files on this host don't last", flush=True)
         return None
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "play", "accounts.db")
-    return Accounts(cid, secret, Store(url, path), env("PUBLIC_URL") or env("RENDER_EXTERNAL_URL"))
+    return Accounts(cid, secret, Store(url, os.path.join(FOLDER, "accounts.db")), env("PUBLIC_URL") or env("RENDER_EXTERNAL_URL"),
+                    re.split(r"[\s,;]+", env("OWNER_EMAIL")))
 
 
 # ================================================================ the pages' side
@@ -288,7 +370,7 @@ def _next(path: Optional[str]) -> str:
 
 
 def _public(u: dict) -> dict:
-    return {"id": u["id"], "name": u["name"], "photo": u["photo"]}
+    return {"id": u["id"], "name": u["name"], "photo": u["photo"], "owner": u["owner"]}
 
 
 def attach(app: FastAPI, acc: Accounts) -> None:
@@ -314,20 +396,43 @@ def attach(app: FastAPI, acc: Accounts) -> None:
             print(f"[play] accounts: {type(e).__name__}: {e}", flush=True)
             return None, bad("Your account can't be reached right now.", 503)
 
+    if isinstance(acc, HomeAccounts):
+        @app.post("/play/auth/setup")
+        async def setup(request: Request):
+            """The Google client, typed in on the page. Only from the page itself, on this computer."""
+            if request.url.hostname not in LOCAL or request.headers.get("origin") is None or not acc.own(request):
+                return bad("Not from this page.", 403)
+            body = b""
+            async for part in request.stream():
+                body += part
+                if len(body) > 4096:
+                    return bad("Too much to keep.", 413)
+            try:
+                d = json.loads(body)
+                await asyncio.to_thread(acc.set_client, d.get("client_id"), d.get("client_secret"))
+            except (ValueError, AttributeError) as e:
+                return bad("Not a Google client." if isinstance(e, (json.JSONDecodeError, AttributeError)) else str(e), 400)
+            except OSError as e:
+                print(f"[play] sign-in setup: {type(e).__name__}: {e}", flush=True)
+                return bad("It could not be saved on this computer.", 500)
+            return JSONResponse({"ok": True}, headers=NO_STORE)
+
     @app.get("/play/auth/google")
-    def sign_in(request: Request, next: str = "/play"):
+    def sign_in(request: Request, next: str = "/play", role: str = ""):
+        """`role`: "owner" also asks Google for the e-mail address, to compare it with OWNER_EMAIL."""
+        owner = role == "owner" and bool(acc.owners)
         base = acc.origin(request)
-        if base is None:
+        if base is None or not acc.ready:
             return RedirectResponse("/play#signin=failed", 303, headers=NO_STORE)
         if acc.base and request.headers.get("host") != urllib.parse.urlsplit(acc.base).netloc:
             # (the cookie below must be set for the address Google returns to)
-            return RedirectResponse(f"{acc.base}/play/auth/google?{urllib.parse.urlencode({'next': _next(next)})}", 303, headers=NO_STORE)
+            return RedirectResponse(f"{acc.base}/play/auth/google?{urllib.parse.urlencode({'next': _next(next), **({'role': 'owner'} if owner else {})})}", 303, headers=NO_STORE)
         state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-        q = {"client_id": acc.cid, "redirect_uri": f"{base}/play/auth/callback", "response_type": "code", "scope": "openid profile", "state": state, "nonce": nonce,
+        q = {"client_id": acc.cid, "redirect_uri": f"{base}/play/auth/callback", "response_type": "code", "scope": "openid profile email" if owner else "openid profile", "state": state, "nonce": nonce,
              "code_challenge": challenge, "code_challenge_method": "S256", "prompt": "select_account"}
         r = RedirectResponse(f"{AUTH_URL}?{urllib.parse.urlencode(q)}", 303, headers=NO_STORE)
-        acc.put(r, "signin", base64.urlsafe_b64encode(json.dumps([state, nonce, verifier, _next(next)]).encode()).decode().rstrip("="), 900)
+        acc.put(r, "signin", base64.urlsafe_b64encode(json.dumps([state, nonce, verifier, _next(next), owner]).encode()).decode().rstrip("="), 900)
         return r
 
     @app.get("/play/auth/callback")
@@ -335,7 +440,7 @@ def attach(app: FastAPI, acc: Accounts) -> None:
         goto, how, token = "/play", "failed", None
         try:
             raw = request.cookies.get(acc._name("signin"), "")
-            want, nonce, verifier, goto = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+            want, nonce, verifier, goto, owner = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
             goto = _next(goto)
             if not state or not secrets.compare_digest(want.encode(), state.encode()):
                 raise ValueError("another sign-in")
@@ -344,9 +449,12 @@ def attach(app: FastAPI, acc: Accounts) -> None:
                 raise ValueError(f"Google said {error[:60]}")
             c = acc.exchange(code, verifier, f"{acc.origin(request)}/play/auth/callback", nonce)
             from engine.online import clean
-            token = acc.enter(str(c["sub"]), clean(c.get("given_name") or c.get("name"), 20) or "Player", _photo(c.get("picture")))
-            how = "done"
+            proof = _email(c.get("email")) if owner and c.get("email_verified") is True else ""
+            proof = proof if proof in acc.owners else ""
+            token = acc.enter(str(c["sub"]), clean(c.get("given_name") or c.get("name"), 20) or "Player", _photo(c.get("picture")), proof)
+            how = ("owner" if proof else "notowner") if owner else "done"
         except Exception as e:
+            how = how if how == "cancelled" else "failed"
             if how != "cancelled":
                 print(f"[play] sign-in: {type(e).__name__}: {e}", flush=True)
         r = RedirectResponse(f"{goto}#signin={how}", 303, headers=NO_STORE)
@@ -504,6 +612,8 @@ class Keeper:
             except Exception as e:
                 print(f"[play] accounts: {type(e).__name__}: {e}", flush=True)
                 return False
+        if u and ws in room.conns:
+            room.conns[ws].update(account=u["mark"], owner=u["owner"])
         new = {"id": u["id"], "photo": u["photo"] if hello.get("photo") else "", "keep": bool(hello.get("keep", True))} if u else None
         seats = [s for s in room.seats.values() if token and s["token"] == token]
         changed = any(s.get("user") != new for s in seats)

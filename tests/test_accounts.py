@@ -75,7 +75,7 @@ def site(tmp_path_factory):
     yield type("Site", (), {"port": port, "acc": acc})
     if acc.store.pg:
         with acc.store.tx() as run:
-            for x in ("games", "sessions", "users"):
+            for x in ("games", "sessions", "owners", "removed", "site", "users"):
                 run(f"DROP TABLE {x}")
     srv.should_exit = True
     t.join(15)
@@ -390,22 +390,100 @@ def test_delete_account(site):
     assert a.sign_in("gone")["id"] != uid
 
 
-def test_no_accounts_inside_tabula_or_through_a_link():
+class Served:
+    """An app on a port of its own, for as long as the block lasts."""
+    def __init__(self, app):
+        self.port = free()
+        self.srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="error", lifespan="off"))
+        self.t = threading.Thread(target=self.srv.run, daemon=True)
+
+    def __enter__(self):
+        self.t.start()
+        while not self.srv.started:
+            time.sleep(0.02)
+        return Browser(self)
+
+    def __exit__(self, *a):
+        self.srv.should_exit = True
+        self.t.join(10)
+
+
+@pytest.fixture
+def inside(tmp_path, monkeypatch, site):
+    """The Play page inside Tabula, with an empty data folder. (site: for its stand-in for Google)"""
     from fastapi import FastAPI
-    engines, inside = PS.ENGINES, FastAPI()
-    PS.attach(inside)
-    try:
-        for app in (inside, PS.guest_app()):
-            port = free()
-            srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error", lifespan="off"))
-            t = threading.Thread(target=srv.run, daemon=True)
-            t.start()
-            while not srv.started:
-                time.sleep(0.02)
-            b = Browser(type("Site", (), {"port": port}))
-            assert b.ask("GET", "/play/info")[1]["account"] is False and b.ask("GET", "/play")[0] == 200
-            assert b.ask("GET", "/play/me")[0] == 404 and b.ask("GET", "/play/auth/google")[0] == 404
-            srv.should_exit = True
-            t.join(10)
-    finally:
-        PS.ENGINES = engines
+    for k in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"):
+        monkeypatch.delenv(k, raising=False)
+    engines, keep, app, home = PS.ENGINES, PS.KEEP, FastAPI(), ACC.HomeAccounts(str(tmp_path))
+    PS.attach(app, accounts=home)
+    with Served(app) as b:
+        b.home, b.mine = home, {"Origin": f"http://127.0.0.1:{b.site.port}"}
+        yield b
+    home.store.close()
+    PS.ENGINES, PS.KEEP = engines, keep
+
+
+REAL = "123456-abc.apps.googleusercontent.com"
+
+
+def test_setup_inside_tabula(inside, tmp_path):
+    b = inside
+    assert b.ask("GET", "/play/info")[1]["account"] == "setup" and b.me() is None
+    assert b.ask("GET", "/play/auth/google")[0] == 303 and b.where == "/play#signin=failed"
+    good = {"client_id": f" {REAL} ", "client_secret": "GOCSPX-a-secret"}
+    for h in ({}, {"Origin": "https://evil.example"}, {**b.mine, "Host": "evil.example"}, {"Origin": "http://evil.example", "Host": "evil.example"}):
+        assert b.ask("POST", "/play/auth/setup", good, h)[0] == 403
+    for d in ({}, [], {"client_id": "x", "client_secret": "GOCSPX-a-secret"}, {"client_id": REAL, "client_secret": "two words here"}, {"client_id": REAL + ".evil.example", "client_secret": "GOCSPX-a-secret"}, {"client_id": "x" * 5000}):
+        assert b.ask("POST", "/play/auth/setup", d, b.mine)[0] in (400, 413)
+    assert not b.home.ready and not (tmp_path / "signin.json").exists()
+    s, d = b.ask("POST", "/play/auth/setup", good, b.mine)
+    assert s == 200 and d == {"ok": True} and b.ask("GET", "/play/info")[1]["account"] == "here"
+    assert "GOCSPX" not in json.dumps(b.ask("GET", "/play/info")[1])
+    q = b.to_google()
+    assert q["client_id"] == REAL and q["redirect_uri"] == f"http://127.0.0.1:{b.site.port}/play/auth/callback"
+    again = ACC.HomeAccounts(str(tmp_path))                    # (Tabula started again)
+    assert again.ready and again.cid == REAL
+
+
+def test_client_from_the_environment_stays(monkeypatch, tmp_path):
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", CID)
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", SECRET)
+    home = ACC.HomeAccounts(str(tmp_path))
+    assert home.ready and home.cid == CID
+    with pytest.raises(ValueError):
+        home.set_client(REAL, "GOCSPX-a-secret")
+
+
+def test_broken_setup_file_is_no_setup(monkeypatch, tmp_path):
+    for k in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"):
+        monkeypatch.delenv(k, raising=False)
+    for text in ("", "{", "[]", '{"client_id": "x"}', "null"):
+        (tmp_path / "signin.json").write_text(text)
+        assert not ACC.HomeAccounts(str(tmp_path)).ready
+
+
+def test_game_inside_tabula_is_kept(inside):
+    b = inside
+    b.home.cid, b.home.secret = CID, SECRET
+    me = b.sign_in("home", "Ravi")
+    assert me["name"] == "Ravi" and me["photo"] == PHOTO
+
+    async def play():
+        r = _room(b)
+        ws, friend = await _seat(b.site, b, r["code"], r["token"], name="Ravi"), await _seat(b.site, Browser(b.site), r["code"], name="Ben")
+        await _until(ws, lambda m: m["ready"] and m["players"]["w"]["photo"])
+        for who, u in ((ws, "f2f3"), (friend, "e7e5"), (ws, "g2g4"), (friend, "d8h4")):
+            await who.send(json.dumps({"type": "move", "uci": u}))
+            await _until(who, lambda m: m["moves"][-1:] == [u])
+        g = (await _games(b, 1))["games"][0]
+        await ws.close(), await friend.close()
+        return g
+    g = asyncio.run(play())
+    assert g["result"] == "loss" and g["ply"] == 4 and g["players"] == {"w": "Ravi", "b": "Ben"}
+
+
+def test_no_accounts_through_a_link(inside):
+    with Served(PS.guest_app()) as b:
+        assert b.ask("GET", "/play/info")[1]["account"] is False and b.ask("GET", "/play")[0] == 200
+        assert b.ask("GET", "/play/me")[0] == 404 and b.ask("GET", "/play/auth/google")[0] == 404
+        assert b.ask("POST", "/play/auth/setup", {}, {"Origin": f"http://127.0.0.1:{b.site.port}"})[0] == 404

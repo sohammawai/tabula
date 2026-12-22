@@ -8,6 +8,8 @@ Three ways to run it, from the same code:
   site_app()          the Play page as a site of its own (play_site.py), for a free host such as Render: anyone with the
                       address can open a room and send its link, and may sign in to keep their games (engine/accounts.py)
 
+In all three people meet in the public lobby, and the owner sees and manages who is online (engine/hall.py).
+
 Bots and analysis need no engine here: static/online/vengine.js, in the player's own browser, knows every variant. Where
 Stockfish or Fairy-Stockfish is installed and knows the rules, the page inside Tabula uses them instead (far stronger).
 """
@@ -34,6 +36,7 @@ from pydantic import BaseModel
 
 from engine import online as ONL
 from engine import variants_rt as VRT
+from engine.hall import Hall, address, visitor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(os.path.dirname(HERE), "static")
@@ -42,7 +45,7 @@ TOOLS = os.path.join(os.path.dirname(HERE), "tools", "cloudflared")
 GUEST_PORT = int(os.environ.get("TABULA_PUBLIC_PORT", "8765"))
 
 # the only files the page has (nothing else can be asked for by name)
-FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "icon.svg", "app.webmanifest")}
+FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "hall.js", "icon.svg", "app.webmanifest")}
 FILES["pieces.js"] = os.path.join(STATIC, "pieces.js")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
 
@@ -211,7 +214,8 @@ class Engines:
 
 ENGINES = Engines()
 SITTING = set()
-KEEP = None                       # saves finished games for signed-in players (engine/accounts.py, only on the public site)
+HALL: Optional[Hall] = None       # who is online, and the public lobby
+KEEP = None                       # saves finished games for signed-in players (engine/accounts.py: on the public site, and inside Tabula)
 
 
 # ================================================================ rooms over a websocket (the same for all three)
@@ -231,8 +235,32 @@ async def _tell_all(room):
 
 async def _sit(room, ws, token, hello):
     """Who the player is, looked up beside the game: a slow database never holds up a move."""
-    if await KEEP.sit(room, ws, token, hello):
+    changed = await KEEP.sit(room, ws, token, hello)
+    c = room.conns.get(ws)
+    gone = None
+    if HALL is not None and c and not c.get("owner"):
+        gone = HALL.barred([c["account"]], True) if c.get("account") else HALL.barred([c["visitor"], c["address"]])
+    if gone:
+        await HALL.expel(room, ws, gone)
+    elif changed:
         await _tell_all(room)
+
+
+async def _close_room(code: str, text: str) -> bool:
+    r = ONL.ROOMS.pop(code.upper(), None)
+    for ws in list(r.conns) if r else []:
+        with contextlib.suppress(Exception):
+            await ws.send_json({"type": "gone", "text": text})
+            await ws.close()
+    return r is not None
+
+
+def _barred(conn, where: str, me):
+    """The entry that keeps this visitor out, or None. (An address counts only for somebody who isn't signed in.)"""
+    if HALL is None or where == "host":
+        return None
+    signed = KEEP is not None and where != "guest" and bool(KEEP.acc.token(conn))
+    return HALL.barred([visitor(me), address(conn, where)], signed)
 
 
 def _reseat(room):
@@ -242,8 +270,9 @@ def _reseat(room):
             c["seat"] = room.seat_of(c["token"])
 
 
-async def _room_socket(ws: WebSocket, code: str, only_friends: bool):
+async def _room_socket(ws: WebSocket, code: str, where: str):
     await ws.accept()
+    only_friends = where == "guest"
     room = ONL.ROOMS.get(str(code).upper())
     if room is None or (only_friends and room.mode != "friend"):
         await ws.send_json({"type": "gone", "text": "This room doesn't exist, or it has been closed."})
@@ -269,8 +298,13 @@ async def _room_socket(ws: WebSocket, code: str, only_friends: bool):
                 await ws.send_json({"type": "pong", "t": m.get("t")})
                 continue
             if kind == "hello":
+                gone = _barred(ws, where, m.get("me"))
+                if gone:
+                    await ws.send_json({"type": "gone", "text": Hall.sorry(gone)})
+                    await ws.close()
+                    return
                 seat, token = room.join(m.get("token"), m.get("name"))
-                room.conns[ws] = {"seat": seat, "token": token}
+                room.conns[ws] = {"seat": seat, "token": token, "visitor": visitor(m.get("me")), "address": address(ws, where)}
                 await ws.send_json({"type": "seat", "seat": seat, "token": token})
                 await _tell_all(room)
                 _wake_bot(room)
@@ -358,13 +392,18 @@ async def _tick():
                     await _tell_all(r)
             except Exception as e:
                 print(f"[play] clock: {e}")
+        if k % 4 == 0 and HALL is not None:
+            try:
+                HALL.beat()
+            except Exception as e:
+                print(f"[play] lobby: {e}")
         if k % 240 == 0:
             ONL.prune()
             for e in (ENGINES.sf, ENGINES.fairy):
                 await e.rest()
             # the way in from the internet closes by itself after half an hour without a game with a friend
             now = time.time()
-            if any(r.mode == "friend" and (r.conns or now - r.active < 1800) for r in ONL.ROOMS.values()):
+            if any(r.mode == "friend" and (r.conns or now - r.active < 1800) for r in ONL.ROOMS.values()) or (HALL is not None and HALL.through_link()):
                 _TUN["used"] = now
             elif _TUN["proc"] is not None and now - max(_TUN["used"], _TUN["since"]) > 1800:
                 await asyncio.to_thread(_stop_tunnel)
@@ -378,10 +417,19 @@ class RoomIn(BaseModel):
     color: str = "r"
     name: str = ""
     level: int = 3
+    me: str = ""
 
 
 def _pages(app: FastAPI, where: str):
-    """The page, its files and what it asks first. where: host (inside Tabula), guest (through the tunnel) or site."""
+    """The page, its files, its rooms and the lobby. where: host (inside Tabula), guest (through the tunnel) or site."""
+    @app.websocket("/play/hall")
+    async def ws_hall(ws: WebSocket):
+        await HALL.socket(ws, where)
+
+    @app.websocket("/play/ws/{code}")
+    async def ws_room(ws: WebSocket, code: str):
+        await _room_socket(ws, code, where)
+
     @app.get("/play")
     def play_page():
         return _page()
@@ -400,14 +448,28 @@ def _pages(app: FastAPI, where: str):
         return {"variant": r.variant, "mode": r.mode, "host": host, "tc": r.tc, "free": not r.ready(), "over": bool(r.result), "ply": len(r.game.moves), "players": {c: s["name"] for c, s in r.seats.items()}}
 
     @app.get("/play/info")
-    def play_info():
-        return {"where": where, "variants": VRT.catalog(), "engines": ENGINES.have() if where == "host" else {}, "link": _link() if where == "host" else None, "account": where == "site" and KEEP is not None}
+    def play_info(request: Request):
+        return {"where": where, "variants": VRT.catalog(), "engines": ENGINES.have() if where == "host" else {}, "link": _link() if where == "host" else None, "account": _account(where, request),
+                "claim": where == "site" and KEEP is not None and bool(KEEP.acc.owners)}
+
+
+def _account(where: str, request: Request):
+    """Signing in: False (none here), True (the site), or inside Tabula "here", and "setup" until Google knows it."""
+    if KEEP is None or where == "guest":
+        return False
+    if where == "site":
+        return True
+    from engine import accounts as ACC
+    return False if request.url.hostname not in ACC.LOCAL else "here" if KEEP.acc.ready else "setup"
 
 
 def _rooms(app: FastAPI, where: str):
     @app.post("/play/room")
     async def play_room(q: RoomIn, request: Request):
         owner = None
+        gone = _barred(request, where, q.me)
+        if gone:
+            return JSONResponse({"error": Hall.sorry(gone)}, status_code=403)
         if where == "site":
             fwd = request.headers.get("x-forwarded-for", "")
             owner = (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "")) or "?"
@@ -429,15 +491,16 @@ def _ticking(app: FastAPI):
 
 
 # ---------------------------------------------------------------- inside Tabula
-def attach(app: FastAPI, stockfish=None, fairy=None, threads=lambda: 2):
-    global ENGINES
+def attach(app: FastAPI, stockfish=None, fairy=None, threads=lambda: 2, accounts=None):
+    """`accounts`: engine.accounts.HomeAccounts, or None for the ones kept in data/play."""
+    global ENGINES, KEEP, HALL
+    from engine import accounts as ACC
     ENGINES = Engines(stockfish, fairy, threads)
+    KEEP = ACC.Keeper(accounts or ACC.HomeAccounts())
+    HALL = Hall(KEEP.acc, _tell_all, _close_room)
+    ACC.attach(app, KEEP.acc)
     _pages(app, "host")
     _rooms(app, "host")
-
-    @app.websocket("/play/ws/{code}")
-    async def ws_room(ws: WebSocket, code: str):
-        await _room_socket(ws, code, only_friends=False)
 
     @app.websocket("/play/think")
     async def ws_think(ws: WebSocket):
@@ -451,12 +514,7 @@ def attach(app: FastAPI, stockfish=None, fairy=None, threads=lambda: 2):
 
     @app.post("/play/rooms/{code}/close")
     async def close_room(code: str):
-        r = ONL.ROOMS.pop(code.upper(), None)
-        for ws in list(r.conns) if r else []:
-            with contextlib.suppress(Exception):
-                await ws.send_json({"type": "gone", "text": "This room has been closed."})
-                await ws.close()
-        return {"ok": r is not None}
+        return {"ok": await _close_room(code, "This room has been closed.")}
 
     @app.post("/play/link/{what}")
     async def play_link(what: str):
@@ -473,6 +531,7 @@ def attach(app: FastAPI, stockfish=None, fairy=None, threads=lambda: 2):
         return _link()
 
     _ticking(app)
+    app.router.on_shutdown.append(KEEP.close) if hasattr(app.router, "on_shutdown") else app.add_event_handler("shutdown", KEEP.close)
 
 
 async def _think_socket(ws: WebSocket):
@@ -537,20 +596,17 @@ def guest_app() -> FastAPI:
     def root():
         return RedirectResponse("/play")
     _pages(app, "guest")
-
-    @app.websocket("/play/ws/{code}")
-    async def ws_room(ws: WebSocket, code: str):
-        await _room_socket(ws, code, only_friends=True)
     return app
 
 
 # ---------------------------------------------------------------- the Play page as a site of its own
 def site_app(accounts=None) -> FastAPI:
     """`accounts`: engine.accounts.Accounts for optional sign-in, or None for a site without it."""
-    global KEEP
+    global KEEP, HALL
     from engine import accounts as ACC
     ONL.MAX_ROOMS = 400
     KEEP = ACC.Keeper(accounts) if accounts is not None else None
+    HALL = Hall(accounts, _tell_all, _close_room)
 
     @contextlib.asynccontextmanager
     async def life(_):
@@ -573,10 +629,6 @@ def site_app(accounts=None) -> FastAPI:
         return {"ok": True, "rooms": len(ONL.ROOMS)}
     _pages(app, "site")
     _rooms(app, "site")
-
-    @app.websocket("/play/ws/{code}")
-    async def ws_room(ws: WebSocket, code: str):
-        await _room_socket(ws, code, only_friends=False)
     return app
 
 

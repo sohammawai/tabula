@@ -1,12 +1,12 @@
 /* Tabula Play: every variant, against a bot, two people on one screen, or a friend anywhere; and analysis for all of them.
    The server referees (engine/online.py). This page draws the game, shows your own moves at once, and sends them; a move the referee
    refuses is taken back. board.js is the board, vengine.js the rules and the engine, review.js the analysis, guide.js the words,
-   account.js signing in on the public site. */
+   account.js signing in with Google, hall.js the public lobby and who is online. */
 (() => {
   "use strict";
   const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => Array.from(r.querySelectorAll(q));
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const E = window.VEngine, PB = window.PlayBoard, fx = PB.fx, GU = window.Guide, PR = window.PlayReview, Brain = PR.Brain, ACC = window.PlayAccount;
+  const E = window.VEngine, PB = window.PlayBoard, fx = PB.fx, GU = window.Guide, PR = window.PlayReview, Brain = PR.Brain, ACC = window.PlayAccount, HALL = window.PlayHall;
   const app = $("#app"), V = document.documentElement.dataset.v || "0";
   const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem("tabula.play." + k)); return v ?? d; } catch (e) { return d; } }, set(k, v) { const t = JSON.stringify(v); try { if (localStorage.getItem("tabula.play." + k) === t) return; localStorage.setItem("tabula.play." + k, t); } catch (e) { return; /* private window */ } ACC.changed(k); } };
   Brain.url = `/play/f/vengine.js?v=${V}`;
@@ -16,7 +16,7 @@
     hint: ico('<path d="M9.500 18h5M10 21h4M12 3a6 6 0 0 0-3.5 10.900c.6.500 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>'), eye: ico('<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/>'), chat: ico('<path d="M5 5h14v10H10l-4 4v-4H5z"/>'), x: ico('<path d="m6 6 12 12M18 6 6 18"/>'),
     check: ico('<path d="m5 13 4.5 4.500L19 7"/>'), copy: ico('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.500A2.500 2.5 0 0 0 13.5 4h-7A2.500 2.5 0 0 0 4 6.500v7A2.500 2.5 0 0 0 6.5 16H8"/>'), again: ico('<path d="M20 11a8 8 0 1 0-2.3 6.300M20 5v6h-6"/>'), next: ico('<path d="m9 6 6 6-6 6"/>'),
     bot: ico('<rect x="4" y="8" width="16" height="11" rx="3.5"/><path d="M12 4.500V8M9 13v.5M15 13v.5M9.500 16.200h5"/><circle cx="12" cy="3.5" r="1.2"/>'), friend: ico('<circle cx="8.5" cy="8.5" r="3.5"/><circle cx="16.5" cy="9.5" r="2.8"/><path d="M2.500 19c.8-3.4 3.2-5 6-5s5.200 1.6 6 5M14 14.500c.8-.4 1.6-.5 2.5-.5 2.6 0 4.5 1.4 5.2 4.4"/>'),
-    two: ico('<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M12 5v14"/><circle cx="7.7" cy="12" r="1.6"/><circle cx="16.3" cy="12" r="1.6"/>'), lens: ico('<path d="M4 19V9M9 19v-6M14 19V6M19 19v-9"/>'), solo: ico('<path d="M10 6V4.7a2 2 0 1 1 4 0V6h4v4h1.3a2 2 0 1 1 0 4H18v4.5h-4.2v-1.3a1.9 1.9 0 1 0-3.8 0v1.3H5.5V14h1.2a2 2 0 1 0 0-4H5.5V6z" transform="translate(-.3 .6)"/>'),
+    two: ico('<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M12 5v14"/><circle cx="7.7" cy="12" r="1.6"/><circle cx="16.3" cy="12" r="1.6"/>'), globe: ico('<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.7 2.4 4 5 4 8s-1.3 5.6-4 8c-2.7-2.4-4-5-4-8s1.3-5.6 4-8z"/>'), lens: ico('<path d="M4 19V9M9 19v-6M14 19V6M19 19v-9"/>'), solo: ico('<path d="M10 6V4.7a2 2 0 1 1 4 0V6h4v4h1.3a2 2 0 1 1 0 4H18v4.5h-4.2v-1.3a1.9 1.9 0 1 0-3.8 0v1.3H5.5V14h1.2a2 2 0 1 0 0-4H5.5V6z" transform="translate(-.3 .6)"/>'),
     white: ico('<circle cx="12" cy="12" r="7.5" fill="#F4F1E8" stroke="none"/>'), black: ico('<circle cx="12" cy="12" r="7.5" fill="#20283A" stroke="#7C88A6"/>'), random: ico('<path d="M12 4.500a7.500 7.5 0 0 1 0 15z" fill="#F4F1E8" stroke="none"/><path d="M12 4.500a7.500 7.5 0 0 0 0 15z" fill="#20283A" stroke="none"/><circle cx="12" cy="12" r="7.5"/>'),
   };
 
@@ -24,7 +24,7 @@
   const DEF = { set: "auto", theme: "auto", light: "#E7D3B0", dark: "#A2774F", coords: "in", last: true, dots: true, size: 100, frame: "wood", round: true, speed: 200, scale: 92, shadow: true,
     sound: true, vol: 70, sMove: true, sCheck: true, sEnd: true, sChat: true, sLow: true, premove: true, queen: false, askResign: true, turnBoard: false, hints: true, peek: false, typed: true, danger: true,
     room: "auto", glow: true, sky: true, calm: false, fx: 1, big: false, lines: 3, arrows: true, labels: true, anaTime: 20, bar: true, revTime: 0, name: "",
-    signin: true, keep: true, sync: true, photo: true };
+    signin: true, keep: true, sync: true, photo: true, lobby: true, invites: true };
   const S = { ...DEF, ...store.get("settings", {}) };
   const save = () => { store.set("settings", S); dress(); };
   const THEMES = {
@@ -96,7 +96,9 @@
   function go(url, replace) { history[replace ? "replaceState" : "pushState"](null, "", url); route(); }
   function route() {
     const q = new URLSearchParams(location.search), room = (q.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (room) open(() => arrive(room)); else if (q.has("saved")) open(() => saved(q.get("saved"))); else if (q.has("solo")) open(solo); else if (q.has("analyse")) open(() => analysis({ variant: E.VARS[q.get("analyse")] ? q.get("analyse") : "standard", start: q.get("fen") || undefined })); else open(lobby);
+    if (q.has("lobby") && S.lobby) L.mode = "hall";
+    if (room) open(() => arrive(room)); else if (q.has("saved")) open(() => saved(q.get("saved"))); else if (q.has("solo")) open(solo); else if (q.has("analyse")) open(() => analysis({ variant: E.VARS[q.get("analyse")] ? q.get("analyse") : "standard", start: q.get("fen") || undefined })); else if (q.has("people")) open(people); else open(lobby);
+    HALL.at(room ? "game" : ["saved", "solo", "people"].find(k => q.has(k)) || (q.has("analyse") ? "analysis" : "lobby"));
   }
   addEventListener("popstate", route);
   document.addEventListener("click", e => { const a = e.target.closest("a[href^='/play']"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.target) return; e.preventDefault(); const t = a.getAttribute("href"); if (screen && screen.leave) screen.leave().then(ok => ok && go(t)); else go(t); });
@@ -115,33 +117,38 @@
     k = 0; tick(); return { stop: () => clearTimeout(T) };
   }
 
+  // ================================================================ who is online (hall.js), for the owner of the site
+  function people() { screen = { people: true }; document.title = "Online | Tabula Play"; app.onclick = null; app.innerHTML = '<div class="people" id="people"></div>'; }
+
   // ================================================================ the lobby
   const L = { mode: "bot", variant: "standard", tc: "5+3", color: "r", level: 3, ...store.get("lobby", {}) };
   const TCS = ["1+0", "3+2", "5+3", "10+5", "15+10", "30+0", "none"];
   let bench = [];                                          // small boards on the page, to stop when it goes
   function lobby() {
     screen = { lobby: true, close: () => { bench.forEach(b => b.stop()); bench = []; } }; if (!E.VARS[L.variant] && L.variant !== "solo") L.variant = "standard"; L.level = Math.max(1, Math.min(8, +L.level || 3));
-    const MODES = [["bot", "Against a bot", "Eight strengths", I.bot], ["friend", "With a friend", "On any network", I.friend], ["local", "Two players here", "One screen", I.two], ["analyse", "Analysis", "Any variant", I.lens]];
+    const MODES = [["bot", "Against a bot", "Eight strengths", I.bot], ["hall", "Public lobby", "Play someone online", I.globe], ["friend", "With a friend", "On any network", I.friend], ["local", "Two players here", "One screen", I.two], ["analyse", "Analysis", "Any variant", I.lens]].filter(([k]) => (k !== "hall" || S.lobby) && (INFO.where !== "guest" || k === "hall" || k === "analyse"));      // (through a friend's link: only what works there)
+    if (!MODES.some(m => m[0] === L.mode)) L.mode = MODES[0][0];
     app.innerHTML = `<div class="lobby">
       <nav class="modes" aria-label="How to play">${MODES.map(([k, n, s, i]) => `<button class="mode" data-mode="${k}">${i}<span><b>${n}</b><small>${s}</small></span></button>`).join("")}</nav>
+      <div id="hallHost"></div>
       <div class="hall"><section class="grid" aria-label="Variants">${GU.ORDER.filter(id => id !== "spell" || INFO.where === "host").map(id => { const x = GU.of(id); return `<button class="card" data-v="${id}" style="--hue:${x.hue}"><span class="em">${x.emblem}</span><b>${x.name}</b><small>${x.line}</small></button>`; }).join("")}</section>
       <aside class="stagecard" id="stage"></aside></div>
       <section class="mine" id="mine" hidden></section></div>`;
     const pick = () => {
       const g = GU.of(L.variant), special = !E.VARS[L.variant], m = special ? "" : L.mode; document.documentElement.style.setProperty("--hue", g.hue); $$(".mode[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === L.mode && !special)); $$(".card").forEach(b => { const on = b.dataset.v === L.variant; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-      bench.forEach(b => b.stop()); bench = [];
+      bench.forEach(b => b.stop()); bench = []; const hh = $("#hallHost"), inHall = L.mode === "hall"; if (inHall !== !!hh.firstChild) hh.innerHTML = inHall ? HALL.box : "";
       $("#stage").innerHTML = `<div class="show"><div class="demo"></div><div class="about"><h1>${g.name}</h1><p class="win"><b>To win</b>${esc(g.win)}</p></div></div>
         <ul class="rules">${g.rules.map(r => `<li>${esc(r)}</li>`).join("")}</ul><details class="tips"><summary>Tips</summary><ul>${g.tips.map(r => `<li>${esc(r)}</li>`).join("")}</ul></details>
         <div class="setup">
           ${m === "analyse" || special ? "" : `<div class="opt"><span>Clock</span><div class="chips" data-opt="tc">${TCS.map(t => `<button class="chip" data-val="${t}">${t === "none" ? "None" : t}</button>`).join("")}</div></div>`}
-          ${m === "bot" || m === "friend" ? `<div class="opt"><span>You play</span><div class="chips colours" data-opt="color">${[["w", "White", I.white], ["r", "Random", I.random], ["b", "Black", I.black]].map(([k, n, i]) => `<button class="chip" data-val="${k}">${i}${n}</button>`).join("")}</div></div>` : ""}
+          ${m === "bot" || m === "friend" || m === "hall" ? `<div class="opt"><span>You play</span><div class="chips colours" data-opt="color">${[["w", "White", I.white], ["r", "Random", I.random], ["b", "Black", I.black]].map(([k, n, i]) => `<button class="chip" data-val="${k}">${i}${n}</button>`).join("")}</div></div>` : ""}
           ${m === "bot" ? `<div class="opt"><span>Strength <b id="lvName">${GU.LEVELS[L.level]}</b></span><input type="range" min="1" max="8" step="1" value="${L.level}" id="level" aria-label="Bot strength"></div>` : ""}
-          ${m === "friend" ? `<div class="opt"><span>Your name</span><input class="field" id="nameIn" maxlength="20" value="${esc(S.name)}" placeholder="How your friend sees you" autocomplete="nickname"></div><div id="linkState"></div>` : ""}
-          <div class="startrow"><button class="btn gold wide big" id="start">${special ? (L.variant === "solo" ? "Solve puzzles" : "Open Spell Chess") : m === "friend" ? "Create the game" : m === "analyse" ? "Open the board" : "Play"}</button></div>
+          ${m === "friend" || m === "hall" ? `<div class="opt"><span>Your name</span><input class="field" id="nameIn" maxlength="20" value="${esc(S.name)}" placeholder="How ${m === "hall" ? "others see" : "your friend sees"} you" autocomplete="nickname"></div>${m === "hall" ? '<p class="fine" id="hallFine">The owner of this page can see who is online and watch games.</p>' : '<div id="linkState"></div>'}` : ""}
+          <div class="startrow"><button class="btn gold wide big" id="start" ${m === "hall" ? "data-hall=1" : ""}>${special ? (L.variant === "solo" ? "Solve puzzles" : "Open Spell Chess") : m === "hall" ? "Post a request" : m === "friend" ? "Create the game" : m === "analyse" ? "Open the board" : "Play"}</button></div>
         </div>`;
       $$("[data-opt]").forEach(c => $$(".chip", c).forEach(b => b.classList.toggle("on", b.dataset.val === String(L[c.dataset.opt])))); bench.push(L.variant === "solo" ? window.PlaySolo.demo($("#stage .demo"), PB) : L.variant === "spell" ? { stop() {} } : demo($("#stage .demo"), L.variant)); $("#stage .show").classList.toggle("plain", L.variant === "spell"); if (L.variant !== "spell") store.set("lobby", L);
-      const lv = $("#level"); if (lv) lv.oninput = () => { L.level = +lv.value; $("#lvName").textContent = GU.LEVELS[L.level]; store.set("lobby", L); }; const ni = $("#nameIn"); if (ni) ni.onchange = () => { S.name = ni.value.trim(); save(); };
-      $("#start").onclick = begin; if (m === "friend") linkState();
+      const lv = $("#level"); if (lv) lv.oninput = () => { L.level = +lv.value; $("#lvName").textContent = GU.LEVELS[L.level]; store.set("lobby", L); }; const ni = $("#nameIn"); if (ni) ni.onchange = () => { S.name = ni.value.trim(); save(); HALL.changed(); };
+      $("#start").onclick = begin; if (m === "friend") linkState(); if (HALL_ON) HALL.at("lobby");
     };
     app.onclick = e => { const m = e.target.closest("[data-mode]"), v = e.target.closest(".card"), c = e.target.closest("[data-opt] .chip"); if (m) { L.mode = m.dataset.mode; pick(); snd("move"); } else if (v && v.dataset.v === "any") surprise(); else if (v) { L.variant = v.dataset.v; pick(); snd("move"); if (innerWidth < 940) $("#stage").scrollIntoView({ behavior: "smooth", block: "start" }); } else if (c) { L[c.parentNode.dataset.opt] = c.dataset.val; $$(".chip", c.parentNode).forEach(b => b.classList.toggle("on", b === c)); store.set("lobby", L); } };
     // the dice run over the cards and stop on one
@@ -154,9 +161,9 @@
     const box = $("#linkState"); if (!box) return; box.innerHTML = INFO.link.url ? '<p class="onair"><i></i><span>You are online. Links you sent work until Tabula closes.</span><button class="quiet">Go offline</button></p>' : ""; const b = box.querySelector("button"); if (b) b.onclick = () => { b.disabled = true; linkState(true).then(() => toast("Offline. Old links no longer work.")); };
   }
   async function begin() {
-    const b = $("#start"); if (L.variant === "solo") { go("/play?solo"); return; } if (L.variant === "spell") { location.href = "/#spell"; return; } if (L.mode === "analyse") { go(`/play?analyse=${L.variant}`); return; } b.disabled = true; const n = $("#nameIn"); if (n) { S.name = n.value.trim(); save(); }
+    const b = $("#start"); if (L.variant === "solo") { go("/play?solo"); return; } if (L.variant === "spell") { location.href = "/#spell"; return; } if (L.mode === "analyse") { go(`/play?analyse=${L.variant}`); return; } const n = $("#nameIn"); if (n) { S.name = n.value.trim(); save(); } if (L.mode === "hall") { HALL.post({ variant: L.variant, clock: L.tc, color: L.color }); return; } b.disabled = true;
     const [m, i] = L.tc === "none" ? [0, 0] : L.tc.split("+").map(Number);
-    try { const r = await fetch("/play/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: L.mode, variant: L.variant, tc: [m * 60, i], color: L.color, name: L.mode === "local" ? "" : S.name, level: L.level }) }), j = await r.json(); if (!r.ok) throw new Error(j.error); keepRoom(j.code, j.token, L.variant, L.mode); go(`/play?room=${j.code}`); }
+    try { const r = await fetch("/play/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: L.mode, variant: L.variant, tc: [m * 60, i], color: L.color, name: L.mode === "local" ? "" : S.name, level: L.level, me: HALL.me }) }), j = await r.json(); if (!r.ok) throw new Error(j.error); keepRoom(j.code, j.token, L.variant, L.mode); go(`/play?room=${j.code}`); }
     catch (e) { toast(e.message && !/fetch|JSON/i.test(e.message) ? e.message : "The server didn't answer. Is Tabula still running?"); b.disabled = false; }
   }
   // games you can go back to (their seats are remembered in this browser)
@@ -190,14 +197,14 @@
   function game(code, token) {
     const bd = table(); G = screen = { v: null, code, token, bd, st: null, views: [], pos: null, ply: null, tab: "moves", tries: 0, rtt: null, at: 0, closed: false,
       close() { this.closed = true; clearInterval(this.beat); clearTimeout(this.retry); if (this.ws) this.ws.close(); if (this.bot) this.bot.terminate(); if (this.ana) this.ana.close(); if (this.hintJob) this.hintJob.stop(); G = null; app.onclick = null; }, blind() { return this.v === "blindfold" && this.st && !this.st.result && !this.ana; },
-      key: gameKey, leave: async () => { const s = G && G.st; if (!s || s.result || s.mode !== "friend" || !s.players.w.joined || !s.players.b.joined || s.you === "spectator") return true; return ask("Leave the game?", "Your clock keeps running. You can come back from the Play page.", "Leave", "Stay"); } };
+      key: gameKey, leave: async () => { const s = G && G.st; if (!s || G.closed || s.result || s.mode !== "friend" || !s.players.w.joined || !s.players.b.joined || s.you === "spectator") return true; return ask("Leave the game?", "Your clock keeps running. You can come back from the Play page.", "Leave", "Stay"); } };
     bd.on.move = userMove; bd.on.pre = u => (G.pre = u); bd.on.hand = handSel; bd.on.no = why; bd.on.touch = () => { if (G.ply != null) live(); };
     $("#side").innerHTML = '<div class="wait"><i></i></div>'; app.onclick = gameClick; G.beat = setInterval(() => { if (G && G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify({ type: "ping", t: Math.round(performance.now()) })); }, 15000); connect();
   }
   const handSel = l => $$("#side .seat.me [data-drop]").forEach(b => b.classList.toggle("sel", b.dataset.drop === l));
   function connect() {
     const g = G; if (!g || g.closed) return; const ws = g.ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/play/ws/${encodeURIComponent(g.code)}`);
-    ws.onopen = () => { g.tries = 0; net(""); ws.send(JSON.stringify({ type: "hello", token: g.token, name: S.name, ...ACC.hello() })); ws.send(JSON.stringify({ type: "ping", t: Math.round(performance.now()) })); };
+    ws.onopen = () => { g.tries = 0; net(""); ws.send(JSON.stringify({ type: "hello", token: g.token, name: S.name, me: HALL.me, ...ACC.hello() })); ws.send(JSON.stringify({ type: "ping", t: Math.round(performance.now()) })); };
     ws.onmessage = e => { if (g.closed) return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.type === "pong") { g.rtt = Math.max(0, Math.round(performance.now() - m.t)); }
       else if (m.type === "seat") { if (m.token) { g.token = m.token; } g.seat = m.seat; }
@@ -336,7 +343,7 @@
   function invite() {
     const box = $("#invite"); if (!box) return; const link = INFO.where === "host" ? (INFO.link && INFO.link.url ? `${INFO.link.url}/play?room=${G.code}` : null) : `${location.origin}/play?room=${G.code}`, k = INFO.link || {}, ins = k.install, g = GU.of(G.v);
     let h; if (link) h = `<h2>Send your friend this link</h2><p>They open it in any browser and play ${esc(g.name)} with you.</p><div class="linkrow"><input class="field" readonly value="${esc(link)}" aria-label="Link to the game"><button class="btn gold" data-i="copy">${I.copy}Copy</button></div>${navigator.share ? '<button class="btn wide" data-i="share">Share it</button>' : ""}<small>${INFO.where === "host" ? "It works on any network while Tabula is running on this computer." : "Anyone with the link can take the empty seat, so send it only to your friend."}</small>${INFO.where === "host" ? '<button class="quiet" data-i="stop">Go offline</button>' : ""}`;
-    else if (k.starting) h = '<div class="wait"><i></i></div><h2>Making your link</h2><p>This takes a few seconds.</p>';
+    else if (k.starting) h = `<div class="wait"><i></i></div><h2>Making your link</h2><p>${k.again ? "Cloudflare's address didn't work. Trying another one." : "It is shown once it works, usually within half a minute."}</p>`;
     else if (!k.cloudflared) h = ins && ins.running ? `<div class="wait"><i></i></div><h2>Downloading</h2><p>${ins.size ? `${Math.round(ins.got / 1e6)} of ${Math.round(ins.size / 1e6)} MB` : `${Math.round(ins.got / 1e6)} MB`}</p>` : `<h2>One download, once</h2><p>To give your game an address on the internet, Tabula uses cloudflared, Cloudflare's free tunnel program. It isn't on this computer yet.</p><p>The button downloads it (about 60 MB) from Cloudflare's own releases on github.com into tabula/tools/cloudflared. You need no account.</p>${ins && ins.error ? `<p class="bad">It didn't work: ${esc(ins.error)}</p>` : ""}<button class="btn gold big" data-i="install">Download cloudflared</button>`;
     else h = `<h2>Your friend isn't here yet</h2><p>Go online to get a link that works on any network. Only this Play page is reachable through it, nothing else on your computer.</p>${k.error ? `<p class="bad">${esc(k.error)}</p>` : ""}<button class="btn gold big" data-i="start">Go online</button>`;
     box.innerHTML = h; const act = async w => { try { INFO.link = await (await fetch(`/play/link/${w}`, { method: "POST" })).json(); } catch (e) { toast("Tabula didn't answer."); } invite(); };
@@ -400,14 +407,14 @@
     const F = { speed: v => (+v ? `${v} ms` : "off"), size: v => v + "%", scale: v => v + "%", vol: v => v + "%", anaTime: v => v + " s", lines: v => v, revTime: v => (+v ? `${v} ms` : "automatic") }, sets = window.TabulaPieces.sets.filter(x => !["prism", "custom"].includes(x)), nm = window.TabulaPieces.names;
     const T = { board: ["Board", () => `<div class="set"><span>Colours</span><div class="themes">${[["auto", colours("auto")], ...Object.entries(THEMES)].map(([k, t]) => `<button class="theme ${S.theme === k ? "on" : ""}" data-set="theme" data-val="${k}" style="--a:${t[1] || S.light};--b:${t[2] || S.dark}"><i></i>${t[0]}</button>`).join("")}</div></div>${S.theme === "custom" ? `<div class="set two"><label>Light squares<input type="color" value="${S.light}" data-col="light"></label><label>Dark squares<input type="color" value="${S.dark}" data-col="dark"></label></div>` : ""}${rng("size", "Size", 60, 100, 1, F.size)}${seg("coords", "Coordinates", [["in", "On the squares"], ["out", "Outside"], ["off", "Off"]])}${seg("frame", "Frame", [["wood", "Wide"], ["thin", "Thin"], ["none", "None"]])}${tog("round", "Rounded corners")}${tog("last", "Highlight the last move")}${tog("dots", "Show where a piece can go")}`],
       pieces: ["Pieces", () => `<div class="sets">${["auto", ...sets].map(k => `<button class="pset ${S.set === k ? "on" : ""}" data-set="set" data-val="${k}"><span data-look="${pieceSet(k)}"></span>${k === "auto" ? SAME : nm[k]}</button>`).join("")}</div>${rng("scale", "Size on the square", 74, 104, 1, F.scale)}${rng("speed", "Movement", 0, 500, 20, F.speed)}${tog("shadow", "Shadows")}`],
-      play: ["Play", () => `${tog("premove", "Premoves", "Choose your next move while the other side thinks. Not in Duck Chess.")}${tog("queen", "Always promote to a queen")}${tog("askResign", "Ask before resigning")}${tog("hints", "Hint button against bots")}${tog("turnBoard", "Turn the board for each player", "Two players on one screen.")}${tog("typed", "Type moves in Blindfold")}${tog("peek", "Show the pieces in Blindfold")}<div class="set"><span>Your name</span><input class="field" data-name maxlength="20" value="${esc(S.name)}"></div>`],
+      play: ["Play", () => `${tog("premove", "Premoves", "Choose your next move while the other side thinks. Not in Duck Chess.")}${tog("queen", "Always promote to a queen")}${tog("askResign", "Ask before resigning")}${tog("hints", "Hint button against bots")}${tog("turnBoard", "Turn the board for each player", "Two players on one screen.")}${tog("typed", "Type moves in Blindfold")}${tog("peek", "Show the pieces in Blindfold")}${tog("lobby", "Public lobby", "Requests from other players, on the Play page.")}${tog("invites", "Invitations from the owner", "The owner of this page may invite you to a game.")}<div class="set"><span>Your name</span><input class="field" data-name maxlength="20" value="${esc(S.name)}"></div>`],
       sound: ["Sound", () => `${tog("sound", "Sounds")}${rng("vol", "Volume", 0, 100, 5, F.vol)}${tog("sMove", "Moves and captures")}${tog("sCheck", "Checks")}${tog("sEnd", "Start and end of a game")}${tog("sLow", "Ten seconds left")}${tog("sChat", "Messages")}`],
       analysis: ["Analysis", () => `${rng("lines", "Lines", 1, 5, 1, F.lines)}${rng("anaTime", "Think about a position for", 5, 120, 5, F.anaTime)}${rng("revTime", "Review: time for each move", 0, 1500, 100, F.revTime)}${tog("bar", "Evaluation bar")}${tog("arrows", "Arrows for the best moves")}${tog("labels", "Label on the board", "The mark in the corner of a reviewed move's square.")}`],
       look: ["Look", () => `<div class="set"><span>Room</span><div class="rooms8">${Object.entries(ROOMS).map(([k, r]) => { const c = k === "auto" ? ROOMS[appRoom()] : r; return `<button class="room8 ${(S.room || "auto") === k ? "on" : ""}" data-set="room" data-val="${k}" style="--k:${c[1]};--a:${c[2]};--b:${c[3]}"><i></i>${r[0]}</button>`; }).join("")}</div></div>${seg("fx", "Effects", [["1", "Full"], ["0.5", "Fewer"], ["0", "None"]])}${tog("glow", "Light in the variant's colour")}${tog("sky", "Night sky behind the page")}${tog("calm", "Keep the background still")}${tog("big", "Larger text")}<button class="btn" data-reset>Put everything back</button>`], ...(ACC.on ? { account: ["Account", () => ACC.tab(tog)] } : {}) };
     let tab = T[settings.tab] ? settings.tab : "board"; const s = sheet(`<div class="setnav"><h3>Settings</h3>${Object.entries(T).map(([k, t]) => `<button data-t="${k}">${t[0]}</button>`).join("")}<button class="btn gold" data-close>Done</button></div><div class="setbody"></div>`, "settings");
     const draw = () => { settings.tab = tab; $$("[data-t]", s.box).forEach(b => b.classList.toggle("on", b.dataset.t === tab)); const b = $(".setbody", s.box); b.innerHTML = T[tab][1](); $$("[data-look]", b).forEach(x => { const w = document.createElementNS("http://www.w3.org/2000/svg", "svg"); w.setAttribute("viewBox", "0 0 90 45"); w.innerHTML = window.TabulaPieces.symbols(x.dataset.look).replace(/id="/g, 'id="p-').replace(/url\(#/g, "url(#p-").replace(/href="#/g, 'href="#p-') + `<use href="#p-${x.dataset.look}-wN" width="45" height="45"/><use href="#p-${x.dataset.look}-bQ" x="45" width="45" height="45"/>`; x.appendChild(w); }); };
     s.box.addEventListener("click", e => { const t = e.target.closest("[data-t]"), c = e.target.closest("[data-set]"); if (t) { tab = t.dataset.t; draw(); } else if (c) { const k = c.dataset.set, v = c.dataset.val; S[k] = typeof DEF[k] === "number" ? +v : v; save(); const y = $(".setbody", s.box).scrollTop; draw(); $(".setbody", s.box).scrollTop = y; } else if (e.target.closest("[data-reset]")) { const n = S.name; Object.assign(S, DEF, { name: n }); save(); draw(); } });
-    s.box.addEventListener("input", e => { const t = e.target; if (t.dataset.tog) { S[t.dataset.tog] = t.checked; } else if (t.dataset.rng) { S[t.dataset.rng] = +t.value; $(`[data-out="${t.dataset.rng}"]`, s.box).textContent = F[t.dataset.rng](t.value); } else if (t.dataset.col) S[t.dataset.col] = t.value; else if ("name" in t.dataset) S.name = t.value.trim(); else return; save(); if (["signin", "keep", "sync", "photo"].includes(t.dataset.tog)) ACC.toggled(t.dataset.tog); if (G && G.st && !G.ana) { side(true); if (["premove", "hints"].includes(t.dataset.tog)) paint(false); } if (t.dataset.tog === "bar" && (G ? G.ana : screen && screen.v)) barOn(true); }); draw();
+    s.box.addEventListener("input", e => { const t = e.target; if (t.dataset.tog) { S[t.dataset.tog] = t.checked; } else if (t.dataset.rng) { S[t.dataset.rng] = +t.value; $(`[data-out="${t.dataset.rng}"]`, s.box).textContent = F[t.dataset.rng](t.value); } else if (t.dataset.col) S[t.dataset.col] = t.value; else if ("name" in t.dataset) S.name = t.value.trim(); else return; save(); if ("name" in t.dataset || ["invites", "photo"].includes(t.dataset.tog)) HALL.changed(); if (t.dataset.tog === "lobby" && screen && screen.lobby) { screen.close(); lobby(); } if (["signin", "keep", "sync", "photo"].includes(t.dataset.tog)) ACC.toggled(t.dataset.tog); if (G && G.st && !G.ana) { side(true); if (["premove", "hints"].includes(t.dataset.tog)) paint(false); } if (t.dataset.tog === "bar" && (G ? G.ana : screen && screen.v)) barOn(true); }); draw();
   }
   $("#btnSet").onclick = () => settings(); $("#btnSnd").onclick = () => { S.sound = !S.sound; save(); mute(); if (S.sound) snd("move"); }; const mute = () => $("#btnSnd").classList.toggle("off", !S.sound);
   $("#btnFull").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast("Full screen isn't allowed here.")); };
@@ -416,13 +423,15 @@
   /** Settings that another device has changed. Only what this page knows, and only of the right kind. */
   function apply(d, solved) {
     const q = d.settings || {}, l = d.lobby || {}, was = JSON.stringify(L); for (const k in DEF) if (k !== "sync" && typeof q[k] === typeof DEF[k] && (!/^(light|dark)$/.test(k) || /^#[0-9a-f]{6}$/i.test(q[k]))) S[k] = q[k];
-    if (["bot", "friend", "local", "analyse"].includes(l.mode)) L.mode = l.mode; if (E.VARS[l.variant] || l.variant === "solo") L.variant = l.variant; if (TCS.includes(l.tc)) L.tc = l.tc; if (["w", "b", "r"].includes(l.color)) L.color = l.color; if (l.level >= 1 && l.level <= 8) L.level = +l.level;
+    if (["bot", "hall", "friend", "local", "analyse"].includes(l.mode)) L.mode = l.mode; if (E.VARS[l.variant] || l.variant === "solo") L.variant = l.variant; if (TCS.includes(l.tc)) L.tc = l.tc; if (["w", "b", "r"].includes(l.color)) L.color = l.color; if (l.level >= 1 && l.level <= 8) L.level = +l.level;
     const put = (k, v) => { try { localStorage.setItem("tabula.play." + k, JSON.stringify(v)); } catch (e) { /* private window */ } }; put("settings", S); put("lobby", L); const s0 = JSON.stringify(store.get("solo", null)); if (solved) put("solo", solved);
     dress(); mute(); if ((screen && screen.lobby && was !== JSON.stringify(L)) || (new URLSearchParams(location.search).has("solo") && s0 !== JSON.stringify(solved))) route(); else if (G && G.st && !G.ana) side(true);
   }
-  const account = () => ACC.init({ S, save, store, esc, sheet, ask, toast, GU, I, apply, settings: t => { settings.tab = t; settings(); }, closeAll: () => $$(".veil").forEach(v => (v._close ? v._close() : v.remove())), leave: () => screen && screen.leave,
-    hello: () => { if (G && G.token && G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify({ type: "hello", token: G.token, name: S.name, ...ACC.hello() })); } }, INFO.account);
+  const account = () => ACC.init({ S, save, store, esc, sheet, ask, toast, copy, GU, I, apply, settings: t => { settings.tab = t; settings(); }, closeAll: () => $$(".veil").forEach(v => (v._close ? v._close() : v.remove())), leave: () => screen && screen.leave,
+    hello: () => { HALL.again(); if (G && G.token && G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify({ type: "hello", token: G.token, name: S.name, me: HALL.me, ...ACC.hello() })); } }, INFO.account, INFO.claim);
+  let HALL_ON = false;
+  const hall = () => { HALL_ON = true; HALL.init({ S, L, E, GU, TCS, ACC, esc, sheet, ask, toast, copy, snd, go, keepRoom, closeAll: () => $$(".veil").forEach(v => (v._close ? v._close() : v.remove())), info: () => INFO, link: async what => { INFO.link = await (await fetch(`/play/link/${what}`, { method: "POST" })).json(); } }); };
 
   // ================================================================ begin
-  (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } if (INFO.where === "host") { const h = document.createElement("script"); h.src = "/static/presence.js?v=1"; document.head.append(h); } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host"; account(); route(); })();
+  (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } if (INFO.where === "host") { const h = document.createElement("script"); h.src = "/static/presence.js?v=1"; document.head.append(h); } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host"; account(); hall(); route(); })();
 })();
