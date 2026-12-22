@@ -3621,4 +3621,6 @@ def index():
 # ---------------------------------------------------------------------------
 from engine import play_server as PLAY   # noqa: E402
 
+import desktop.server as DESK   # noqa: E402   (the desktop app: how many pages are open, its options, quitting)
+DESK.attach(app)
 PLAY.attach(app, stockfish=SfHolder.path, fairy=FairyHolder.path, threads=lambda: POWER.threads(max(1, (os.cpu_count() or 2) - 2)))

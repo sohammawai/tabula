@@ -57,7 +57,9 @@ Linux and macOS work the same way: `python3 -m venv .venv && . .venv/bin/activat
 
 ## The web app
 
-`serve.bat` opens the app.
+**As a desktop app (Windows).** Double-click `Install Tabula app.bat` once. It puts a Tabula icon on the desktop and in the Start menu. The icon starts the engines without a console window and opens Tabula in a window of its own, in your usual browser (Helium, Chrome, Brave, Vivaldi or Edge; Settings, Desktop app has the choice), so your games and settings are the ones you already have. Closing the last Tabula window stops every engine. Settings, Desktop app has the options: stay ready in the background, open at full size, the small window while starting, and the icons themselves. If something goes wrong, `data/app/server.log` has the server's messages.
+
+**In the browser.** `serve.bat` opens the app.
 
 **Finding your way.** The menu is on the left: Home, Play, Analyse, Train, Modes, Watch and Games. Point at one (or click it) and
 its list opens beside it. Below them are Engines (how much of the computer Tabula may use, and the switch that stops it all), Sound,

@@ -403,5 +403,5 @@
   $("#btnFull").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast("Full screen isn't allowed here.")); };
 
   // ================================================================ begin
-  (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host"; route(); })();
+  (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } if (INFO.where === "host") { const h = document.createElement("script"); h.src = "/static/presence.js?v=1"; document.head.append(h); } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host"; route(); })();
 })();

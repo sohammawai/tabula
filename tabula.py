@@ -239,7 +239,12 @@ def cmd_serve(argv):
     p = argparse.ArgumentParser(prog="tabula.py serve", description="Start the web app.")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--host", type=str, default="127.0.0.1")
+    p.add_argument("--app", action="store_true", help="started by the desktop app (tabula_app.pyw)")
     a = p.parse_args(argv)
+    if a.app:
+        from desktop.server import serve
+        serve(a.host, a.port)
+        return
     import uvicorn
     print(f"open http://{a.host}:{a.port} in your browser")
     uvicorn.run("server:app", host=a.host, port=a.port, log_level="warning")

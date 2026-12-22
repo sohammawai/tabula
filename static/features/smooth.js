@@ -131,7 +131,7 @@
   // ------------------------------------------------------------ a warning before leaving in the middle of a game
   window.addEventListener("beforeunload", e => {
     const st = T.state();
-    if (!S.leaveGuard || st.mode !== "play" || st.over || st.hist.length < 2) return;
+    if (T.leaving || !S.leaveGuard || st.mode !== "play" || st.over || st.hist.length < 2) return;
     e.preventDefault(); e.returnValue = "";
   });
 })();

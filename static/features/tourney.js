@@ -800,7 +800,7 @@
     if (k === "skip") { fastForward(); return; }
     if (k === "halfbye") { const r = ev.rounds.length; (ev.halfByes[r] = ev.halfByes[r] || []).push("you"); saveEv(); T.toast(`Half-point bye in round ${r + 1}`, 1800); paint(); return; }
     if (k === "withdraw") { T.confirm("Withdraw from the tournament?", "Your remaining games are lost by forfeit.", "Withdraw", withdraw); return; }
-    if (k === "tv") { window.open("/tv", "tabula-tv"); return; }
+    if (k === "tv") { T.popup("/tv", "tabula-tv"); return; }
   });
   body.addEventListener("input", e => {
     if (e.target.id === "tnRate") $("#tnRateOut").textContent = e.target.value;

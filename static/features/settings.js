@@ -1357,6 +1357,7 @@
       tog("tourToasts", "Tournament: say each result", { kw: "bot tournament announce result toast", help: "A short message when a game ends, with the next pairing." }),
       tog("tourRandomOpen", "Tournament: random openings by default"),
       tog("playOn", "Variants and friends in the menu", { kw: "variants crazyhouse duck fog atomic friend online multiplayer two players", help: "The page with the well-known variants, two players on one screen and games with a friend on another network. Off: its tile leaves the Menu and Home." }),
+      seg("playWhere", "Variants and friends open", [["here", "In this window"], ["window", "In a window of their own"]], { kw: "variants friend play page same window new tab popup browser", help: "In this window, Back to Tabula brings you back. While a Bot tournament is running they get their own window, so the bots can play on." }),
       seg("trainerRepeats", "Opening trainer: learned after", [[1, "1 right answer"], [2, "2 in a row"], [3, "3 in a row"], [4, "4 in a row"]]),
       seg("puzzleSource", "Puzzles to solve", [["all", "All"], ["bots", "The bots' brilliant moves"], ["you", "Your own"]]),
       seg("puzzleOrder", "Puzzle order", [["newest", "Newest first"], ["oldest", "Oldest first"], ["random", "Shuffled"]]),
@@ -1541,7 +1542,7 @@
   const matches = it => { if (!query) return true; const h = `${it.label} ${it.help || ""} ${it.kw || ""} ${(SECTIONS.find(s => s.id === it.sec) || {}).title}`.toLowerCase(); return query.split(/\s+/).every(w => h.includes(w)); };
   // the list on the left: every page under one of a few headings
   const NAV = [["Look", ["page", "board", "pieces", "marks", "crystal", "prismlook", "homescene"]], ["Playing", ["games", "moving", "bots", "thinking"]], ["Analysis", ["analysis", "brilliant"]], ["Sound", ["sound", "commentary", "voices"]],
-    ["Motion and speed", ["animation", "smooth", "graphics", "performance"]], ["Modes", ["spellcards", "conquest", "variantboard", "features"]], ["Layout and data", ["layout", "keys", "presets"]]];
+    ["Motion and speed", ["animation", "smooth", "graphics", "performance"]], ["Modes", ["spellcards", "conquest", "variantboard", "features"]], ["Layout and data", ["layout", "keys", "presets", "desktop"]]];
   const secOn = sc => !sc.show || sc.show();
   // headings inside the long pages: where a new subject starts
   const SUBJECTS = {
@@ -1573,7 +1574,7 @@
       if (!items.length) continue;
       found += items.length;
       html += `<section class="st-sec" id="st-${sc.id}"><div class="st-sechead"><h3>${esc(sc.title)}</h3>${sc.help && !all ? `<p>${esc(sc.help)}</p>` : "<p></p>"}` +
-        (sc.id !== "presets" && !all ? `<button class="st-reset" data-reset="${sc.id}">Reset this page</button>` : "") + `</div>${items.join("")}</section>`;
+        (sc.id !== "presets" && sc.id !== "desktop" && !all ? `<button class="st-reset" data-reset="${sc.id}">Reset this page</button>` : "") + `</div>${items.join("")}</section>`;
     }
     main.innerHTML = (query ? `<p class="st-found">${found ? `${found} setting${found === 1 ? "" : "s"} match “${esc(query)}”` : ""}</p>` : onlyMine && found ? `<p class="st-found">${found} setting${found === 1 ? " is" : "s are"} different from the defaults. The arrow beside each one puts it back.</p>` : "") +
       (html || `<div class="st-empty">${onlyMine ? "Everything is at its default." : `No setting matches “${esc(query)}”. Try a shorter word.`}</div>`);

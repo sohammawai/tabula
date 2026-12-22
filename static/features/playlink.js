@@ -4,9 +4,21 @@
 (() => {
   "use strict";
   const T = window.Tabula; if (!T || !T.hub) return;
-  const go = q => { const w = window.open("/play" + (q || ""), "tabula-play"); if (!w) location.href = "/play" + (q || ""); };
+  // a window of Tabula's own: no tabs, and in the same browser as this one
+  T.popup = (url, name) => {
+    const w = Math.min(1440, screen.availWidth - 40), h = Math.min(900, screen.availHeight - 60);
+    return window.open(url, name, `popup,width=${w},height=${h},left=${Math.round((screen.availWidth - w) / 2)},top=${Math.round((screen.availHeight - h) / 2)}`);
+  };
+  // right here, and "Back to Tabula" returns (a game you were in is offered again). Bots in the middle of a tournament play
+  // on in this page, so then, or when you prefer it (Settings, Features), the Play page gets a window of its own.
+  const go = q => {
+    const url = "/play" + (q || ""), t = T.tournament && T.tournament.state();
+    if ((T.S.playWhere === "window" || (t && t.running)) && T.popup(url, "tabula-play")) return;
+    T.leaving = true; location.href = url;
+  };
   T.hub.add({ order: 2, title: "Play variants", desc: "Duck, Fog of War, Crazyhouse and 16 more, against bots or a friend anywhere", open: () => go(), hidden: () => T.S.playOn === false,
     icon: '<svg viewBox="0 0 24 24"><path d="M4 14c0 3.5 3 5.5 8 5.5s8-2 8-5.5c0-1.5-1-2.5-2.5-2.5-1.8 0-2.3 1.5-4.5 1.5"/><path d="M4 14c0-1 .5-2.5 2-2.5 1.2 0 1.5.7 2.5 1.1C7 9.5 7 4.5 11 4.5s4.5 4.5 2.5 8"/><path d="M14.2 7.2 17.5 8l-3 1.5"/></svg>' });
+  addEventListener("pageshow", () => { T.leaving = false; });
   T.playPage = go;
   const spell = () => {
     if (location.hash !== "#spell") return; history.replaceState(null, "", location.pathname + location.search);

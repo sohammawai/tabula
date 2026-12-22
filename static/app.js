@@ -247,7 +247,7 @@
     // Watch with a clock (Menu, Watch; Settings, Games): "none" or "minutes+increment"; time odds then change each bot's starting time
     watchTc: "none", watchMin: 5, watchInc: 3, watchFlag: true,
     startOn: "home",
-    playOn: true, tourMoveLimit: 300, botClockSafe: true, evalBtn: true, stResume: true, askBtn: true, askSpeak: true, askKey: true, voiceBots: false, voiceBotPick: {}, voiceBotSeed: 0, botPanic: true, botNatural: true, botClockHold: true, tourClock: "none", tourClockOn: true, tourStrip: true, tourToasts: true, tourRandomOpen: false, trainerRepeats: 2, puzzleSource: "all", puzzleOrder: "newest", puzzleAutoNext: false,
+    playOn: true, playWhere: "here", tourMoveLimit: 300, botClockSafe: true, evalBtn: true, stResume: true, askBtn: true, askSpeak: true, askKey: true, voiceBots: false, voiceBotPick: {}, voiceBotSeed: 0, botPanic: true, botNatural: true, botClockHold: true, tourClock: "none", tourClockOn: true, tourStrip: true, tourToasts: true, tourRandomOpen: false, trainerRepeats: 2, puzzleSource: "all", puzzleOrder: "newest", puzzleAutoNext: false,
     coachMax: 12, coachAuto: true, whyHeat: true, whySecs: 0.45, ladderCustom: true, humanRating: 1500, humanOn: false,
     // signature bots (static/features/cat.js, nemesis.js)
     cat: { name: "Tabby", disguise: 1500, margin: 72, give: 4, grind: 0.6, pounce: true, tone: "sinister" },
