@@ -5,10 +5,11 @@ There are two ways. Both put only the Play page online. The rest of Tabula, your
 | | From your computer | Always-on site |
 |---|---|---|
 | Works while | your PC is on and Tabula is running | always |
-| Account needed | none | GitHub and Render, both free |
+| Account needed | none | GitHub and Render; for sign-in also Google Cloud and Neon. All free |
 | Address | new each time | stays the same |
 | Bots and analysis | Stockfish and Fairy-Stockfish on your PC, for you | Tabula's own variant engine, in each player's browser |
-| Set-up | one click | about 10 minutes, once |
+| Sign in with Google | no | yes, if you set it up |
+| Set-up | one click | about 10 minutes, and 15 more for sign-in, once |
 
 ## 1. From your computer
 
@@ -21,28 +22,73 @@ The link stops working when you close Tabula or press **Go offline**.
 
 ## 2. An always-on site
 
-Use the small `tabula-play-site` folder, which holds only what the Play page needs (under 1 MB).
+The site is made from this repository. `render.yaml` tells Render to use only the Play page's files.
 
-1. On github.com, make a new repository, for example `tabula-play`. Tick "Add a README file" so it isn't empty.
-2. In that repository press **Add file**, then **Upload files**. Drag in everything that is inside the `tabula-play-site` folder, not the folder itself. Press **Commit changes**.
-3. On render.com, sign up with your GitHub account. The free plan asks for no card.
-4. In the Render dashboard press **New**, then **Blueprint**. Connect your GitHub if it asks, and pick the repository.
-5. Render reads `render.yaml` and shows one free web service called tabula-play. Press **Deploy Blueprint** (the button may say **Apply**).
-6. After a few minutes the service page shows your address, ending in `.onrender.com`. Open it, create a game with a friend and send them the link.
+### Put it online
 
-If you don't see your repository in step 4, Render needs permission to read it: follow its GitHub link and allow that repository.
+1. On render.com, sign up with your GitHub account.
+2. In the Render dashboard press **New**, then **Blueprint**. Connect your GitHub if it asks, and pick the `tabula` repository. If you don't see it, follow Render's GitHub link and allow that repository.
+3. Render shows one free web service called tabula-play. Press **Deploy Blueprint** (the button may say **Apply**).
+4. After a few minutes the service page shows your address, ending in `.onrender.com`. Open it. You can already play and send links to friends; there is no sign-in yet.
+
+### Add sign-in with Google
+
+Signing in is optional for players. Someone who signs in finds their finished games, results and settings on every device. A guest can still play and join by a link. The button appears on the site once the three values below are in place.
+
+**A. The database, where accounts are kept.** Render's own free database is deleted after about a month, so use Neon.
+
+1. On neon.com, sign up and create a project. Choose the Singapore region: the site runs there too.
+2. Press **Connect** and copy the connection string. It begins with `postgresql://`. Treat it like a password.
+
+**B. Google.** Use the address of your site in place of `YOUR-SITE.onrender.com`.
+
+1. Open console.cloud.google.com, create a project, for example "Tabula Play", and open **Google Auth Platform**.
+2. Under **Branding**, enter the app name and your email address. Under **Audience**, choose **External**.
+3. Under **Clients**, press **Create client** and choose **Web application**. Add this under **Authorised redirect URIs**, exactly:
+
+   ```
+   https://YOUR-SITE.onrender.com/play/auth/callback
+   ```
+
+4. Create it, and copy the client ID and the client secret at once: Google shows the secret only then.
+5. Under **Audience**, press **Publish app**. Tabula asks only for the name and the picture.
+
+**C. Render.** On the tabula-play service open **Environment**, add these three, and save. Render restarts the site.
+
+| Key | Value |
+|---|---|
+| `GOOGLE_CLIENT_ID` | from B, ends in `.apps.googleusercontent.com` |
+| `GOOGLE_CLIENT_SECRET` | from B |
+| `DATABASE_URL` | from A |
+
+Never put these values in a file of the repository: it is public.
+
+### If sign-in doesn't work
+
+| What you see | What to do |
+|---|---|
+| No **Sign in** button | One of the three values is missing. Render's **Logs** say which |
+| Google says `redirect_uri_mismatch` | The address in B3 isn't exactly right: `https`, no slash at the end |
+| "Signing in didn't work" | Look in **Logs** for a line with `[play] sign-in`. `invalid_client` means the secret is wrong |
+| "Your account can't be reached right now" | The site can't reach the database: check `DATABASE_URL` |
+
+With an address of your own, also set `PUBLIC_URL` to it, such as `https://play.example.com`, and add its `/play/auth/callback` in Google.
 
 ### Good to know about the free plan
 
 - After 15 minutes without anyone on the page the site falls asleep. The next visit wakes it, which takes about a minute. It doesn't sleep during a game.
-- Games live in the server's memory. If the site sleeps or restarts, unfinished games are gone.
-- To update the site later, upload the changed files to the same repository. Render notices and deploys them by itself.
+- Games being played live in the server's memory. If the site sleeps or restarts, unfinished games are gone. Finished games of signed-in players are safe in the database.
+- When a change to the Play page reaches `main` on GitHub, Render puts it online by itself. That is a restart, so not during a game.
+
+### What is kept about a player
+
+The name and the picture from Google, a number that Google uses for that person, their finished games, and their settings. Not the email address. A player can delete all of it in **Settings, Account**.
 
 ### Try the site on your own computer first
 
 ```
-pip install -r requirements.txt
+pip install -r requirements-play.txt
 python play_site.py
 ```
 
-Then open http://127.0.0.1:8080. (Inside the full Tabula folder the list is called `requirements-play.txt`.)
+Then open http://127.0.0.1:8080. To try sign-in there too, add `http://127.0.0.1:8080/play/auth/callback` as a second redirect URI in Google and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before you start it. Accounts are then kept in `data/play/accounts.db`.

@@ -51,7 +51,7 @@ class Room:
         self.seats = {hc: {"token": self.host_token, "name": name, "kind": "human"},
                       other(hc): {"token": self.host_token if mode == "local" else None, "kind": "bot" if mode == "bot" else "human",
                                   "name": f"Level {self.level}" if mode == "bot" else "Player 2" if mode == "local" else "Your friend"}}
-        self.active = time.time()
+        self.created = self.active = time.time()
         self.chat = []
         self.conns = {}                 # websocket -> {"seat": "w" | "b" | "both" | "spectator", "token": ...}
         self.bot_busy = False           # the server's engine is choosing a move
@@ -256,7 +256,7 @@ class Room:
         fogged = self.game.kind == "fog" and not self.result
         out = {**v, "type": "state", "code": self.code, "mode": self.mode, "variant": self.variant, "you": seat, "game": self.games, "ply": len(self.game.moves),
                "start": self.game.start_fen, "level": self.level, "ready": self.ready(), "result": self.result,
-               "players": {c: {"name": s["name"], "online": self.online(c), "bot": s["kind"] == "bot", "joined": bool(s["token"]) or s["kind"] == "bot",
+               "players": {c: {"name": s["name"], "online": self.online(c), "bot": s["kind"] == "bot", "joined": bool(s["token"]) or s["kind"] == "bot", "photo": (s.get("user") or {}).get("photo", ""),
                                "score": self.score[self.person(c)] if self.mode != "local" else 0} for c, s in self.seats.items()},
                "clock": ({"w": max(0, round(self.left("w"))), "b": max(0, round(self.left("b"))), "running": self.running, "inc": self.tc[1], "base": self.tc[0]} if self.clock else None),
                "offer": self.offer, "rematch": sorted(self.rematch), "legal": legal, "chat": self.chat[-40:],

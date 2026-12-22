@@ -1,0 +1,104 @@
+/* The account on the public Play site: sign in with Google, your finished games, and the same settings on every device.
+   Everything here is optional: a guest plays without it, and where the site has no accounts (inside Tabula, or through a friend's
+   link) nothing of it shows. The server's side is engine/accounts.py. online.js hands over what it shares in init(). */
+window.PlayAccount = (() => {
+  "use strict";
+  let X = null, on = false, user = null, timer = 0, solo0 = null;                  // X: what online.js shares
+  const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  const FACE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-4 3.9-6 7.500-6s6.600 2 7.500 6"/></svg>';
+  const $ = q => document.querySelector(q);
+
+  async function api(path, how = "GET", body) {
+    let r; try { r = await fetch("/play/me" + path, { method: how, cache: "no-store", keepalive: how === "PUT", headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) }); } catch (e) { throw new Error("The server didn't answer."); }
+    const j = await r.json().catch(() => ({})); if (r.ok) return j;
+    if (r.status === 401 && user) { user = null; paint(); }
+    throw Object.assign(new Error(j.error || "That didn't work."), { status: r.status });
+  }
+
+  // ================================================================ the picture, or the first letter of the name
+  const face = (photo, name) => X.esc((name || "?")[0].toUpperCase()) + (photo ? `<img src="${X.esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : "");
+  function paint() {
+    const b = $("#btnMe"); b.hidden = !on || !X.S.signin; b.classList.toggle("in", !!user); b.title = user ? `Your account: ${user.name}` : "Sign in to keep your games"; b.setAttribute("aria-label", b.title);
+    b.innerHTML = user ? `<span class="face">${face(user.photo, user.name)}</span>` : `${FACE}<span>Sign in</span>`;
+  }
+
+  // ================================================================ the same settings on every device
+  const mark = () => X.store.get("sync", {}), setMark = m => X.store.set("sync", m);
+  const best = (a, b) => { a = a || {}; b = b || {}; const up = (+a.level || 1) >= (+b.level || 1) ? a : b; return { ...up, level: Math.max(+a.level || 1, +b.level || 1), best: Math.max(+a.best || 0, +b.best || 0) }; };      // (solo puzzles: progress is never lost)
+  function bundle() { const { sync, ...settings } = X.S, s = X.store.get("solo", null); return { for: user.id, settings, lobby: X.store.get("lobby", null), solo: s || solo0 ? best(s, solo0) : null }; }
+  /** Something this page keeps has changed: sent a moment later, together with whatever follows. */
+  function changed(k) {
+    if (!X || !on || !["settings", "lobby", "solo"].includes(k)) return; const m = mark(); if (!m.id || !X.S.sync) return;
+    if (!m.dirty) setMark({ ...m, dirty: true }); if (user) { clearTimeout(timer); timer = setTimeout(push, 1500); }
+  }
+  async function push() {
+    clearTimeout(timer); timer = 0; if (!user || !X.S.sync) return; const me = user.id, b = bundle(); setMark({ ...mark(), id: me, dirty: false });
+    try { const r = await api("/settings", "PUT", b); solo0 = b.solo; if (mark().id === me) setMark({ ...mark(), at: r.at }); }
+    catch (e) { if (mark().id === me) setMark({ ...mark(), dirty: true }); if (e.status === 409) load(); }
+  }
+  function take(d, at) {
+    solo0 = d.solo || null; const mine = X.store.get("solo", null), s = mine || solo0 ? best(mine, solo0) : null;
+    setMark({ id: user.id, at, dirty: false }); X.apply(d, s); if (s && JSON.stringify(s) !== JSON.stringify(solo0)) push();
+  }
+  /** Who is signed in; their settings, when another device has changed them. */
+  async function load(fresh) {
+    let r; try { r = await api(""); } catch (e) { return; } user = r.user; paint(); if (!user) { if (mark().id) setMark({}); return; }
+    if (!X.S.name) { X.S.name = user.name; X.save(); }
+    if (!X.S.sync) return; const m = mark(), same = m.id === user.id && !fresh; if (r.settings) solo0 = r.settings.solo || null;
+    if (!r.settings || (same && m.dirty)) { setMark({ ...m, id: user.id }); push(); } else if (!same || m.at !== r.at) take(r.settings, r.at);
+  }
+
+  // ================================================================ windows
+  const google = () => `<a class="gbtn" target="_self" href="/play/auth/google?next=${encodeURIComponent(location.pathname + location.search)}">${G_LOGO}<span>Sign in with Google</span></a>`;
+  const SAYS = { win: "Won", loss: "Lost", draw: "Draw", local: "Two players" };
+  const row = g => { const v = X.GU.of(g.variant), o = g.you === "w" ? "b" : "w", p = g.players || {}, who = g.mode === "local" ? `${p.w} and ${p.b}` : `${g.mode === "bot" ? "Bot, " : ""}${p[o] || "Friend"}`, d = new Date(g.played * 1000), y = d.getFullYear() !== new Date().getFullYear();
+    return `<div class="old" style="--hue:${v.hue}"><a href="/play?saved=${encodeURIComponent(g.id)}"><span class="em">${v.emblem}</span><span class="what"><b>${v.name}</b><small>${X.esc(who)}</small></span><span class="res ${g.result}">${SAYS[g.result] || ""}<small>${d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) })}</small></span></a><button data-drop-game="${X.esc(g.id)}" title="Remove this game" aria-label="Remove this game">${X.I.x}</button></div>`; };
+
+  function open() {
+    if (!user) { X.sheet(`<h3>Keep your games</h3><p>Sign in to find your finished games, results and settings on every device. You can also play without it.</p>${google()}<p class="fine">Tabula gets your name and picture from Google, not your email address or password.</p><div class="row end"><button class="btn" data-close>Not now</button></div>`, "small"); return; }
+    const s = X.sheet(`<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><h3>${X.esc(user.name)}</h3><small>Signed in with Google</small></div></div><div class="tally" id="tally"></div><div class="olds" id="olds"><div class="wait"><i></i></div></div><div class="row end"><button class="btn" data-acc="settings">Settings</button><button class="btn" data-acc="out">Sign out</button><button class="btn gold" data-close>Done</button></div>`, "account");
+    let shown = 0; const list = s.box.querySelector("#olds"), tally = s.box.querySelector("#tally");
+    const count = c => { tally.innerHTML = [["win", "Won"], ["draw", "Drawn"], ["loss", "Lost"]].map(([k, n]) => `<span class="${k}"><b>${c[k]}</b>${n}</span>`).join(""); };
+    const more = async () => {
+      try { const r = await api(`/games?skip=${shown}`); if (!s.el.isConnected) return; count(r.count); const w = list.querySelector(".wait, .btn"); if (w) w.remove(); if (!shown && !r.games.length) { list.innerHTML = `<p class="none">${X.S.keep ? "Finish a game and it will be here, ready to go through again." : "Saving games is off. Turn it on in Settings, Account."}</p>`; return; }
+        list.insertAdjacentHTML("beforeend", r.games.map(row).join("") + (r.more ? '<button class="btn wide" data-more>Show more</button>' : "")); shown += r.games.length; }
+      catch (e) { if (!s.el.isConnected) return; if (e.status === 401) { s.close(); X.toast("You are signed out. Sign in again."); return; } const w = list.querySelector(".wait"); if (w) w.remove(); if (!list.querySelector("[data-more]")) list.insertAdjacentHTML("beforeend", '<button class="btn wide" data-more></button>'); list.querySelector("[data-more]").textContent = `${e.message} Try again`; }
+    };
+    list.onclick = async e => {
+      if (e.target.closest("[data-more]")) { e.target.closest("[data-more]").outerHTML = '<div class="wait"><i></i></div>'; more(); return; }
+      if (e.target.closest("a") && !e.ctrlKey && !e.metaKey && !e.shiftKey) { s.close(); return; }
+      const d = e.target.closest("[data-drop-game]"); if (!d) return; if (!(await X.ask("Remove this game?", "It is taken out of your account for good.", "Remove"))) return;
+      try { await api(`/games/${encodeURIComponent(d.dataset.dropGame)}`, "DELETE"); shown = 0; list.innerHTML = '<div class="wait"><i></i></div>'; more(); } catch (x) { X.toast(x.message); }
+    };
+    more();
+  }
+  async function out() {
+    if (timer) await push(); let ok = false; try { ok = (await fetch("/play/auth/out", { method: "POST" })).ok; } catch (e) { /* said below */ } if (!ok) { X.toast("The server didn't answer. You are still signed in."); return; }
+    user = null; solo0 = null; setMark({}); paint(); X.closeAll(); X.hello(); X.toast("Signed out.");
+  }
+  async function remove() {
+    if (!(await X.ask("Delete your account?", "Your saved games, results and settings are removed from this site. This can't be undone.", "Delete it"))) return;
+    try { await api("", "DELETE"); } catch (e) { X.toast(e.message); return; } user = null; solo0 = null; setMark({}); clearTimeout(timer); paint(); X.closeAll(); X.hello(); X.toast("Your account is deleted.");
+  }
+  /** The Account page of the settings window. */
+  const tab = tog => `${user ? `<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><b>${X.esc(user.name)}</b><small>Signed in with Google</small></div></div>${tog("keep", "Save my finished games")}${tog("sync", "Same settings on every device", "Also the puzzle level and the last choices in the lobby.")}${tog("photo", "Show my picture to the other player")}` : `<p>Sign in to find your finished games, results and settings on every device.</p>${google()}<p class="fine">Tabula gets your name and picture from Google, not your email address or password.</p>`}${tog("signin", "Account button at the top")}${user ? '<div class="row"><button class="btn" data-acc="games">My games</button><button class="btn" data-acc="out">Sign out</button><button class="btn danger" data-acc="delete">Delete my account</button></div>' : ""}`;
+  /** One of the switches on that page has been changed. */
+  function toggled(k) { if (k === "signin") paint(); if (k === "keep" || k === "photo") X.hello(); if (k === "sync" && user) { clearTimeout(timer); timer = 0; if (X.S.sync) load(true); else setMark({}); } }
+
+  document.addEventListener("click", async e => {
+    const a = e.target.closest("[data-acc]"), g = e.target.closest(".gbtn"); if (g && X.leave() && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (await X.leave()()) location.href = g.href; return; } if (!a) return;
+    const k = a.dataset.acc; if (k === "out") { a.disabled = true; await out(); a.disabled = false; } else if (k === "delete") remove(); else if (k === "games") { X.closeAll(); open(); } else if (k === "settings") { X.closeAll(); X.settings("account"); } else if (k === "in") { X.closeAll(); open(); }
+  });
+  addEventListener("pagehide", () => { if (timer) push(); });
+
+  return {
+    init(x, available) {
+      X = x; on = !!available; const h = location.hash.match(/^#signin=(\w+)$/); if (h) history.replaceState(null, "", location.pathname + location.search); if (!on) return; paint(); $("#btnMe").onclick = open;
+      load().then(() => { if (h) X.toast(h[1] === "done" && user ? `Signed in as ${user.name}.` : h[1] === "cancelled" ? "Signing in was cancelled." : "Signing in didn't work. Try again.", 3400); });
+    },
+    changed, tab, toggled, face, open, get user() { return user; }, get on() { return on; }, game: id => api(`/games/${encodeURIComponent(id)}`),
+    hello: () => (on ? { keep: X.S.keep, photo: X.S.photo } : {}),
+    /** A quiet line under the result, for a guest: signing in now still saves this game. */
+    offer: () => (on && !user && X.S.signin ? '<button class="quiet" data-acc="in">Sign in to keep this game</button>' : ""),
+  };
+})();

@@ -859,6 +859,14 @@ a card (games, dates, your score, your rating there lately, the speeds) with *Re
 The games stay on your computer in `data/imported` and `data/shadow`. (The mistake puzzles do not exist yet; when
 they do, they will use these games too.)
 
+### The Play page as a site, with Google sign-in
+
+`play_site.py` runs the Play page alone, for a free host; `PUT_ONLINE.md` has the steps. Players may sign in with Google
+(`engine/accounts.py`, `static/online/account.js`) to find their finished games, results and settings on every device. Guests
+play and join by a link as before. In the page's Settings, Account: *Save my finished games*, *Same settings on every device*,
+*Show my picture to the other player*, *Account button at the top*, and deleting the account. Tabula on your own computer has
+no accounts and needs none. Tests: `tests/test_accounts.py`.
+
 ### Odds games and boards set up by hand
 
 Positions set up by hand can have more material than a normal game allows (twelve pawns, five queens, more than 32

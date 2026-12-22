@@ -6,7 +6,7 @@ Three ways to run it, from the same code:
                       bots and for analysis, and the switch that opens your rooms to a friend over the internet
   guest_app()         what that friend reaches: the page and your friend rooms, by their code, and nothing else of Tabula
   site_app()          the Play page as a site of its own (play_site.py), for a free host such as Render: anyone with the
-                      address can open a room and send its link
+                      address can open a room and send its link, and may sign in to keep their games (engine/accounts.py)
 
 Bots and analysis need no engine here: static/online/vengine.js, in the player's own browser, knows every variant. Where
 Stockfish or Fairy-Stockfish is installed and knows the rules, the page inside Tabula uses them instead (far stronger).
@@ -42,7 +42,7 @@ TOOLS = os.path.join(os.path.dirname(HERE), "tools", "cloudflared")
 GUEST_PORT = int(os.environ.get("TABULA_PUBLIC_PORT", "8765"))
 
 # the only files the page has (nothing else can be asked for by name)
-FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "icon.svg", "app.webmanifest")}
+FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "icon.svg", "app.webmanifest")}
 FILES["pieces.js"] = os.path.join(STATIC, "pieces.js")
 FILES["unbounded.woff2"] = os.path.join(STATIC, "fonts", "unbounded-latin-wght-normal.woff2")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
@@ -211,6 +211,8 @@ class Engines:
 
 
 ENGINES = Engines()
+SITTING = set()
+KEEP = None                       # saves finished games for signed-in players (engine/accounts.py, only on the public site)
 
 
 # ================================================================ rooms over a websocket (the same for all three)
@@ -222,8 +224,16 @@ async def _tell(ws, room, seat):
 
 
 async def _tell_all(room):
+    if KEEP is not None:
+        KEEP.look(room)
     for ws, c in list(room.conns.items()):
         await _tell(ws, room, c["seat"])
+
+
+async def _sit(room, ws, token, hello):
+    """Who the player is, looked up beside the game: a slow database never holds up a move."""
+    if await KEEP.sit(room, ws, token, hello):
+        await _tell_all(room)
 
 
 def _reseat(room):
@@ -265,6 +275,10 @@ async def _room_socket(ws: WebSocket, code: str, only_friends: bool):
                 await ws.send_json({"type": "seat", "seat": seat, "token": token})
                 await _tell_all(room)
                 _wake_bot(room)
+                if KEEP is not None and token:
+                    who = asyncio.create_task(_sit(room, ws, token, m))
+                    SITTING.add(who)
+                    who.add_done_callback(SITTING.discard)
                 continue
             if ws not in room.conns:
                 continue
@@ -388,7 +402,7 @@ def _pages(app: FastAPI, where: str):
 
     @app.get("/play/info")
     def play_info():
-        return {"where": where, "variants": VRT.catalog(), "engines": ENGINES.have() if where == "host" else {}, "link": _link() if where == "host" else None}
+        return {"where": where, "variants": VRT.catalog(), "engines": ENGINES.have() if where == "host" else {}, "link": _link() if where == "host" else None, "account": where == "site" and KEEP is not None}
 
 
 def _rooms(app: FastAPI, where: str):
@@ -532,10 +546,24 @@ def guest_app() -> FastAPI:
 
 
 # ---------------------------------------------------------------- the Play page as a site of its own
-def site_app() -> FastAPI:
+def site_app(accounts=None) -> FastAPI:
+    """`accounts`: engine.accounts.Accounts for optional sign-in, or None for a site without it."""
+    global KEEP
+    from engine import accounts as ACC
     ONL.MAX_ROOMS = 400
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    KEEP = ACC.Keeper(accounts) if accounts is not None else None
+
+    @contextlib.asynccontextmanager
+    async def life(_):
+        tick = asyncio.create_task(_tick())
+        yield
+        tick.cancel()
+        if KEEP is not None:
+            await KEEP.close()
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=life)
     _squeeze(app)
+    if accounts is not None:
+        ACC.attach(app, accounts)
 
     @app.api_route("/", methods=["GET", "HEAD"])
     def root():
@@ -550,7 +578,6 @@ def site_app() -> FastAPI:
     @app.websocket("/play/ws/{code}")
     async def ws_room(ws: WebSocket, code: str):
         await _room_socket(ws, code, only_friends=False)
-    _ticking(app)
     return app
 
 

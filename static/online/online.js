@@ -1,13 +1,14 @@
 /* Tabula Play: every variant, against a bot, two people on one screen, or a friend anywhere; and analysis for all of them.
    The server referees (engine/online.py). This page draws the game, shows your own moves at once, and sends them; a move the referee
-   refuses is taken back. board.js is the board, vengine.js the rules and the engine, review.js the analysis, guide.js the words. */
+   refuses is taken back. board.js is the board, vengine.js the rules and the engine, review.js the analysis, guide.js the words,
+   account.js signing in on the public site. */
 (() => {
   "use strict";
   const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => Array.from(r.querySelectorAll(q));
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const E = window.VEngine, PB = window.PlayBoard, fx = PB.fx, GU = window.Guide, PR = window.PlayReview, Brain = PR.Brain;
+  const E = window.VEngine, PB = window.PlayBoard, fx = PB.fx, GU = window.Guide, PR = window.PlayReview, Brain = PR.Brain, ACC = window.PlayAccount;
   const app = $("#app"), V = document.documentElement.dataset.v || "0";
-  const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem("tabula.play." + k)); return v ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("tabula.play." + k, JSON.stringify(v)); } catch (e) { /* private window */ } } };
+  const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem("tabula.play." + k)); return v ?? d; } catch (e) { return d; } }, set(k, v) { const t = JSON.stringify(v); try { if (localStorage.getItem("tabula.play." + k) === t) return; localStorage.setItem("tabula.play." + k, t); } catch (e) { return; /* private window */ } ACC.changed(k); } };
   Brain.url = `/play/f/vengine.js?v=${V}`;
   const ico = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const I = {
@@ -22,7 +23,8 @@
   // ================================================================ settings, kept in this browser
   const DEF = { set: "auto", theme: "auto", light: "#E7D3B0", dark: "#A2774F", coords: "in", last: true, dots: true, size: 100, frame: "wood", round: true, speed: 200, scale: 92, shadow: true,
     sound: true, vol: 70, sMove: true, sCheck: true, sEnd: true, sChat: true, sLow: true, premove: true, queen: false, askResign: true, turnBoard: false, hints: true, peek: false, typed: true, danger: true,
-    room: "auto", glow: true, sky: true, calm: false, fx: 1, big: false, lines: 3, arrows: true, labels: true, anaTime: 20, bar: true, revTime: 0, name: "" };
+    room: "auto", glow: true, sky: true, calm: false, fx: 1, big: false, lines: 3, arrows: true, labels: true, anaTime: 20, bar: true, revTime: 0, name: "",
+    signin: true, keep: true, sync: true, photo: true };
   const S = { ...DEF, ...store.get("settings", {}) };
   const save = () => { store.set("settings", S); dress(); };
   const THEMES = {
@@ -83,7 +85,7 @@
     const v = document.createElement("div"); v.className = "veil"; v.innerHTML = `<div class="sheet ${cls}" role="dialog" aria-modal="true">${html}</div>`; document.body.appendChild(v); const was = document.activeElement;
     const close = () => { if (!v.isConnected) return; removeEventListener("keydown", key, true); v.remove(); if (was && was.isConnected) was.focus(); if (v.onclosed) v.onclosed(); }, key = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     v.addEventListener("pointerdown", e => { if (e.target === v) close(); }); v.addEventListener("click", e => { if (e.target.closest("[data-close]")) close(); }); addEventListener("keydown", key, true);
-    const f = v.querySelector("[autofocus], .btn.gold, button"); if (f) f.focus({ preventScroll: true }); return { el: v, box: v.firstChild, close };
+    v._close = close; const f = v.querySelector("[autofocus], .btn.gold, button"); if (f) f.focus({ preventScroll: true }); return { el: v, box: v.firstChild, close };
   }
   const ask = (title, text, yes, no = "Cancel") => new Promise(r => { const s = sheet(`<h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}<div class="row end"><button class="btn" data-close>${esc(no)}</button><button class="btn gold" data-yes>${esc(yes)}</button></div>`, "small"); s.el.onclosed = () => r(false); s.box.querySelector("[data-yes]").onclick = () => { s.el.onclosed = null; s.close(); r(true); }; });
 
@@ -94,7 +96,7 @@
   function go(url, replace) { history[replace ? "replaceState" : "pushState"](null, "", url); route(); }
   function route() {
     const q = new URLSearchParams(location.search), room = (q.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (room) open(() => arrive(room)); else if (q.has("solo")) open(solo); else if (q.has("analyse")) open(() => analysis({ variant: E.VARS[q.get("analyse")] ? q.get("analyse") : "standard", start: q.get("fen") || undefined })); else open(lobby);
+    if (room) open(() => arrive(room)); else if (q.has("saved")) open(() => saved(q.get("saved"))); else if (q.has("solo")) open(solo); else if (q.has("analyse")) open(() => analysis({ variant: E.VARS[q.get("analyse")] ? q.get("analyse") : "standard", start: q.get("fen") || undefined })); else open(lobby);
   }
   addEventListener("popstate", route);
   document.addEventListener("click", e => { const a = e.target.closest("a[href^='/play']"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.target) return; e.preventDefault(); const t = a.getAttribute("href"); if (screen && screen.leave) screen.leave().then(ok => ok && go(t)); else go(t); });
@@ -118,7 +120,7 @@
   const TCS = ["1+0", "3+2", "5+3", "10+5", "15+10", "30+0", "none"];
   let bench = [];                                          // small boards on the page, to stop when it goes
   function lobby() {
-    screen = { close: () => { bench.forEach(b => b.stop()); bench = []; } }; if (!E.VARS[L.variant] && L.variant !== "solo") L.variant = "standard"; L.level = Math.max(1, Math.min(8, +L.level || 3));
+    screen = { lobby: true, close: () => { bench.forEach(b => b.stop()); bench = []; } }; if (!E.VARS[L.variant] && L.variant !== "solo") L.variant = "standard"; L.level = Math.max(1, Math.min(8, +L.level || 3));
     const MODES = [["bot", "Against a bot", "Eight strengths", I.bot], ["friend", "With a friend", "On any network", I.friend], ["local", "Two players here", "One screen", I.two], ["analyse", "Analysis", "Any variant", I.lens]];
     app.innerHTML = `<div class="lobby">
       <nav class="modes" aria-label="How to play">${MODES.map(([k, n, s, i]) => `<button class="mode" data-mode="${k}">${i}<span><b>${n}</b><small>${s}</small></span></button>`).join("")}</nav>
@@ -195,7 +197,7 @@
   const handSel = l => $$("#side .seat.me [data-drop]").forEach(b => b.classList.toggle("sel", b.dataset.drop === l));
   function connect() {
     const g = G; if (!g || g.closed) return; const ws = g.ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/play/ws/${encodeURIComponent(g.code)}`);
-    ws.onopen = () => { g.tries = 0; net(""); ws.send(JSON.stringify({ type: "hello", token: g.token, name: S.name })); ws.send(JSON.stringify({ type: "ping", t: Math.round(performance.now()) })); };
+    ws.onopen = () => { g.tries = 0; net(""); ws.send(JSON.stringify({ type: "hello", token: g.token, name: S.name, ...ACC.hello() })); ws.send(JSON.stringify({ type: "ping", t: Math.round(performance.now()) })); };
     ws.onmessage = e => { if (g.closed) return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.type === "pong") { g.rtt = Math.max(0, Math.round(performance.now() - m.t)); }
       else if (m.type === "seat") { if (m.token) { g.token = m.token; } g.seat = m.seat; }
@@ -277,7 +279,7 @@
     const st = G.st, p = st.players[c], k = st.clock, o = c === "w" ? "b" : "w", t = lost(), v = G.views[G.ply == null ? st.ply : G.ply] || st, caps = t ? ["Q", "R", "B", "N", "A", "F", "P"].map(l => { const q = t.n[o][l] || 0; return q > 0 ? `<span>${(q > 3 ? [0] : Array(q).fill(0)).map(() => PB.man(o + l)).join("")}${q > 3 ? `<em>${q}</em>` : ""}</span>` : ""; }).join("") : "";
     const up = t && (c === "w" ? t.ahead : -t.ahead) > 0 ? `<em class="up">+${Math.abs(t.ahead)}</em>` : "", can = me && (st.you === c || st.you === "both"), hand = v.pockets ? `<div class="hand">${["P", "N", "B", "R", "Q"].map(l => { const q = v.pockets[c][l] || 0; return `<button data-drop="${l}" ${q ? "" : "disabled"} ${can ? "" : "tabindex='-1'"} aria-label="${l}, ${q} in hand">${PB.man(c + l)}${q > 1 ? `<b>${q}</b>` : ""}</button>`; }).join("")}</div>` : "";
     const chk = v.checks ? `<span class="checks" title="Checks given">${[0, 1, 2].map(i => `<i class="${i < v.checks[c] ? "on" : ""}"></i>`).join("")}</span>` : "", score = st.mode !== "local" && (st.players.w.score || st.players.b.score) ? `<span class="score">${half(p.score)}</span>` : "";
-    return `<div class="seat ${c} ${me ? "me" : ""} ${!st.result && st.turn === c && st.ready ? "turn" : ""}"><span class="av">${p.bot ? I.bot : esc((p.name || "?")[0].toUpperCase())}${st.mode === "friend" && p.joined ? `<i class="${p.online ? "on" : ""}" title="${p.online ? "Connected" : "Away"}"></i>` : ""}</span><span class="who"><b>${esc(p.bot ? `Level ${st.level}` : p.name)}${score}${chk}</b><small>${p.bot ? GU.LEVELS[st.level] : st.mode === "friend" && !p.joined ? "Not here yet" : st.mode === "friend" && !p.online ? "Away" : c === "w" ? "White" : "Black"}</small><span class="caps">${caps}${up}</span></span>${k ? `<span class="clock" data-clock="${c}">${fmt(k[c])}</span>` : ""}${hand}</div>`;
+    return `<div class="seat ${c} ${me ? "me" : ""} ${!st.result && st.turn === c && st.ready ? "turn" : ""}"><span class="av">${p.bot ? I.bot : ACC.face(p.photo, p.name)}${st.mode === "friend" && p.joined ? `<i class="${p.online ? "on" : ""}" title="${p.online ? "Connected" : "Away"}"></i>` : ""}</span><span class="who"><b>${esc(p.bot ? `Level ${st.level}` : p.name)}${score}${chk}</b><small>${p.bot ? GU.LEVELS[st.level] : st.mode === "friend" && !p.joined ? "Not here yet" : st.mode === "friend" && !p.online ? "Away" : c === "w" ? "White" : "Black"}</small><span class="caps">${caps}${up}</span></span>${k ? `<span class="clock" data-clock="${c}">${fmt(k[c])}</span>` : ""}${hand}</div>`;
   }
   const half = x => (x % 1 ? (x > 1 ? Math.floor(x) : "") + "\u00bd" : String(x));
   function side(full) {
@@ -357,7 +359,7 @@
   function result(st) {
     if (!G || G.ana) return; const [title, tone, col] = outcome(st); snd(tone); const f = $("#bd").getBoundingClientRect(); if (tone === "win") fx.win(f.left + f.width / 2, f.top + f.height * 0.55, f.width);
     const P = st.players, sc = st.mode !== "local" ? `<div class="match"><span>${esc(P.w.name)}</span><b>${half(P.w.score)} : ${half(P.b.score)}</b><span>${esc(P.b.name)}</span></div>` : "", c = ico(tone === "lose" ? '<path d="M12 3.500 5 6.500v5c0 4.200 3 7.200 7 8.500 4-1.300 7-4.300 7-8.500v-5z"/><path d="m9.500 9.500 5 5M14.500 9.500l-5 5"/>' : tone === "draw" ? '<path d="M5 9.500h14M5 14.500h14"/>' : '<path d="m4 17 1.500-9.500 4 4L12 5l2.500 6.500 4-4L20 17zM5 20h14"/>').replace(/\.500/g, ".5").replace(/\.200/g, ".2").replace(/\.300/g, ".3");
-    const s = sheet(`<div class="crest">${c}</div><h2>${title}</h2><p>${esc(says(st))}.</p>${sc}<div class="row">${st.you === "spectator" ? "" : '<button class="btn gold big" data-r="rematch">Rematch</button>'}${st.ply ? '<button class="btn big" data-r="review">Review</button>' : ""}</div><div class="row"><button class="btn" data-close>Look at the board</button><a class="btn" href="/play">Play something else</a></div>`, "end"); s.el.style.setProperty("--rc", col);
+    const s = sheet(`<div class="crest">${c}</div><h2>${title}</h2><p>${esc(says(st))}.</p>${sc}<div class="row">${st.you === "spectator" ? "" : '<button class="btn gold big" data-r="rematch">Rematch</button>'}${st.ply ? '<button class="btn big" data-r="review">Review</button>' : ""}</div><div class="row"><button class="btn" data-close>Look at the board</button><a class="btn" href="/play">Play something else</a></div>${st.you === "spectator" || st.ply < 2 ? "" : ACC.offer()}`, "end"); s.el.style.setProperty("--rc", col);
     s.box.onclick = e => { const b = e.target.closest("[data-r]"); if (e.target.closest("a")) { s.close(); return; } if (!b) return; s.close(); if (b.dataset.r === "review") review(); else { send({ type: "rematch" }); if (st.mode === "friend" && !st.rematch.length) toast("Rematch offered."); } };
   }
 
@@ -376,6 +378,14 @@
     const a = new PR.Analysis(anaOpts({ board: bd, side: $("#side"), bar: $("#bar"), variant, start: fen, moves: [], title: "Analysis board", onSetup: x => position(x) })); screen = { v: variant, board: bd, close: () => a.close(), key: e => anaKey(e, a) }; bd.speed = S.speed; dress();
     $("#swap").onclick = () => { const s = sheet(`<h3>Choose a variant</h3><div class="grid mini">${Object.keys(GU.NAMES).map(id => { const x = GU.of(id); return `<button class="card ${id === variant ? "on" : ""}" data-v="${id}" style="--hue:${x.hue}"><span class="em">${x.emblem}</span><b>${x.name}</b></button>`; }).join("")}</div>`, "wide"); s.box.onclick = e => { const b = e.target.closest(".card"); if (b) { s.close(); go(`/play?analyse=${b.dataset.v}`); } }; };
   }
+  /** A game from the account, opened in the review. */
+  async function saved(id) {
+    app.innerHTML = '<div class="wait"><i></i></div>'; const here = () => new URLSearchParams(location.search).get("saved") === id; let g; try { g = await ACC.game(id); if (!E.VARS[g.variant]) throw new Error("This game can't be read."); E.start(g.variant, g.start || undefined); }
+    catch (e) { if (here()) { app.innerHTML = `<div class="lost"><h1>${e.status === 401 ? "Sign in to open this game" : "This game can't be opened"}</h1><p>${e.status === 401 ? "It is kept in the account it was played with." : esc(e.message)}</p>${e.status === 401 ? '<button class="btn gold big" data-acc="in">Sign in</button>' : '<a class="btn gold big" href="/play">Back to Play</a>'}</div>`; } return; }
+    if (!here()) return; const u = GU.of(g.variant), bd = table(), st = { result: { winner: g.winner, why: g.why }, you: g.you, players: { w: { name: g.players.w, bot: g.mode === "bot" && g.you !== "w" }, b: { name: g.players.b, bot: g.mode === "bot" && g.you !== "b" } } }; document.documentElement.style.setProperty("--hue", u.hue); document.title = `${u.name} | Tabula Play`; $("#topMid").innerHTML = `<span class="em">${u.emblem}</span><b>${u.name}</b>`;
+    barOn(true); $("#side").classList.add("ana"); if (g.you === "b" && g.variant !== "racing") bd.turnTo(true); const back = () => { go("/play"); ACC.open(); };
+    const a = new PR.Analysis(anaOpts({ board: bd, side: $("#side"), bar: $("#bar"), variant: g.variant, start: g.start || undefined, moves: g.moves, players: g.players, result: { ...st.result, over: st.result }, title: `${outcome(st)[0]}: ${says(st)}`, review: true, onBack: back, backText: "My games" })); screen = { v: g.variant, board: bd, close: () => a.close(), key: e => anaKey(e, a) }; dress();
+  }
   function position(a) {
     const s = sheet(`<h3>Set a position</h3><p>Paste a FEN, or start from the variant's own beginning.</p><input class="field" id="fenIn" value="${esc(a.here().fen())}" spellcheck="false" aria-label="FEN"><p class="bad" id="fenBad" hidden></p><div class="row end">${a.v === "chess960" ? '<button class="btn" data-n="960">New shuffle</button>' : ""}<button class="btn" data-n="start">The start</button><button class="btn gold" data-n="fen">Use this position</button></div>`);
     s.box.onclick = e => { const b = e.target.closest("[data-n]"); if (!b) return; let f; if (b.dataset.n === "960") f = E.start960().fen(); else if (b.dataset.n === "fen") { f = $("#fenIn").value.trim(); try { const p = E.start(a.v, f); if (!p.count[0] && !p.count[1]) throw new Error("empty"); if (a.v !== "giveaway" && ((p.kings[1] < 0) || (p.kings[0] < 0 && a.v !== "horde"))) throw new Error("king"); const o = p.turn; if (!p.v.free && !p.v.anti && p.kings[o ^ 1] >= 0 && p.check(o ^ 1)) throw new Error("check"); } catch (x) { const w = $("#fenBad"); w.hidden = false; w.textContent = x.message === "king" ? "Each side needs its king." : x.message === "check" ? "The side that just moved is in check, so this position can't come up." : "This isn't a position I can read."; return; } } s.close(); a.reset(f); };
@@ -393,15 +403,26 @@
       play: ["Play", () => `${tog("premove", "Premoves", "Choose your next move while the other side thinks. Not in Duck Chess.")}${tog("queen", "Always promote to a queen")}${tog("askResign", "Ask before resigning")}${tog("hints", "Hint button against bots")}${tog("turnBoard", "Turn the board for each player", "Two players on one screen.")}${tog("typed", "Type moves in Blindfold")}${tog("peek", "Show the pieces in Blindfold")}<div class="set"><span>Your name</span><input class="field" data-name maxlength="20" value="${esc(S.name)}"></div>`],
       sound: ["Sound", () => `${tog("sound", "Sounds")}${rng("vol", "Volume", 0, 100, 5, F.vol)}${tog("sMove", "Moves and captures")}${tog("sCheck", "Checks")}${tog("sEnd", "Start and end of a game")}${tog("sLow", "Ten seconds left")}${tog("sChat", "Messages")}`],
       analysis: ["Analysis", () => `${rng("lines", "Lines", 1, 5, 1, F.lines)}${rng("anaTime", "Think about a position for", 5, 120, 5, F.anaTime)}${rng("revTime", "Review: time for each move", 0, 1500, 100, F.revTime)}${tog("bar", "Evaluation bar")}${tog("arrows", "Arrows for the best moves")}${tog("labels", "Label on the board", "The mark in the corner of a reviewed move's square.")}`],
-      look: ["Look", () => `<div class="set"><span>Room</span><div class="rooms8">${Object.entries(ROOMS).map(([k, r]) => { const c = k === "auto" ? ROOMS[appRoom()] : r; return `<button class="room8 ${(S.room || "auto") === k ? "on" : ""}" data-set="room" data-val="${k}" style="--k:${c[1]};--a:${c[2]};--b:${c[3]}"><i></i>${r[0]}</button>`; }).join("")}</div></div>${seg("fx", "Effects", [["1", "Full"], ["0.5", "Fewer"], ["0", "None"]])}${tog("glow", "Light in the variant's colour")}${tog("sky", "Night sky behind the page")}${tog("calm", "Keep the background still")}${tog("big", "Larger text")}<button class="btn" data-reset>Put everything back</button>`] };
-    let tab = settings.tab || "board"; const s = sheet(`<div class="setnav"><h3>Settings</h3>${Object.entries(T).map(([k, t]) => `<button data-t="${k}">${t[0]}</button>`).join("")}<button class="btn gold" data-close>Done</button></div><div class="setbody"></div>`, "settings");
+      look: ["Look", () => `<div class="set"><span>Room</span><div class="rooms8">${Object.entries(ROOMS).map(([k, r]) => { const c = k === "auto" ? ROOMS[appRoom()] : r; return `<button class="room8 ${(S.room || "auto") === k ? "on" : ""}" data-set="room" data-val="${k}" style="--k:${c[1]};--a:${c[2]};--b:${c[3]}"><i></i>${r[0]}</button>`; }).join("")}</div></div>${seg("fx", "Effects", [["1", "Full"], ["0.5", "Fewer"], ["0", "None"]])}${tog("glow", "Light in the variant's colour")}${tog("sky", "Night sky behind the page")}${tog("calm", "Keep the background still")}${tog("big", "Larger text")}<button class="btn" data-reset>Put everything back</button>`], ...(ACC.on ? { account: ["Account", () => ACC.tab(tog)] } : {}) };
+    let tab = T[settings.tab] ? settings.tab : "board"; const s = sheet(`<div class="setnav"><h3>Settings</h3>${Object.entries(T).map(([k, t]) => `<button data-t="${k}">${t[0]}</button>`).join("")}<button class="btn gold" data-close>Done</button></div><div class="setbody"></div>`, "settings");
     const draw = () => { settings.tab = tab; $$("[data-t]", s.box).forEach(b => b.classList.toggle("on", b.dataset.t === tab)); const b = $(".setbody", s.box); b.innerHTML = T[tab][1](); $$("[data-look]", b).forEach(x => { const w = document.createElementNS("http://www.w3.org/2000/svg", "svg"); w.setAttribute("viewBox", "0 0 90 45"); w.innerHTML = window.TabulaPieces.symbols(x.dataset.look).replace(/id="/g, 'id="p-').replace(/url\(#/g, "url(#p-").replace(/href="#/g, 'href="#p-') + `<use href="#p-${x.dataset.look}-wN" width="45" height="45"/><use href="#p-${x.dataset.look}-bQ" x="45" width="45" height="45"/>`; x.appendChild(w); }); };
     s.box.addEventListener("click", e => { const t = e.target.closest("[data-t]"), c = e.target.closest("[data-set]"); if (t) { tab = t.dataset.t; draw(); } else if (c) { const k = c.dataset.set, v = c.dataset.val; S[k] = typeof DEF[k] === "number" ? +v : v; save(); const y = $(".setbody", s.box).scrollTop; draw(); $(".setbody", s.box).scrollTop = y; } else if (e.target.closest("[data-reset]")) { const n = S.name; Object.assign(S, DEF, { name: n }); save(); draw(); } });
-    s.box.addEventListener("input", e => { const t = e.target; if (t.dataset.tog) { S[t.dataset.tog] = t.checked; } else if (t.dataset.rng) { S[t.dataset.rng] = +t.value; $(`[data-out="${t.dataset.rng}"]`, s.box).textContent = F[t.dataset.rng](t.value); } else if (t.dataset.col) S[t.dataset.col] = t.value; else if ("name" in t.dataset) S.name = t.value.trim(); else return; save(); if (G && G.st && !G.ana) { side(true); if (["premove", "hints"].includes(t.dataset.tog)) paint(false); } if (t.dataset.tog === "bar" && (G ? G.ana : screen && screen.v)) barOn(true); }); draw();
+    s.box.addEventListener("input", e => { const t = e.target; if (t.dataset.tog) { S[t.dataset.tog] = t.checked; } else if (t.dataset.rng) { S[t.dataset.rng] = +t.value; $(`[data-out="${t.dataset.rng}"]`, s.box).textContent = F[t.dataset.rng](t.value); } else if (t.dataset.col) S[t.dataset.col] = t.value; else if ("name" in t.dataset) S.name = t.value.trim(); else return; save(); if (["signin", "keep", "sync", "photo"].includes(t.dataset.tog)) ACC.toggled(t.dataset.tog); if (G && G.st && !G.ana) { side(true); if (["premove", "hints"].includes(t.dataset.tog)) paint(false); } if (t.dataset.tog === "bar" && (G ? G.ana : screen && screen.v)) barOn(true); }); draw();
   }
-  $("#btnSet").onclick = settings; $("#btnSnd").onclick = () => { S.sound = !S.sound; save(); mute(); if (S.sound) snd("move"); }; const mute = () => $("#btnSnd").classList.toggle("off", !S.sound);
+  $("#btnSet").onclick = () => settings(); $("#btnSnd").onclick = () => { S.sound = !S.sound; save(); mute(); if (S.sound) snd("move"); }; const mute = () => $("#btnSnd").classList.toggle("off", !S.sound);
   $("#btnFull").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast("Full screen isn't allowed here.")); };
 
+  // ================================================================ the account (account.js)
+  /** Settings that another device has changed. Only what this page knows, and only of the right kind. */
+  function apply(d, solved) {
+    const q = d.settings || {}, l = d.lobby || {}, was = JSON.stringify(L); for (const k in DEF) if (k !== "sync" && typeof q[k] === typeof DEF[k] && (!/^(light|dark)$/.test(k) || /^#[0-9a-f]{6}$/i.test(q[k]))) S[k] = q[k];
+    if (["bot", "friend", "local", "analyse"].includes(l.mode)) L.mode = l.mode; if (E.VARS[l.variant] || l.variant === "solo") L.variant = l.variant; if (TCS.includes(l.tc)) L.tc = l.tc; if (["w", "b", "r"].includes(l.color)) L.color = l.color; if (l.level >= 1 && l.level <= 8) L.level = +l.level;
+    const put = (k, v) => { try { localStorage.setItem("tabula.play." + k, JSON.stringify(v)); } catch (e) { /* private window */ } }; put("settings", S); put("lobby", L); const s0 = JSON.stringify(store.get("solo", null)); if (solved) put("solo", solved);
+    dress(); mute(); if ((screen && screen.lobby && was !== JSON.stringify(L)) || (new URLSearchParams(location.search).has("solo") && s0 !== JSON.stringify(solved))) route(); else if (G && G.st && !G.ana) side(true);
+  }
+  const account = () => ACC.init({ S, save, store, esc, sheet, ask, toast, GU, I, apply, settings: t => { settings.tab = t; settings(); }, closeAll: () => $$(".veil").forEach(v => (v._close ? v._close() : v.remove())), leave: () => screen && screen.leave,
+    hello: () => { if (G && G.token && G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify({ type: "hello", token: G.token, name: S.name, ...ACC.hello() })); } }, INFO.account);
+
   // ================================================================ begin
-  (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } if (INFO.where === "host") { const h = document.createElement("script"); h.src = "/static/presence.js?v=1"; document.head.append(h); } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host"; route(); })();
+  (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } if (INFO.where === "host") { const h = document.createElement("script"); h.src = "/static/presence.js?v=1"; document.head.append(h); } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host"; account(); route(); })();
 })();

@@ -3,3 +3,4 @@ fastapi>=0.110,<1
 uvicorn>=0.27,<1
 websockets>=12
 chess>=1.11,<2
+psycopg[binary,pool]>=3.2,<4     # accounts (only used when DATABASE_URL is set)

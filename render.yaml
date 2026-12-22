@@ -1,12 +1,30 @@
 # Tabula Play on Render's free plan (see PUT_ONLINE.md). It never needs the rest of Tabula's requirements.
+# Sign-in with Google is set up afterwards, in the service's Environment page, never in this file:
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, DATABASE_URL
 services:
   - type: web
     name: tabula-play
     runtime: python
     plan: free
+    region: singapore
     buildCommand: pip install -r requirements-play.txt
     startCommand: python play_site.py
     healthCheckPath: /healthz
+    # only a change to the Play page puts a new version online
+    buildFilter:
+      paths:
+        - render.yaml
+        - play_site.py
+        - requirements-play.txt
+        - engine/__init__.py
+        - engine/accounts.py
+        - engine/fairy.py
+        - engine/online.py
+        - engine/play_server.py
+        - engine/variants_rt.py
+        - static/online/**
+        - static/pieces.js
+        - static/fonts/**
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
