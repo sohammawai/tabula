@@ -1,5 +1,5 @@
 {
-  "model": "/home/claude/tabula/models/tabula.pt",
+  "model": "models/tabula.pt",
   "time_control": "60+0.6",
   "label": "cloud se6x64, 529k positions, safety net",
   "levels": [

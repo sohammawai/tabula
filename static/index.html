@@ -1,21 +1,28 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="room">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Tabula</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700;1,800&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=65">
-<link rel="stylesheet" href="/static/features.css?v=65">
-<link rel="stylesheet" href="/static/custom.css?v=65">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700;1,800&display=swap">
+<link rel="stylesheet" href="/static/style.css?v=74&o=69">
+<link rel="stylesheet" href="/static/features.css?v=100">
+<link rel="stylesheet" href="/static/custom.css?v=69">
 <link rel="stylesheet" href="/static/home.css?v=65">
 <link rel="stylesheet" href="/static/polish.css?v=65">
 <link rel="stylesheet" href="/static/light.css?v=65">
 <link rel="stylesheet" href="/static/prism.css?v=65">
 <link rel="stylesheet" href="/static/studio.css?v=65">
-<link rel="stylesheet" href="/static/evalbar.css?v=65">
-<link rel="stylesheet" href="/static/signature.css?v=65">
+<link rel="stylesheet" href="/static/evalbar.css?v=66">
+<link rel="stylesheet" href="/static/signature.css?v=75">
+<link rel="stylesheet" href="/static/threecheck.css?v=66">
+<link rel="stylesheet" href="/static/futures.css?v=7">
+<link rel="stylesheet" href="/static/tourney.css?v=1">
+<link rel="stylesheet" href="/static/power.css?v=67">
+<link rel="stylesheet" href="/static/cardgames.css?v=9">
+<link rel="stylesheet" href="/static/usage.css?v=1">
+<link rel="stylesheet" href="/static/shell.css?v=1">
 <script type="importmap">{ "imports": { "three": "/static/vendor/three.module.min.js?v=170" } }</script>
 </head>
 <body>
@@ -84,10 +91,12 @@
     <nav class="toolbar" aria-label="game controls">
       <button class="tool" id="tUndo" title="Take back (Backspace)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Take back</span></button>
       <button class="tool" id="tFlip" title="Flip board (F)"><svg viewBox="0 0 24 24"><path d="M7 4v15M3.5 15.5 7 19l3.5-3.5M17 20V5m-3.5 3.5L17 5l3.5 3.5"/></svg><span>Flip</span></button>
+      <button class="tool" id="tEval" aria-pressed="true" title="Evaluation bar on or off (E)"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M8 12h8"/><path d="M8 12v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-7z" fill="currentColor" stroke="none" opacity=".55"/></svg><span>Eval bar</span></button>
       <button class="tool" id="tHint" title="Hint (H)"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg><span>Hint</span></button>
       <button class="tool" id="tNow" title="Move now (Space)"><svg viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM18 5v14"/></svg><span>Move now</span></button>
       <button class="tool" id="tAnalyse" title="Analysis board (A)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span>Analyse</span></button>
       <button class="tool" id="tWatch" title="Watch Tabula play itself (W)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z"/></svg><span>Watch</span></button>
+      <button class="tool" id="tWatchAna" hidden aria-pressed="false" title="Analyse while the bots play: evaluation, lines and a label for every move, which sharpens as the engine thinks longer"><svg viewBox="0 0 24 24"><path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V3"/></svg><span>Analysis</span></button>
     </nav>
   </main>
 
@@ -99,7 +108,8 @@
       <button id="compareRetry" class="chip" hidden>Try again</button>
     </section>
     <div class="segmented" id="tabs" role="tablist">
-      <button role="tab" data-tab="game">Game</button>
+      <button role="tab" data-tab="game">Moves</button>
+      <button role="tab" data-tab="insight">Insight</button>
       <button role="tab" data-tab="review">Review</button>
       <button role="tab" data-tab="engine">Engine</button>
       <button role="tab" data-tab="settings">Settings</button>
@@ -147,6 +157,9 @@
         <button class="btn" id="aFen">Copy FEN</button>
       </div>
     </section>
+
+    <!-- INSIGHT: what the features know about this position (features/shell.js moves their switches and cards here) -->
+    <section class="tab" data-tab="insight" hidden></section>
 
     <!-- REVIEW -->
     <section class="tab" data-tab="review" hidden>
@@ -297,8 +310,8 @@
 
 <!-- History -->
 <div class="sheet-wrap" id="historySheet" hidden>
-  <div class="sheet wide" role="dialog" aria-label="Game history">
-    <div class="sheethead"><h2>Game history</h2><button class="btn icon ghost" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="sheet wide" role="dialog" aria-label="Your games">
+    <div class="sheethead"><h2>Your games</h2><button class="btn icon ghost" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div class="histlist" id="histList"></div>
   </div>
 </div>
@@ -334,6 +347,8 @@
     <div class="watchswap"><button class="btn small" id="watchSwap">⇅ Swap sides</button></div>
     <div class="glabel">Black</div>
     <div class="botlines" id="watchB"></div>
+    <div class="glabel">Clock</div>
+    <div class="chips" id="watchTc"></div>
     <div class="glabel">Time odds</div>
     <div class="oddsrow" id="watchOdds"></div>
     <p class="tip" id="watchOddsTip"></p>
@@ -357,30 +372,64 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="/static/chess.js?v=4"></script>
-<script src="/static/pieces.js?v=6"></script>
-<script src="/static/app.js?v=65"></script>
-<script src="/static/features/hub.js?v=65"></script>
-<script src="/static/features/brilliants.js?v=65"></script>
-<script src="/static/features/tournament.js?v=65"></script>
-<script src="/static/features/why.js?v=65"></script>
-<script src="/static/features/rated.js?v=65"></script>
-<script src="/static/features/coach.js?v=65"></script>
-<script src="/static/features/ladder.js?v=65"></script>
-<script src="/static/features/progress.js?v=65"></script>
+<script src="/static/chess.js?v=6"></script>
+<script src="/static/pieces.js?v=7"></script>
+<script src="/static/features/brilcore.js?v=2"></script>
+<script src="/static/features/audiokit.js?v=6"></script>
+<script src="/static/app.js?v=132&o=74"></script>
+<script src="/static/features/games.js?v=1"></script>
+<script src="/static/features/hub.js?v=67"></script>
+<script src="/static/features/brilliants.js?v=66"></script>
+<script src="/static/features/tournament.js?v=76"></script>
+<script src="/static/features/tourcore.js?v=1"></script>
+<script src="/static/features/tourney.js?v=2"></script>
+<script src="/static/features/cardfx.js?v=1"></script>
+<script src="/static/features/cards.js?v=9"></script>
+<script src="/static/features/conquest.js?v=3"></script>
+<script src="/static/voicebox.js?v=11"></script>
+<script src="/static/boothvoice.js?v=8"></script>
+<script src="/static/features/booth.js?v=10"></script>
+<script src="/static/features/alerts.js?v=6"></script>
+<script src="/static/features/feedback.js?v=11"></script>
+<script src="/static/features/variants.js?v=6"></script>
+<script src="/static/features/playlink.js?v=2"></script>
+<script src="/static/features/variantboard.js?v=1"></script>
+<script src="/static/features/why.js?v=66"></script>
+<script src="/static/features/rated.js?v=77"></script>
+<script src="/static/features/pressure.js?v=4"></script>
+<script src="/static/features/future.js?v=5"></script>
+<script src="/static/features/trails.js?v=3"></script>
+<script src="/static/features/voices.js?v=5"></script>
+<script src="/static/features/coach.js?v=67"></script>
+<script src="/static/features/ladder.js?v=66"></script>
+<script src="/static/features/progress.js?v=69"></script>
 <script src="/static/features/trainer.js?v=65"></script>
-<script src="/static/features/editor.js?v=65"></script>
+<script src="/static/features/editor.js?v=67"></script>
 <script src="/static/features/bots.js?v=65"></script>
 <script src="/static/features/cat.js?v=65"></script>
-<script src="/static/features/nemesis.js?v=65"></script>
-<script src="/static/features/novelty.js?v=65"></script>
-<script src="/static/features/settings.js?v=65"></script>
-<script src="/static/features/home.js?v=65"></script>
+<script src="/static/features/nemesis.js?v=72"></script>
+<script src="/static/features/shadow.js?v=2"></script>
+<script src="/static/features/novelty.js?v=71"></script>
+<script src="/static/features/threecheck.js?v=71"></script>
+<script src="/static/features/settings.js?v=118"></script>
+<script src="/static/features/smooth.js?v=3"></script>
+<script src="/static/features/palette.js?v=5"></script>
+<script src="/static/features/thinking.js?v=3"></script>
+<script src="/static/features/motion.js?v=2"></script>
+<script src="/static/features/importer.js?v=4"></script>
+<script src="/static/features/deep.js?v=1"></script>
+<script src="/static/features/power.js?v=72"></script>
+<script src="/static/features/music.js?v=11"></script>
+<script src="/static/features/usage.js?v=1"></script>
+<script src="/static/features/soundstudio.js?v=1"></script>
+<script src="/static/features/home.js?v=67"></script>
 <script src="/static/features/light.js?v=65"></script>
 <script src="/static/features/prism.js?v=65"></script>
-<script src="/static/features/studio.js?v=65"></script>
-<script src="/static/features/photo.js?v=65"></script>
-<script type="module" src="/static/features/stage3d.js?v=65"></script>
-<script type="module" src="/static/features/crystal.js?v=65"></script>
+<script src="/static/features/studio.js?v=66"></script>
+<script src="/static/features/photo.js?v=66"></script>
+<script src="/static/features/shell.js?v=1"></script>
+<script type="module" src="/static/features/stage3d.js?v=68&o=65"></script>
+<script type="module" src="/static/features/crystal.js?v=69&o=65"></script>
+<script type="module" src="/static/features/landscape.js?v=3"></script>
 </body>
 </html>
