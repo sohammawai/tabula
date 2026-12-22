@@ -649,7 +649,7 @@ class Keeper:
 
     def look(self, room) -> None:
         """Called whenever a room has changed."""
-        if room.variant == "spell":                          # (the cards change the board between moves: the review can't replay that)
+        if room.game.kind == "spell":                        # (the cards change the board between moves: the review can't replay that)
             return
         kept = room.__dict__.setdefault("kept", {})          # (game number, player) -> the game's id
         if room.result is None:

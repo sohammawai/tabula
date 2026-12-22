@@ -885,6 +885,13 @@ differ: no heroes, decks or draft, no Time warp card, and no take-backs. These g
 because cards change the board between moves. Switches in Settings, Play: *Spell Chess* and the notice for each card played.
 Tests: `tests/test_spells.py`.
 
+### Minefield: a new mine every two moves
+
+A second variant with spell cards on the Play page, with a friend or through the public lobby. Both players start with a Mine and get
+another every two moves for the whole game. There is no Tempo: every card is free, one a turn, and there is no limit to the
+mines on the board. A spell card is drawn every third turn as well, up to four besides the mines. It is `MineGame` in
+`engine/spells.py`; everything else is as in Spell Chess. Switch in Settings, Play: *Minefield*.
+
 ### Odds games and boards set up by hand
 
 Positions set up by hand can have more material than a normal game allows (twelve pawns, five queens, more than 32

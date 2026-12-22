@@ -95,12 +95,15 @@ window.Guide = (() => {
     spell: { name: "Spell Chess", hue: "#5FE1FF", icon: '<path d="m5 19 9.5-9.5M13 6l5 5"/><path d="M17.5 3.5v3M16 5h3M6 5.5v2.6M4.7 6.8h2.6M19 14.5v2.6M17.7 15.8h2.6"/>',
       line: "Chess with a hand of spells.", win: "Checkmate the king, with help from your cards.", rules: ["On your turn: one card if you like, then your move.", "Cards cost Tempo. You get 1 every turn, and 1 more for a capture or a check.", "You draw a card every third turn and hold up to five. Your hand and your traps are hidden.", "Checkmate ends the game at once. There are no take-backs."],
       tips: ["Freeze the piece that would recapture, then take.", "A trap is set face down: when they set one, spend a cheap card first.", "A card on three turns in a row gives 1 Tempo more."] },
+    mines: { name: "Minefield", hue: "#FF7A4D", icon: '<circle cx="12" cy="13.5" r="5.5"/><path d="M12 8V4.5M12 4.5l2-1.5M8.2 9.7 6.5 8M15.8 9.7 17.5 8M6.5 13.5H4.5M19.5 13.5h-2M8.2 17.3 6.8 19M15.8 17.3l1.4 1.7"/>',
+      line: "A new mine every two moves.", win: "Checkmate the king across a board full of mines.", rules: ["You both start with a Mine and get another every two moves, for the whole game.", "On your turn: one card if you like, then your move. Every card is free, there is no Tempo.", "Hide a Mine on any empty square. The first enemy piece that moves onto it is destroyed. A king kicks it away.", "You also draw a spell card every third turn. Hands, mines and traps are hidden.", "Checkmate ends the game at once. There are no take-backs."],
+      tips: ["Mine the square where they want to take back.", "Send a pawn first where you smell a mine.", "Scry shows every mine they have laid."] },
     any: { name: "Surprise me", hue: "#FFD98A", icon: '<path d="M4 7h2.5c5 0 6 10 11 10H20M4 17h2.5c1.7 0 3-1.2 4-2.7M13.5 9.7c1-1.5 2.3-2.7 4-2.7H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/>', line: "Any variant, picked for you." },
   };
   const NAMES = { standard: "Standard", chess960: "Chess960", crazyhouse: "Crazyhouse", "3check": "3-Check", koth: "King of the Hill", duck: "Duck Chess", fog: "Fog of War", atomic: "Atomic", racing: "Racing Kings",
     horde: "Horde", giveaway: "Giveaway", torpedo: "Torpedo", sideways: "Sideways Pawns", captureany: "Capture Anything", nocastle: "No Castling", blindfold: "Blindfold", chaturanga: "Chaturanga" };
   // the cards of the lobby, in order; the last ones aren't games against someone: puzzles, Tabula's card duel, and a throw of the dice
-  const ORDER = ["standard", "chess960", "crazyhouse", "duck", "fog", "atomic", "3check", "koth", "horde", "racing", "giveaway", "torpedo", "sideways", "captureany", "nocastle", "blindfold", "chaturanga", "solo", "spell", "any"];
+  const ORDER = ["standard", "chess960", "crazyhouse", "duck", "fog", "atomic", "3check", "koth", "horde", "racing", "giveaway", "torpedo", "sideways", "captureany", "nocastle", "blindfold", "chaturanga", "solo", "spell", "mines", "any"];
   const LEVELS = ["", "Beginner", "Casual", "Club", "Strong club", "Expert", "Master", "Grandmaster", "Full strength"];
   return { of: id => { const g = G[id] || MORE[id] || {}; return { id, name: NAMES[id] || id, ...g, emblem: svg(g.icon || "") }; }, NAMES, ORDER, LEVELS, svg };
 })();

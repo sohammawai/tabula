@@ -22,7 +22,7 @@ ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MAX_ROOMS = 60                 # (a public site raises it: engine/play_server.py)
 ROOMS: Dict[str, "Room"] = {}
 MODES = ("bot", "local", "friend")
-VARIANTS = {*VR.V, "spell"}     # Spell Chess has rules of its own (engine/spells.py)
+VARIANTS = {*VR.V, *SP.GAMES}   # Spell Chess and Minefield have rules of their own (engine/spells.py)
 other = lambda c: "b" if c == "w" else "w"
 
 
@@ -42,8 +42,8 @@ class Room:
             raise ValueError("unknown variant")
         if mode not in MODES:
             raise ValueError("unknown kind of game")
-        if variant == "spell" and mode != "friend":
-            raise ValueError("On this page Spell Chess is for two people, each on their own screen.")
+        if variant in SP.GAMES and mode != "friend":
+            raise ValueError("On this page, games with spell cards are for two people, each on their own screen.")
         self.code = _code()
         self.mode, self.variant = mode, variant
         self.level = max(1, min(8, int(level)))
@@ -66,7 +66,7 @@ class Room:
         self._new_game()
 
     def _new_game(self):
-        self.game = SP.SpellGame(self.tc is not None) if self.variant == "spell" else VR.Game(self.variant)
+        self.game = SP.GAMES[self.variant](self.tc is not None) if self.variant in SP.GAMES else VR.Game(self.variant)
         self.result = None
         self.clock = {"w": self.tc[0] * 1000.0, "b": self.tc[0] * 1000.0} if self.tc else None
         self.running, self.since = None, None
@@ -215,8 +215,8 @@ class Room:
         """A draw or a takeback. Against a bot the page asks its engine first (`agree`); on one screen both are at once."""
         if seat == "spectator" or kind not in ("draw", "takeback"):
             return
-        if kind == "takeback" and self.variant == "spell":
-            raise ValueError("There are no take-backs in Spell Chess.")
+        if kind == "takeback" and self.game.kind == "spell":
+            raise ValueError("There are no take-backs with spell cards.")
         if kind == "takeback" and not self._can_take_back(seat):
             raise ValueError("There is nothing to take back.")
         if kind == "draw" and self.result:

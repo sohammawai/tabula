@@ -10,6 +10,9 @@ What a card does to the board comes from engine/cards.py, the same rules as the 
 other side last for their next turn, and never leave them without a move. Checkmate ends the game at once: no card saves
 a mated king. Time warp, which takes moves back, is left out here. The names and pictures: static/cardset.js.
 
+Minefield (MineGame) is the same game with mines without end: both sides start with a Mine and get another every two
+turns, every card is free (there is no Tempo), and there is no limit to the mines on the board.
+
 SpellGame has the parts of variants_rt.Game that a room uses (engine/online.py). The position can change between two moves (a
 board card, a second move, a mine): `jumps` keeps the position to go on from after that many moves.
 """
@@ -58,6 +61,11 @@ class Side:
 
 class SpellGame:
     vid, kind = "spell", "spell"
+    FREE = False                       # cards cost Tempo
+    HOLD, START = MAX_HAND, START_HAND # cards in the hand: at most, and to begin with
+    MOST_MINES = MAX_MINES             # of one side, on the board
+    MINE_EVERY = 0                     # a Mine every so many turns, besides the cards that are drawn
+    NOT_DRAWN: tuple = ()
 
     def __init__(self, timed: bool, rng: Optional[random.Random] = None):
         self.timed, self.rng = timed, rng or random.SystemRandom()
@@ -78,12 +86,14 @@ class SpellGame:
         self.n = 0
         self.seen = {self._key(): 1}
         for s in self.sides.values():
-            while len(s.hand) < START_HAND:
+            while len(s.hand) < self.START:
                 c = self._draw(s)
                 # to begin with: three different cards, none of the legendary ones, and at least one that can soon be paid
-                if c in s.hand or CARDS[c][1] == "legendary" or (len(s.hand) == START_HAND - 1 and all(CARDS[x][0] > 2 for x in [*s.hand, c])):
+                if c in s.hand or CARDS[c][1] == "legendary" or (not self.FREE and len(s.hand) == self.START - 1 and all(CARDS[x][0] > 2 for x in [*s.hand, c])):
                     continue
                 s.hand.append(c)
+            if self.MINE_EVERY:
+                s.hand.insert(0, "mine")
         self._begin("w", True)
 
     # ------------------------------------------------ the parts every game has
@@ -184,7 +194,7 @@ class SpellGame:
         return self.over is not None
 
     def back(self, n: int):
-        raise ValueError("There are no take-backs in Spell Chess.")
+        raise ValueError("There are no take-backs with spell cards.")
 
     # ------------------------------------------------ turns, Tempo, the hand
     def _begin(self, c: str, first: bool = False):
@@ -194,15 +204,24 @@ class SpellGame:
         if first:
             return
         self._gain(c, 1)
-        if P.turns % DRAW_EVERY == 0 and len(P.hand) < MAX_HAND:
+        if P.turns % DRAW_EVERY == 0 and self._room(P):
             P.hand.append(self._draw(P))
+        if self.MINE_EVERY and P.turns > 1 and P.turns % self.MINE_EVERY == 1:          # (after two moves, four, six ...: the first one was there to begin with)
+            P.hand.insert(0, "mine")
+
+    def _room(self, P: Side) -> int:
+        """How many more cards fit in the hand. Mines that are given take no place."""
+        return max(0, self.HOLD - sum(1 for c in P.hand if not (self.MINE_EVERY and c == "mine")))
+
+    def cost(self, card: str) -> int:
+        return 0 if self.FREE else CARDS[card][0]
 
     def _gain(self, c: str, n: int):
         P = self.sides[c]
         P.tempo = min(MAX_TEMPO, P.tempo + n)
 
     def _draw(self, P: Side) -> str:
-        pool = [c for c in CARDS if (c != "hourglass" or self.timed) and P.hand.count(c) < 2]
+        pool = [c for c in CARDS if c not in self.NOT_DRAWN and (c != "hourglass" or self.timed) and P.hand.count(c) < 2]
         return self.rng.choices(pool, [WEIGHT[CARDS[c][1]] for c in pool])[0]
 
     def _say(self, c: str, card: str, what: str, sqs=(), **more):
@@ -233,6 +252,7 @@ class SpellGame:
             return False
         what = chess.piece_name(b.piece_type_at(m.to_square))
         self.haste = None if self.haste == me else self.haste
+        self.rules = [r for r in self.rules if r["sq"] != m.to_square]     # (a shield goes with its piece)
         self._jump(left.fen())
         self._say(hit["owner"], "mine", f"on {_name(m.to_square)} destroys the {what}", [m.to_square], sprung=True, boom=True)
         return True
@@ -253,8 +273,8 @@ class SpellGame:
             return "You are silenced this turn."
         if P.played:
             return "One card a turn."
-        if P.tempo < CARDS[card][0]:
-            return f"This needs {CARDS[card][0]} Tempo. You have {P.tempo}."
+        if P.tempo < self.cost(card):
+            return f"This needs {self.cost(card)} Tempo. You have {P.tempo}."
         if card == "mirror" and not Q.last:
             return "They haven't played a card you could copy."
         as_ = self._as(me, card)
@@ -264,8 +284,8 @@ class SpellGame:
             return "You are in check: that is the threat."
         if as_ == "counter" and P.counter:
             return "A Counterspell is already set."
-        if as_ == "mine" and sum(1 for x in self.mines if x["owner"] == me) >= MAX_MINES:
-            return f"You already have {MAX_MINES} mines."
+        if as_ == "mine" and sum(1 for x in self.mines if x["owner"] == me) >= self.MOST_MINES:
+            return f"You already have {self.MOST_MINES} mines."
         if as_ == "phalanx" and not self._guards(me):
             return "None of your pieces stands next to your king."
         return None
@@ -337,10 +357,10 @@ class SpellGame:
         elif need in ("enemy", "own") and sel["sq"] not in CR.targets(self.b.fen(), as_, me)["squares"]:
             raise ValueError(f"{NAMES[as_]}: it can't be played on {sel['sq']}.")
         P.hand.pop(i)
-        P.tempo -= CARDS[card][0]
+        P.tempo -= self.cost(card)
         P.played = True
         P.chain += 1
-        chained = P.chain >= 3
+        chained = P.chain >= 3 and not self.FREE
         if chained:
             P.chain = 0
             self._gain(me, 1)
@@ -399,7 +419,7 @@ class SpellGame:
             self._gain(me, 2)
             what = "gives 2 Tempo"
         elif as_ == "recall":
-            n = min(2, MAX_HAND - len(P.hand))
+            n = min(2, self._room(P))
             for _ in range(n):
                 P.hand.append(self._draw(P))
             what = f"draws {n} card{'' if n == 1 else 's'}"
@@ -423,13 +443,29 @@ class SpellGame:
         done, player = bool(self.over or self.lifted), pov in ("w", "b")
         laid = lambda c: sum(1 for x in self.mines if x["owner"] == c) + self.sides[c].counter
         out = {"sides": {c: {"tempo": s.tempo, "cards": len(s.hand), "traps": laid(c), "played": s.played, "draw": DRAW_EVERY - s.turns % DRAW_EVERY} for c, s in self.sides.items()},
-               "max": MAX_TEMPO, "haste": self.haste, "hand": [], "mines": [], "set": False, "last": None, "sees": None,
+               "max": MAX_TEMPO, "free": self.FREE, "haste": self.haste, "hand": [], "mines": [], "set": False, "last": None, "sees": None,
                "rules": [{"kind": r["kind"], "sq": _name(r["sq"]) if r["sq"] is not None else None, "side": r["side"]} for r in self.rules],
                "events": [e if not e.get("secret") or e["c"] == pov else {"n": e["n"], "c": e["c"], "id": "trap", "what": "is set, face down", "sqs": [], "ply": e["ply"]} for e in self.events[-60:]]}
+        if self.MINE_EVERY:
+            for c, s in self.sides.items():                             # turns until the next Mine
+                out["sides"][c]["mine"] = 1 + (-s.turns) % self.MINE_EVERY if s.turns else 1 + self.MINE_EVERY
         if player:
             P, foe = self.sides[pov], other(pov)
-            out.update(hand=[{"id": c, "cost": CARDS[c][0], "why": self.why_not(pov, c)} for c in P.hand], set=P.counter, last=self.sides[foe].last,
+            out.update(hand=[{"id": c, "cost": self.cost(c), "why": self.why_not(pov, c)} for c in P.hand], set=P.counter, last=self.sides[foe].last,
                        mines=[_name(x["sq"]) for x in self.mines if x["owner"] == pov])
             if P.scry or done:
                 out["sees"] = {"hand": list(self.sides[foe].hand), "counter": self.sides[foe].counter, "mines": [_name(x["sq"]) for x in self.mines if x["owner"] == foe]}
         return out
+
+
+class MineGame(SpellGame):
+    """Minefield: a Mine every two turns for the whole game, and no Tempo."""
+    vid = "mines"
+    FREE = True
+    HOLD, START = 4, 2                                                  # (besides the mines)
+    MOST_MINES = 64
+    MINE_EVERY = 2
+    NOT_DRAWN = ("mine", "channel", "siphon")                          # (the last two are about Tempo)
+
+
+GAMES = {g.vid: g for g in (SpellGame, MineGame)}

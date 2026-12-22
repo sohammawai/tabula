@@ -1,4 +1,4 @@
-/* Spell Chess against a person: your hand of cards beside the board, choosing where a card goes, and showing what was played.
+/* Spell Chess and Minefield against a person: your hand of cards beside the board, choosing where a card goes, and showing what was played.
    The rules live on the server (engine/spells.py): it says which cards can be played, where, and what the other side may see.
    This page asks for the squares of a card ("aim"), plays it ("cast"), and draws the answer. Names and pictures: cardset.js. */
 window.PlaySpells = (() => {
@@ -6,7 +6,7 @@ window.PlaySpells = (() => {
   const { CARD, ICON, EL } = window.TabulaCards, svg = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[id] || ICON.counter}</svg>`;
   let X = null;                       // what online.js lends: { S, esc, toast, snd, fx, E, Brain, send, game: () => G, still }
   let sel = null;                     // the card in your hand you are looking at: { i, id, key, aim, first, sent }
-  let seen = 0, look = null, drawn = -1, shows = 0;
+  let seen = 0, look = null, drawn = -1, newMine = false, shows = 0;
   const st = () => { const g = X.game(); return g && g.st && g.st.spell ? g.st : null; };
   const textOf = id => CARD[id].text.replace(" (or an ultimate)", "");      // (ultimates belong to the card duel)
   const nameOf = id => (id === "trap" ? "A trap" : CARD[id].name), other = c => (c === "w" ? "b" : "w");
@@ -16,22 +16,23 @@ window.PlaySpells = (() => {
 
   // ------------------------------------------------ beside the board
   const orbs = (n, max) => `<span class="orbs" role="img" aria-label="${n} of ${max} Tempo">${Array.from({ length: max }, (_, k) => `<i class="${k < n ? "on" : ""}"></i>`).join("")}</span>`;
-  const tempo = (d, max) => `<div class="sp-tempo"><b>${d.tempo}</b><span>Tempo</span>${orbs(d.tempo, max)}</div>`;
+  const tempo = (d, p) => (p.free ? `<div class="sp-tempo free"><b aria-hidden="true">\u221E</b><span>Every card is free</span></div>` : `<div class="sp-tempo"><b>${d.tempo}</b><span>Tempo</span>${orbs(d.tempo, p.max)}</div>`);
   /** What a seat holds: your cards, or what you may know of the other side's. */
   function hand(s, c) {
     const p = s.spell, d = p.sides[c], mine = s.you === c;
     if (!mine) {
       const sees = p.sees && player(s) ? p.sees : null;
-      return `<div class="sp-foe">${tempo(d, p.max)}<div class="backs" title="${d.cards} card${d.cards === 1 ? "" : "s"} in hand">${sees ? sees.hand.map(id => `<i class="face-up" style="--el:${EL[id]}" title="${CARD[id].name}">${svg(id)}</i>`).join("") : "<i></i>".repeat(d.cards)}</div>${d.traps ? `<span class="traps">${svg("counter")}${d.traps} trap${d.traps === 1 ? "" : "s"} set</span>` : ""}</div>`;
+      return `<div class="sp-foe">${tempo(d, p)}<div class="backs" title="${d.cards} card${d.cards === 1 ? "" : "s"} in hand">${sees ? sees.hand.slice(0, 7).map(id => `<i class="face-up" style="--el:${EL[id]}" title="${CARD[id].name}">${svg(id)}</i>`).join("") : "<i></i>".repeat(Math.min(7, d.cards))}${d.cards > 7 ? `<b>+${d.cards - 7}</b>` : ""}</div>${d.traps ? `<span class="traps">${svg("counter")}${d.traps} trap${d.traps === 1 ? "" : "s"} set</span>` : ""}</div>`;
     }
-    const cards = p.hand.map((h, i) => { const k = CARD[h.id]; return `<button class="spell r-${k.rarity} ${h.why ? "off" : ""} ${sel && sel.i === i ? "sel" : ""} ${drawn >= 0 && i >= drawn ? "drawn" : ""}" data-spell="${i}" style="--el:${EL[h.id]}" aria-pressed="${!!(sel && sel.i === i)}" aria-label="${k.name}, ${h.cost} Tempo. ${X.esc(textOf(h.id))}"><em>${h.cost}</em>${svg(h.id)}<span>${k.name.replace(/(Counter|Reinforce)(?=[a-z])/, "$1<wbr>")}</span></button>`; }).join("");
-    return `<div class="sp-mine">${tempo(d, p.max)}<div class="spells">${cards}${"<i></i>".repeat(Math.max(0, 5 - p.hand.length))}</div><div class="sp-say">${say(s)}</div></div>`;
+    const mines = p.free ? p.hand.filter(h => h.id === "mine").length : 0, held = p.hand.length - Math.max(0, mines - 1);        // (mines lie in one pile)
+    const cards = p.hand.map((h, i) => { const k = CARD[h.id], pile = p.free && h.id === "mine"; if (pile && i) return ""; return `<button class="spell r-${k.rarity} ${h.why ? "off" : ""} ${sel && sel.i === i ? "sel" : ""} ${(drawn >= 0 && i >= drawn) || (pile && newMine) ? "drawn" : ""}" data-spell="${i}" style="--el:${EL[h.id]}" aria-pressed="${!!(sel && sel.i === i)}" aria-label="${k.name}, ${pile ? `you hold ${mines}` : p.free ? "free" : `${h.cost} Tempo`}. ${X.esc(textOf(h.id))}">${pile ? `<em>${mines}</em>` : p.free ? "" : `<em>${h.cost}</em>`}${svg(h.id)}<span>${k.name.replace(/(Counter|Reinforce)(?=[a-z])/, "$1<wbr>")}</span></button>`; }).join("");
+    return `<div class="sp-mine">${tempo(d, p)}<div class="spells">${cards}${"<i></i>".repeat(Math.max(0, 5 - held))}</div><div class="sp-say">${say(s)}</div></div>`;
   }
   function say(s) {
     const p = s.spell, h = sel && p.hand[sel.i], bound = p.rules.filter(r => r.side === s.you).map(r => r.kind);
     if (!h) {
       const d = p.sides[s.you], my = s.turn === s.you && !s.result && s.ready;
-      const word = s.result ? "The game is over." : !s.ready ? "Your first cards. The game starts when both are here." : !my ? `A new card in ${d.draw === 1 ? "your next turn" : `${d.draw} turns`}.` : p.haste === s.you ? "Haste: you move twice this turn." : bound.includes("silence") ? "You are silenced: no card this turn." : bound.includes("ceasefire") ? "Ceasefire: you can't capture this turn." : bound.includes("frost") ? "Some of your pieces are frozen this turn." : d.played ? "Now make your move." : "Play a card first if you like, then move.";
+      const word = s.result ? "The game is over." : !s.ready ? "Your first cards. The game starts when both are here." : !my && d.mine ? `Your next Mine: ${d.mine === 1 ? "on your next turn" : `in ${d.mine} turns`}.` : !my ? `A new card in ${d.draw === 1 ? "your next turn" : `${d.draw} turns`}.` : p.haste === s.you ? "Haste: you move twice this turn." : bound.includes("silence") ? "You are silenced: no card this turn." : bound.includes("ceasefire") ? "Ceasefire: you can't capture this turn." : bound.includes("frost") ? "Some of your pieces are frozen this turn." : d.played ? "Now make your move." : newMine ? "You got a new Mine. Play a card if you like, then move." : "Play a card first if you like, then move.";
       return `<p>${word}</p>`;
     }
     const k = CARD[h.id], as = h.id === "mirror" && p.last ? CARD[p.last] : null;
@@ -87,7 +88,9 @@ window.PlaySpells = (() => {
     const fresh = !old || old.game !== s.game || !old.spell; if (fresh) { seen = s.spell.events.reduce((a, e) => Math.max(a, e.n), 0); look = null; sel = null; }
     if (sel && (sel.sent || sel.key !== keyOf(s) || s.result)) clear();
     if (look && (look.ply !== s.ply || s.result)) look = null;
-    drawn = !fresh && player(s) && s.spell.hand.length > old.spell.hand.length ? old.spell.hand.length : !fresh && player(s) && s.spell.events.some(e => e.n > seen && e.c === s.you && (e.as || e.id) === "recall" && !e.fizzled) ? old.spell.hand.length - 1 : -1;
+    const pile = x => x.spell.hand.filter(c => x.spell.free && c.id === "mine").length, more = fresh ? 0 : (s.spell.hand.length - pile(s)) - (old.spell.hand.length - pile(old));
+    if (fresh || s.ply !== old.ply) newMine = !fresh && player(s) && pile(s) > pile(old);
+    drawn = !fresh && player(s) && more > 0 ? s.spell.hand.length - more : !fresh && player(s) && s.spell.events.some(e => e.n > seen && e.c === s.you && (e.as || e.id) === "recall" && !e.fizzled) ? old.spell.hand.length - 1 : -1;
     if (drawn >= 0) { clearTimeout(before.t); before.t = setTimeout(() => { drawn = -1; }, 700); }
   }
   /** After it: the choice goes on, and what was just played is shown. */
@@ -140,21 +143,26 @@ window.PlaySpells = (() => {
   }
 
   // ------------------------------------------------ the lobby's small board
-  const SHOW = [["r1bqk2r/ppp2ppp/2n2n2/3pp3/1b1PP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 6", null],
+  const FIELD = [["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", null], [null, "mine", ["e5"]], ["rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", null],
+    ["rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", null], [null, "mine", ["e5"]], ["rnbqkbnr/pppp1ppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", null],
+    ["rnbqkbnr/pppp1ppp/8/8/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", null], [null, "mine", ["d4"]], ["rnbqkbnr/pp1p1ppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3", null],
+    ["rnbqkbnr/pp1p1ppp/8/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3", null], [null, "mine", ["d4"]], ["rnbqkbnr/pp1p1ppp/8/2p5/4P3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3", null]];
+  const CASTS = [["r1bqk2r/ppp2ppp/2n2n2/3pp3/1b1PP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 6", null],
     [null, "frost", ["f6"]], ["r1bqk2r/ppp2ppp/2n2n2/3Pp3/1b1P4/2N2N2/PPP2PPP/R1BQKB1R b KQkq - 0 6", null], [null, "blink", ["b4", "d6"]],
     ["r1bqk2r/ppp2ppp/2nb1n2/3Pp3/3P4/2N2N2/PPP2PPP/R1BQKB1R b KQkq - 0 6", null], ["r1bqk2r/ppp2ppp/3b1n2/3Pp3/1n1P4/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 1 7", null],
     [null, "sabotage", ["e5"]], ["r1bqk2r/ppp2ppp/3b1n2/3P4/1n1P4/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 1 7", null]];
-  function demo(host, PB, E) {
+  function demo(host, PB, E, v0) {
+    const SHOW = v0 === "mines" ? FIELD : CASTS;
     const bd = new PB.Board(host, { demo: true }); bd.speed = 320; let k = 0, t = 0, v = null; const tag = document.createElement("div"); tag.className = "sp-tag"; host.appendChild(tag);
     const step = () => {
       if (!host.isConnected) return; if (document.hidden) { t = setTimeout(step, 800); return; }
-      const [fen, id, sqs] = SHOW[k]; if (fen) { v = E.start("standard", fen).view(); bd.show(v, { animate: k > 0 }); tag.hidden = true; } else { bd.show({ ...v, marks: sqs.map(q => [q, id === "frost" ? "frost" : "aim", ""]) }); tag.innerHTML = `${svg(id)}${CARD[id].name}`; tag.style.setProperty("--el", EL[id]); tag.hidden = false; }
+      const [fen, id, sqs] = SHOW[k]; if (fen) { v = E.start("standard", fen).view(); bd.show(v, { animate: k > 0 }); tag.hidden = true; } else { bd.show({ ...v, marks: sqs.map(q => [q, id === "frost" || id === "mine" ? id : "aim", id === "mine" ? svg(id) : ""]) }); tag.innerHTML = `${svg(id)}${CARD[id].name}`; tag.style.setProperty("--el", EL[id]); tag.hidden = false; }
       k = (k + 1) % SHOW.length; t = setTimeout(step, fen ? (k === 0 ? 2200 : 1100) : 1300);
     };
     step(); return { stop: () => clearTimeout(t) };
   }
   /** Every card, for the rules beside the game. */
-  const book = () => `<h4>The cards</h4><ul class="sp-book">${Object.entries(CARD).filter(([id]) => id !== "timewarp").sort((a, b) => a[1].cost - b[1].cost).map(([id, c]) => `<li style="--el:${EL[id]}"><span>${svg(id)}</span><p><b>${c.name}</b><em>${c.cost}</em>${X.esc(textOf(id))}</p></li>`).join("")}</ul>`;
+  const book = free => `<h4>The cards</h4><ul class="sp-book">${Object.entries(CARD).filter(([id]) => id !== "timewarp" && !(free && ["channel", "siphon"].includes(id))).sort((a, b) => (free ? (b[0] === "mine") - (a[0] === "mine") : 0) || a[1].cost - b[1].cost).map(([id, c]) => `<li style="--el:${EL[id]}"><span>${svg(id)}</span><p><b>${c.name}</b>${free ? " " : `<em>${c.cost}</em>`}${X.esc(textOf(id))}</p></li>`).join("")}</ul>`;
 
   return { init(x) { X = x; }, hand, click, aim, marks, before, after, list, demo, book, refused, drop, get aiming() { return !!(sel && sel.aim); }, reset() { sel = null; look = null; seen = 0; } };
 })();

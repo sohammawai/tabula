@@ -304,12 +304,13 @@ def test_clock_with_haste_and_hourglass():
     assert 85_000 < r.left("w") <= 90_000
 
 
+@pytest.mark.parametrize("kind", [SP.SpellGame, SP.MineGame])
 @pytest.mark.parametrize("seed", range(12))
-def test_random_games(seed):
+def test_random_games(seed, kind):
     """Whole games with random cards: every position legal, every player with a move, nothing negative, nothing leaked."""
     rng = random.Random(seed)
     for _ in range(6):
-        g = SP.SpellGame(True, rng)
+        g = kind(True, rng)
         while not g.over and len(g.moves) < 160:
             me = g.turn(); P = g.sides[me]
             if rng.random() < .8:
@@ -336,7 +337,7 @@ def test_random_games(seed):
             assert g.b.king(True) is not None and g.b.king(False) is not None and not g.b.was_into_check()
             assert not g.b.pawns & (chess.BB_RANK_1 | chess.BB_RANK_8)
             for P in g.sides.values():
-                assert 0 <= P.tempo <= 6 and len(P.hand) <= 5
+                assert 0 <= P.tempo <= 6 and len(P.hand) - (P.hand.count("mine") if g.FREE else 0) <= g.HOLD
             assert len(g.by) == len(g.moves) == len(g.sans)
             for r in g.rules:
                 assert r["sq"] is None or g.b.piece_at(r["sq"])
@@ -350,6 +351,38 @@ def test_random_games(seed):
             if k in jumps:
                 b = chess.Board(jumps[k])
         assert b.fen() == g.b.fen()
+
+
+def test_minefield():
+    """A Mine to begin with and after every two moves, for both, for the whole game; no Tempo and no limit."""
+    g = SP.MineGame(False, random.Random(3))
+    shuffle = ("h2h3", "h7h6", "h3h4", "h6h5", "a2a3", "a7a6", "a3a4", "a6a5", "g2g3", "g7g6", "g3g4", "g6g5", "f2f3", "f7f6", "f3f4", "f6f5")
+    had = {"w": [], "b": []}
+    for u in shuffle:
+        me = g.turn(); had[me].append(g.sides[me].hand.count("mine"))
+        told = g.view(me)["spell"]["sides"][me]["mine"]
+        g.push(u)
+        assert told == (2 if len(had[me]) % 2 else 1) and g.view(me)["spell"]["free"]
+    assert had == {"w": [1, 1, 2, 2, 3, 3, 4, 4], "b": [1, 1, 2, 2, 3, 3, 4, 4]}
+    P = g.sides["w"]
+    assert len(P.hand) - P.hand.count("mine") == 4 and not {"channel", "siphon"} & set(P.hand)
+    # every card is free, and there may be any number of mines
+    P.hand, P.tempo = ["mine"] * 5 + ["banish"], 0
+    for sq, w, b in (("a6", "b2b3", "e7e6"), ("b6", "c2c3", "d7d6"), ("c6", "d2d3", "c7c5"), ("d5", "e2e3", "b7b6")):
+        cast(g, "mine", sq=sq); g.push(w); g.push(b)
+    assert g.b.piece_at(chess.B6) is None                       # (b7-b6 stepped on one)
+    assert len(g.view("w")["spell"]["mines"]) == 3 and g.view("b")["spell"]["mines"] == [] and g.view("b")["spell"]["sides"]["w"]["traps"] == 3
+    assert g.why_not("w", "banish") is None and all(c["cost"] == 0 for c in g.view("w")["spell"]["hand"])
+    had = P.tempo; cast(g, "banish", sq="b8"); assert P.tempo == had and g.b.piece_at(chess.B8) is None
+    assert g.why_not("w", "mine") == "One card a turn."
+    g.push("c1b2"); g.push("d6d5"); assert g.b.piece_at(chess.D5) is None and g.events[-1]["boom"]
+    # only for two people, no take-backs, a rematch is the same game
+    with pytest.raises(ValueError):
+        ONL.Room("bot", "mines", None, "w", "A")
+    room = ONL.Room("friend", "mines", [300, 3], "w", "A")
+    assert type(room.game) is SP.MineGame and room.game.vid == "mines"
+    with pytest.raises(ValueError, match="take-backs"):
+        room.ask("w", "takeback")
 
 
 def test_over_the_wire_from_the_lobby(site):  # noqa: F811
