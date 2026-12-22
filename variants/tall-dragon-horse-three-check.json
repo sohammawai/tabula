@@ -1,0 +1,38 @@
+{
+ "w": 8,
+ "h": 10,
+ "setup": "rnbakbnv/pppppppp/......../......../......../......../......../......../PPPP.PPP/RNBAKBNV",
+ "win": {
+  "mate": true,
+  "checks": 3
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": false,
+  "promo": "AVRBN"
+ },
+ "holes": [],
+ "name": "Tall Dragon horse Three-check",
+ "desc": "8 x 10 board. Fairy pieces: Archbishop, Dragon horse. Checkmate wins. So does giving check 3 times. Pawns move one step at a time. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 31,
+  "draw": 2,
+  "black": 27,
+  "avg_plies": 68.2,
+  "branch": 30.7,
+  "ends": {
+   "gave the last check": 55,
+   "repetition": 2,
+   "checkmate": 3
+  },
+  "errors": 0,
+  "white_pct": 53.3,
+  "draw_pct": 3.3,
+  "stalled_pct": 3.3,
+  "skill": 100.0
+ },
+ "balance": 93.4,
+ "made": "2026-12-14",
+ "id": "tall-dragon-horse-three-check"
+}

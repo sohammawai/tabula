@@ -1,0 +1,65 @@
+{
+ "w": 10,
+ "h": 8,
+ "setup": "nbkecarqbr/pppppppppp/........../....#.##../..##.#..../........../PPP..PPPPP/NBKECARQFR",
+ "win": {
+  "mate": true,
+  "checks": 3
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": true,
+  "promo": "QCARBN"
+ },
+ "holes": [
+  [
+   5,
+   3
+  ],
+  [
+   4,
+   4
+  ],
+  [
+   7,
+   4
+  ],
+  [
+   2,
+   3
+  ],
+  [
+   3,
+   3
+  ],
+  [
+   6,
+   4
+  ]
+ ],
+ "name": "Holey Grand Chancellor Three-check",
+ "desc": "10 x 8 board with blocked squares. Fairy pieces: Archbishop, Chancellor, Zebra, Ferz. Checkmate wins. So does giving check 3 times. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 26,
+  "draw": 8,
+  "black": 26,
+  "avg_plies": 91.3,
+  "branch": 32.1,
+  "ends": {
+   "gave the last check": 43,
+   "move limit": 4,
+   "no progress": 2,
+   "checkmate": 9,
+   "repetition": 2
+  },
+  "errors": 0,
+  "white_pct": 50.0,
+  "draw_pct": 13.3,
+  "stalled_pct": 13.3,
+  "skill": 91.7
+ },
+ "balance": 97.2,
+ "made": "2026-12-14",
+ "id": "holey-grand-chancellor-three-check"
+}

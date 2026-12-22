@@ -1,0 +1,37 @@
+{
+ "w": 8,
+ "h": 8,
+ "setup": "vnbqkbmr/pppppppp/......../......../......../......../PPPPPPPP/VNBQKBMR",
+ "win": {
+  "mate": true
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": false,
+  "promo": "QVRMBN"
+ },
+ "holes": [],
+ "name": "Guard Crossing",
+ "desc": "8 x 8 board. Fairy pieces: Guard, Dragon horse. Checkmate wins. Pawns move one step at a time. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 27,
+  "draw": 6,
+  "black": 27,
+  "avg_plies": 105.5,
+  "branch": 23.4,
+  "ends": {
+   "checkmate": 54,
+   "move limit": 3,
+   "repetition": 3
+  },
+  "errors": 0,
+  "white_pct": 50.0,
+  "draw_pct": 10.0,
+  "stalled_pct": 10.0,
+  "skill": 100.0
+ },
+ "balance": 100.0,
+ "made": "2026-12-14",
+ "id": "guard-crossing"
+}

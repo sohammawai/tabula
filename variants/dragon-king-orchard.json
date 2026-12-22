@@ -1,0 +1,37 @@
+{
+ "w": 8,
+ "h": 8,
+ "setup": "rnbgkenr/pppppppp/......../......../......../......../PPPP.PPP/RNBGKENR",
+ "win": {
+  "mate": true
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": false,
+  "promo": "GRBNE"
+ },
+ "holes": [],
+ "name": "Dragon king Orchard",
+ "desc": "8 x 8 board. Fairy pieces: Zebra, Dragon king. Checkmate wins. Pawns move one step at a time. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 26,
+  "draw": 7,
+  "black": 27,
+  "avg_plies": 97.5,
+  "branch": 22.6,
+  "ends": {
+   "repetition": 3,
+   "checkmate": 53,
+   "no progress": 4
+  },
+  "errors": 0,
+  "white_pct": 49.2,
+  "draw_pct": 11.7,
+  "stalled_pct": 11.7,
+  "skill": 100.0
+ },
+ "balance": 97.0,
+ "made": "2026-12-14",
+ "id": "dragon-king-orchard"
+}

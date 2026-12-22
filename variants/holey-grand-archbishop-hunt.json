@@ -1,0 +1,57 @@
+{
+ "w": 10,
+ "h": 8,
+ "setup": "rnbqknnrac/pppppppppp/........../..#...#.../...#...#../........../PPPPPPPPPP/RNBQKNNRAC",
+ "win": {
+  "mate": true,
+  "extinct": "Q"
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": true,
+  "promo": "QCARBN"
+ },
+ "holes": [
+  [
+   2,
+   4
+  ],
+  [
+   7,
+   3
+  ],
+  [
+   3,
+   3
+  ],
+  [
+   6,
+   4
+  ]
+ ],
+ "name": "Holey Grand Archbishop Hunt",
+ "desc": "10 x 8 board with blocked squares. Fairy pieces: Archbishop, Chancellor. Checkmate wins. Lose your last queen and you lose the game. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 27,
+  "draw": 5,
+  "black": 28,
+  "avg_plies": 66.7,
+  "branch": 34.3,
+  "ends": {
+   "wiped out a piece type": 35,
+   "checkmate": 20,
+   "repetition": 2,
+   "move limit": 1,
+   "no progress": 2
+  },
+  "errors": 0,
+  "white_pct": 49.2,
+  "draw_pct": 8.3,
+  "stalled_pct": 8.3,
+  "skill": 91.7
+ },
+ "balance": 98.4,
+ "made": "2026-12-14",
+ "id": "holey-grand-archbishop-hunt"
+}

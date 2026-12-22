@@ -1,0 +1,37 @@
+{
+ "w": 6,
+ "h": 6,
+ "setup": "hhglkr/pppppp/....../....../PPPPPP/BHGLKR",
+ "win": {
+  "mate": false,
+  "regicide": true
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": true,
+  "promo": "GRHBL"
+ },
+ "holes": [],
+ "name": "Tiny Dragon king Regicide",
+ "desc": "6 x 6 board. Fairy pieces: Nightrider, Camel, Dragon king. Capture the enemy king to win. There is no check: a king can walk into attack. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 27,
+  "draw": 1,
+  "black": 32,
+  "avg_plies": 25.2,
+  "branch": 18.4,
+  "ends": {
+   "the king was taken": 59,
+   "repetition": 1
+  },
+  "errors": 0,
+  "white_pct": 45.8,
+  "draw_pct": 1.7,
+  "stalled_pct": 1.7,
+  "skill": 66.7
+ },
+ "balance": 91.6,
+ "made": "2026-12-14",
+ "id": "tiny-dragon-king-regicide"
+}

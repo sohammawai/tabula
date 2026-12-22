@@ -1,0 +1,38 @@
+{
+ "w": 8,
+ "h": 8,
+ "setup": "rnlqkbmr/pppppppp/......../......../......../......../P.PPPPPP/RNLQKBMR",
+ "win": {
+  "mate": true,
+  "race": true
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": true,
+  "promo": "QRMBNL"
+ },
+ "holes": [],
+ "name": "Camel Race",
+ "desc": "8 x 8 board. Fairy pieces: Camel, Guard. Checkmate wins. So does walking your king to the far rank. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 33,
+  "draw": 1,
+  "black": 26,
+  "avg_plies": 66.8,
+  "branch": 25.4,
+  "ends": {
+   "checkmate": 46,
+   "reached the far rank": 13,
+   "repetition": 1
+  },
+  "errors": 0,
+  "white_pct": 55.8,
+  "draw_pct": 1.7,
+  "stalled_pct": 1.7,
+  "skill": 75.0
+ },
+ "balance": 88.4,
+ "made": "2026-12-14",
+ "id": "camel-race"
+}

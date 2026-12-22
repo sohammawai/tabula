@@ -1,0 +1,43 @@
+{
+ "w": 9,
+ "h": 9,
+ "setup": "rnbqkcbnr/ppppppppp/........./........./........./........./........./PPPPPPPPP/RNBQKCBYR",
+ "win": {
+  "mate": true,
+  "hill": [
+   [
+    4,
+    4
+   ]
+  ]
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": true,
+  "promo": "QCRBNY"
+ },
+ "holes": [],
+ "name": "Great Chancellor Hill",
+ "desc": "9 x 9 board. Fairy pieces: Chancellor, Alfil. Checkmate wins. So does walking your king onto one of the centre squares. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 26,
+  "draw": 5,
+  "black": 29,
+  "avg_plies": 75.4,
+  "branch": 30.6,
+  "ends": {
+   "reached the hill": 19,
+   "checkmate": 36,
+   "repetition": 5
+  },
+  "errors": 0,
+  "white_pct": 47.5,
+  "draw_pct": 8.3,
+  "stalled_pct": 8.3,
+  "skill": 91.7
+ },
+ "balance": 95.0,
+ "made": "2026-12-14",
+ "id": "great-chancellor-hill"
+}

@@ -1,0 +1,38 @@
+{
+ "w": 8,
+ "h": 8,
+ "setup": "qnnkbhbc/pppppppp/......../......../......../......../PPPPPPPP/QNNKBHBR",
+ "win": {
+  "mate": true
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": true,
+  "promo": "QCRHBN"
+ },
+ "holes": [],
+ "name": "Nightrider Gambit",
+ "desc": "8 x 8 board. Fairy pieces: Chancellor, Nightrider. Checkmate wins. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 26,
+  "draw": 5,
+  "black": 29,
+  "avg_plies": 66.0,
+  "branch": 27.0,
+  "ends": {
+   "checkmate": 55,
+   "repetition": 2,
+   "move limit": 2,
+   "no progress": 1
+  },
+  "errors": 0,
+  "white_pct": 47.5,
+  "draw_pct": 8.3,
+  "stalled_pct": 8.3,
+  "skill": 95.8
+ },
+ "balance": 95.0,
+ "made": "2026-12-14",
+ "id": "nightrider-gambit"
+}

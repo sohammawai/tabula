@@ -1,0 +1,38 @@
+{
+ "w": 8,
+ "h": 10,
+ "setup": "bnknlqrr/pppppppp/......../......../......../......../......../......../PPPPPP.P/BNKNLQRR",
+ "win": {
+  "mate": false,
+  "regicide": true
+ },
+ "rules": {
+  "stalemate": "draw",
+  "double_step": true,
+  "promo": "QRBNL"
+ },
+ "holes": [],
+ "name": "Tall Camel Regicide",
+ "desc": "8 x 10 board. Fairy pieces: Camel. Capture the enemy king to win. There is no check: a king can walk into attack. No castling and no en passant.",
+ "stats": {
+  "games": 60,
+  "white": 29,
+  "draw": 6,
+  "black": 25,
+  "avg_plies": 121.7,
+  "branch": 32.4,
+  "ends": {
+   "the king was taken": 54,
+   "move limit": 3,
+   "repetition": 3
+  },
+  "errors": 0,
+  "white_pct": 53.3,
+  "draw_pct": 10.0,
+  "stalled_pct": 10.0,
+  "skill": 100.0
+ },
+ "balance": 93.4,
+ "made": "2026-12-14",
+ "id": "tall-camel-regicide"
+}
