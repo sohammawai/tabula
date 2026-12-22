@@ -21,7 +21,7 @@
   // Performance rating: the rating at which your expected score against these opponents equals the
   // score you made (found by bisection). Needs a mixed result; all wins or all losses only bound it.
   function estimate() {
-    const games = myGames().filter(g => LEVELS[g.level] && LEVELS[g.level].elo).map(g => ({ opp: LEVELS[g.level].elo, s: scoreOf(g) }));
+    const games = myGames().filter(g => !g.tour && LEVELS[g.level] && LEVELS[g.level].elo).map(g => ({ opp: LEVELS[g.level].elo, s: scoreOf(g) }));
     const n = games.length, pts = games.reduce((a, g) => a + g.s, 0);
     if (!n) return { n: 0 };
     const top = Math.max(...games.map(g => g.opp)), low = Math.min(...games.map(g => g.opp));

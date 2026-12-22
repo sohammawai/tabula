@@ -45,7 +45,7 @@
   });
 
   // ---------------------------------------------------------------- the gallery
-  const sheet = T.makeSheet("brilliantSheet", "Brilliant moves", "wide gallery");
+  const sheet = T.makeSheet("brilliantSheet", "Puzzles", "wide gallery");
   let filter = "todo";
   // Settings: which puzzles (all, the bots' or your own) and in what order
   function fromSource(b) { const src = T.S.puzzleSource; return src === "bots" ? b.by !== "You" : src === "you" ? b.by === "You" : true; }

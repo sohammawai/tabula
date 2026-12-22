@@ -559,12 +559,13 @@ var Chess = function(fen) {
       if (piece.type === PAWN) {
         /* single square, non-capturing */
         var square = i + PAWN_OFFSETS[us][0]
-        if (board[square] == null) {
+        /* (Tabula: a pawn may stand on any rank, so the square ahead can be off the board) */
+        if (!(square & 0x88) && board[square] == null) {
           add_move(board, moves, i, square, BITS.NORMAL)
 
-          /* double square */
+          /* double square: from the second rank, or (positions set up by hand, as in Horde) from the first */
           var square = i + PAWN_OFFSETS[us][1]
-          if (second_rank[us] === rank(i) && board[square] == null) {
+          if ((second_rank[us] === rank(i) || (us === WHITE ? RANK_1 : RANK_8) === rank(i)) && !(square & 0x88) && board[square] == null) {
             add_move(board, moves, i, square, BITS.BIG_PAWN)
           }
         }
@@ -607,7 +608,7 @@ var Chess = function(fen) {
     /* check for castling if: a) we're generating all moves, or b) we're doing
      * single square move generation on the king's square
      */
-    if (!single_square || last_sq === kings[us]) {
+    if (kings[us] !== EMPTY && (!single_square || last_sq === kings[us])) {   /* (Tabula: a side may have no king) */
       /* king-side castling */
       if (castling[us] & BITS.KSIDE_CASTLE) {
         var castling_from = kings[us]
@@ -766,7 +767,19 @@ var Chess = function(fen) {
   }
 
   function king_attacked(color) {
+    if (kings[color] === EMPTY) return false      /* Tabula: a side without a king can't be in check */
     return attacked(swap_color(color), kings[color])
+  }
+
+  /* Tabula: a side without a king loses when all its pieces are captured */
+  function wiped_out(color) {
+    color = color || turn
+    if (kings[color] !== EMPTY) return false
+    for (var i = SQUARES.a8; i <= SQUARES.h1; i++) {
+      if (i & 0x88) { i += 7; continue }
+      if (board[i] && board[i].color === color) return false
+    }
+    return true
   }
 
   function in_check() {
@@ -774,11 +787,11 @@ var Chess = function(fen) {
   }
 
   function in_checkmate() {
-    return in_check() && generate_moves().length === 0
+    return wiped_out() || (in_check() && generate_moves().length === 0)
   }
 
   function in_stalemate() {
-    return !in_check() && generate_moves().length === 0
+    return !in_check() && !wiped_out() && generate_moves().length === 0
   }
 
   function insufficient_material() {
@@ -786,6 +799,8 @@ var Chess = function(fen) {
     var bishops = []
     var num_pieces = 0
     var sq_color = 0
+    /* Tabula: with a side kingless the game is decided by capturing everything, not by mate */
+    if (kings.w === EMPTY || kings.b === EMPTY) return false
 
     for (var i = SQUARES.a8; i <= SQUARES.h1; i++) {
       sq_color = (sq_color + 1) % 2
@@ -1240,6 +1255,8 @@ var Chess = function(fen) {
     /* ---- Tabula fast API (added to upstream chess.js 0.10.3) ----------
        raw legal moves without SAN, make/undo without re-validation, and
        direct state access, for a search that visits thousands of nodes. */
+    wiped_out: function (color) { return wiped_out(color) },
+    kingless: function (color) { return kings[color || turn] === EMPTY },
     fast_moves: function () { return generate_moves({ legal: true }) },
     fast_make: function (m) { make_move(m) },
     fast_undo: function () { undo_move() },

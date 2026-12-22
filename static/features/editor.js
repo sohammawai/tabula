@@ -29,18 +29,25 @@
     }
     return `${rows.join("/")} ${turn} ${castling()} - 0 1`;
   }
+  // a side with no king: how that side wins and loses
+  function kinglessNote(fen) {
+    const b = fen.split(" ")[0], none = [!b.includes("K") && "White", !b.includes("k") && "Black"].filter(Boolean);
+    if (!none.length) return "";
+    return ` ${none.join(" and ")} ${none.length > 1 ? "have" : "has"} no king: ${none.length > 1 ? "they" : "it"} can't be checked, and a side without a king loses when all its pieces are captured.`;
+  }
   // null if the position can be played, else what is wrong with it
   function problem(fen) {
     const b = fen.split(" ")[0], n = ch => (b.match(new RegExp(ch, "g")) || []).length;
-    if (n("K") !== 1 || n("k") !== 1) return "Each side needs exactly one king.";
-    if (/[pP]/.test(b.split("/")[0]) || /[pP]/.test(b.split("/")[7])) return "Pawns cannot stand on the first or last rank.";
-    if (n("P") > 8 || n("p") > 8) return "A side cannot have more than eight pawns.";
+    // Any position can be played: a side may have no king (it then can't be checked, and loses when all its pieces are
+    // captured), pawns may stand anywhere and in any number.
+    if (n("K") > 1 || n("k") > 1) return "A side can have at most one king.";
+    if (!/[a-z]/.test(b) || !/[A-Z]/.test(b)) return "Each side needs at least one piece.";
     const v = new Chess().validate_fen(fen);
     if (!v.valid) return "That is not a position chess allows.";
     const parts = fen.split(" "); parts[1] = parts[1] === "w" ? "b" : "w"; parts[2] = "-";
     try { if (new Chess(parts.join(" ")).in_check()) return `${parts[1] === "w" ? "White" : "Black"} is in check but it is not their move.`; } catch (e) { return "That is not a position chess allows."; }
     const c = new Chess(fen);
-    if (c.game_over()) return c.in_checkmate() ? "This position is already checkmate." : "This position is already a draw.";
+    if (c.game_over()) return c.in_checkmate() ? (c.wiped_out() ? "The side to move has no pieces left." : "This position is already checkmate.") : "This position is already a draw.";
     return null;
   }
   // the starting position with one piece removed for the side giving odds
@@ -74,7 +81,7 @@
         `<div><div class="glabel">The piece</div><div class="chips" data-o="piece">${Object.entries(names).map(([k, l]) => `<button data-v="${k}" class="${odds.piece === k ? "on" : ""}">${l[0].toUpperCase() + l.slice(1)}</button>`).join("")}</div></div>` +
         `<div><div class="glabel">You play</div><div class="chips" data-o="color">${[["w", "White"], ["b", "Black"]].map(([k, l]) => `<button data-v="${k}" class="${odds.color === k ? "on" : ""}">${l}</button>`).join("")}</div></div>` +
         botSelect() + `<button class="btn big primary" id="oddsGo">Play: ${odds.who === "bot" ? esc(LEVELS[level].name) + " without " + names[odds.piece] : "you without " + names[odds.piece]}</button>` +
-        `<p class="tip">Odds games are saved in your history but do not count for the ladder.</p></div></div>`;
+        `<p class="tip">Odds games are kept in Your games but do not count for the ladder.</p></div></div>`;
       return;
     }
     const fen = toFen(), bad = problem(fen);
@@ -85,7 +92,7 @@
       `<div class="chips" data-ed="turn">${[["w", "White to move"], ["b", "Black to move"]].map(([k, l]) => `<button data-v="${k}" class="${turn === k ? "on" : ""}">${l}</button>`).join("")}</div>` +
       `<div class="ed-row"><button class="btn small" data-ed="start">Starting position</button><button class="btn small" data-ed="clear">Clear</button><button class="btn small" data-ed="flip">Flip</button><button class="btn small" data-ed="current">Copy the board</button></div>` +
       `<label class="ed-fen"><span>FEN</span><input id="edFen" type="text" value="${esc(fen)}" spellcheck="false" autocomplete="off"></label>` +
-      `<p class="ed-msg ${bad ? "no" : "ok"}">${bad ? esc(bad) : "This position can be played. Castling is allowed wherever a king and rook stand on their starting squares."}</p>` +
+      `<p class="ed-msg ${bad ? "no" : "ok"}">${bad ? esc(bad) : "This position can be played. Castling is allowed wherever a king and rook stand on their starting squares." + kinglessNote(fen)}</p>` +
       botSelect() +
       `<div class="ed-row"><button class="btn big" data-ed="analyse" ${bad ? "disabled" : ""}>Analyse</button><button class="btn big primary" data-ed="play" ${bad ? "disabled" : ""}>Play as ${turn === "w" ? "White" : "Black"}</button><button class="btn big" data-ed="playother" ${bad ? "disabled" : ""}>Play as ${turn === "w" ? "Black" : "White"}</button></div></div></div>`;
   }

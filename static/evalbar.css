@@ -111,3 +111,27 @@
 .evalcard .ec-brill b { margin-left: auto; color: #ffad45; }
 @media (max-width: 720px) { .evalbrilltag { display: none; } }
 @media (prefers-reduced-motion: reduce) { .evalbrill, .evalbrilltag { transition: none; } }
+
+/* ---------------------------------------------------------------- the number, bigger and always readable
+   It is a pill riding on the dividing edge, outside the bar (so it is never cut off), in the colours of the side
+   that is better: white with dark figures when White is better, dark with white figures when Black is, gold for
+   a forced mate, grey when it is level. The sign is shown (+ White, − Black). */
+.boardrow { --evw: 32px; }
+.evalbar { width: var(--evw); }
+.boardrow > .evaltext { position: absolute; left: calc(var(--evw) / 2); right: auto; top: auto; z-index: 6;
+  bottom: clamp(13px, calc(var(--e, .5) * 100%), calc(100% - 13px)); transform: translate(-50%, 50%);
+  min-width: 38px; padding: 5px 8px; border-radius: 999px; text-align: center; white-space: nowrap; pointer-events: none;
+  font-size: 14.5px; line-height: 1; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
+  background: #F5F7FB; color: #111521; box-shadow: 0 0 0 1px rgba(0, 0, 0, .28), 0 3px 12px rgba(0, 0, 0, .45);
+  transition: background .25s, color .25s, box-shadow .25s; }
+.boardrow > .evaltext.blk { background: #141824; color: #F5F7FB; box-shadow: 0 0 0 1px rgba(255, 255, 255, .3), 0 3px 12px rgba(0, 0, 0, .5); }
+.boardrow > .evaltext.even { background: #9AA3B5; color: #0E1220; }
+.boardrow > .evaltext.mate { background: #FFC44D; color: #2A1A00; box-shadow: 0 0 0 1px rgba(0, 0, 0, .3), 0 0 16px rgba(255, 196, 77, .55); }
+.evalbar.off ~ .evaltext, body.drill .boardrow > .evaltext { display: none; }
+.evalcard { left: calc(var(--evw) + 10px); }
+:root[data-theme="light"] .boardrow > .evaltext:not(.blk):not(.mate):not(.even) { box-shadow: 0 0 0 1px rgba(0, 0, 0, .35), 0 3px 10px rgba(0, 0, 0, .25); }
+@media (max-width: 720px) {
+  .boardrow { --evw: 22px; }
+  .boardrow > .evaltext { font-size: 11.5px; min-width: 30px; padding: 4px 5px; bottom: clamp(10px, calc(var(--e, .5) * 100%), calc(100% - 10px)); }
+}
+@media (prefers-reduced-motion: reduce) { .boardrow > .evaltext { transition: none; } }

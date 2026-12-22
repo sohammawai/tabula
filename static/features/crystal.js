@@ -13,7 +13,7 @@ const T = window.Tabula;
 if (T) {
   const { $, S } = T;
   const board = $("#board"), layer = $("#pieces");
-  const MAXP = 34;
+  const MAXP = 64;                 // every square can hold a piece (positions set up by hand, Horde)
 
   const FRAG = /* glsl */ `
 precision highp float;
@@ -158,7 +158,7 @@ void main() {
       uni.uBox.value.set(Math.max(0.66 * k, 0.475 * ps + 0.03), -Math.max(1.02 * k * se / 0.766, 1.53 * ps * ce + 0.03), Math.max(0.66 * k * se / 0.766, 0.4 * ps * se + 0.03), 0.475 * ps);
     }
     function config() {
-      const q = QUAL[S.gfxQuality] || QUAL.high, dpr = devicePixelRatio || 1, px = S.px || {};
+      const q = QUAL[T.gfxOwn ? T.gfxOwn("gfxQuality") : S.gfxQuality] || QUAL.high, dpr = devicePixelRatio || 1, px = S.px || {};
       setCrystal(uni, px); view(px);
       uni.uSteps.value = q[0]; uni.uInner.value = q[1]; uni.uShSteps.value = S.gfxShadows === "off" ? 0 : q[2];
       const ground = S.gfxShadows !== "off" && S.pieceShadow !== false;
@@ -256,7 +256,7 @@ void main() {
     }
     new MutationObserver(() => wake(300)).observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
     for (const ev of ["transitionrun", "transitionend", "animationstart", "animationend"]) layer.addEventListener(ev, () => wake(ev.endsWith("end") ? 80 : 900));
-    addEventListener("pointermove", () => { if (on && T.lamp) wake(320); }, { passive: true });
+    addEventListener("pointermove", () => { if (on && T.lamp && !document.querySelector(".carddraft, #conquest:not([hidden]), .sheet-wrap:not([hidden])")) wake(320); }, { passive: true });
     new ResizeObserver(() => { ratio = 0; wake(200); }).observe(board);
     // the twelve pictures follow the glass settings too, a moment after the last change (a slider sends many)
     let spriteTimer = 0;

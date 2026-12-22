@@ -249,3 +249,45 @@ body.hide-material .player .captured .adv { display: none !important; }
 .ownset img { width: 40px; height: 40px; object-fit: contain; }
 #botsSheet .sheetbody, .mb-form { grid-template-columns: minmax(0, 1fr); }
 .qs-preset { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--sep); background: var(--surface2); color: inherit; font: inherit; font-size: 13.5px; }
+
+/* Settings > Brilliant moves: the presets and the move checker */
+.st-ctl .st-note { flex-basis: 100%; margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.st-ctl .st-note b { color: var(--text); }
+.st-ctl .lnk { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; }
+.st-bcheck { flex-basis: 100%; list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; line-height: 1.4; }
+.st-bcheck li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; align-items: start; }
+.st-bcheck li i { font-style: normal; font-weight: 800; text-align: center; }
+.st-bcheck li.ok i { color: var(--c-best, #1BAA6B); }
+.st-bcheck li.no i { color: var(--c-blunder, #E03A3A); }
+.st-bcheck li.no { color: var(--text); }
+.st-bcheck li.ok { color: var(--muted); }
+/* Settings, Presets & backup: modes, undo, a file waiting to be applied */
+.st-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; width: 100%; }
+.st-mode { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--sep); background: var(--surface2); }
+.st-mode.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--sep)); }
+.st-mode b { font-size: 14px; font-weight: 700; }
+.st-mode p { margin: 0 0 4px; font-size: 12.5px; line-height: 1.45; color: var(--muted); flex: 1; }
+.st-mode .acts { display: flex; align-items: center; gap: 8px; }
+.st-mode .acts button { padding: 3px 12px; font-size: 12.5px; border-radius: 6px; border: 1px solid var(--sep); background: var(--surface); color: inherit; cursor: pointer; }
+.st-mode .acts button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.st-mode .acts button:disabled { opacity: .6; cursor: default; }
+.st-mode .acts small { color: var(--muted); font-size: 12px; }
+.st-undo { flex: 1; min-width: 0; font-size: 13px; }
+.st-undo.muted { color: var(--muted); }
+.st-import { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--accent) 60%, var(--sep)); width: 100%; }
+.st-import b { font-size: 13.5px; }
+.st-import p { margin: 4px 0 8px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+/* Settings, Voices */
+.st-vb { width: 100%; }
+.st-vb-state { margin: 0 0 8px; font-size: 13px; line-height: 1.45; }
+.st-vb-state.ok { color: var(--good, #3aa76d); }
+.st-vb-state.off { color: var(--muted); }
+.st-vbroles { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 8px 10px; align-items: center; width: 100%; }
+.st-vbroles label { font-size: 13px; }
+.st-vbroles select { min-width: 0; width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--sep); background: var(--surface); color: inherit; font: inherit; font-size: 13px; }
+@media (max-width: 560px) { .st-vbroles { grid-template-columns: 1fr max-content; } .st-vbroles label { grid-column: 1 / -1; } }
+
+/* Watch: a clock */
+#watchTc { margin-bottom: 8px; align-items: center; }
+#watchTc .wtcc { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; }
+#watchTc .wtcc input { width: 64px; margin-left: 6px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--sep); background: var(--surface); color: inherit; }

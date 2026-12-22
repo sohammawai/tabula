@@ -27,8 +27,8 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
   /* move classification colours */
   --c-brilliant: #1A9BF0; --c-great: #5B8BB4;
-  --c-best: #1BAA6B; --c-excellent: #57B34F; --c-good: #8BA65A; --c-book: #A88865;
-  --c-inaccuracy: #E6B800; --c-mistake: #F0861C; --c-blunder: #E03A3A;
+  --c-best: #1BAA6B; --c-excellent: #57B34F; --c-good: #8BA65A; --c-book: #A88865; --c-obvious: #8E95A1;
+  --c-inaccuracy: #E6B800; --c-mistake: #F0861C; --c-miss: #EE5D82; --c-blunder: #E03A3A;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -172,7 +172,8 @@ body.zen .app { --board: calc(min(calc(100vh - 170px), calc(100vw - 80px), 980px
   box-shadow: var(--shadow-lg); touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .squares { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
-  background: #08183A; /* deep blue "water", seen only under squares lifted by a brilliant-move wave */ }
+  background: #08183A; /* deep blue "water", seen only under squares lifted by a brilliant-move wave */
+  isolation: isolate; /* squares lifted by the wave stay under the pieces and the wave's light */ }
 .sq { position: relative; background: var(--sq-light); }
 .sq.d { background: var(--sq-dark); }
 .sq::before { content: ""; position: absolute; inset: 0; background: transparent; }
@@ -281,6 +282,7 @@ body.zen .app { --board: calc(min(calc(100vh - 170px), calc(100vw - 80px), 980px
 .moves .m:hover { background: var(--fill2); }
 .moves .m:hover { background: var(--fill2); }
 .moves .m.cur { background: var(--accent); color: #fff; }
+.moves .m.obv:not(.cur) { color: var(--muted); }   /* an obvious, correct move: grey */
 .moves .m .fig { width: 15px; height: 15px; margin-right: -1px; }
 .moves .m .ann { min-width: 15px; padding: 0 2px; height: 15px; border-radius: 8px; font-size: 9px; letter-spacing: -0.5px; font-weight: 800; color: #fff; display: grid; place-items: center; margin-left: auto; flex: none; }
 .moves .empty { grid-column: 1 / -1; color: var(--faint); padding: 14px; text-align: center; font-size: 13px; }
@@ -379,9 +381,9 @@ table.counts tr:last-child td { border-bottom: 0; }
 .tog input:checked + i::after { transform: translateX(17px); }
 
 /* ---------- sheets */
-.sheet-wrap { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(0,0,0,0.32); animation: fadebg .18s ease-out; padding: 16px; overflow: auto; }
+.sheet-wrap { position: fixed; inset: 0; z-index: 100; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; background: rgba(0,0,0,0.32); animation: fadebg .18s ease-out; padding: 16px; overflow: auto; }
 @keyframes fadebg { from { opacity: 0; } to { opacity: 1; } }
-.sheet { width: min(440px, 100%); border-radius: 20px; padding: 22px; display: grid; gap: 13px; background: var(--surface); box-shadow: var(--shadow-lg); animation: sheetin .3s cubic-bezier(.2,.9,.25,1.05); }
+.sheet { width: min(440px, 100%); border-radius: 20px; padding: 22px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; background: var(--surface); box-shadow: var(--shadow-lg); animation: sheetin .3s cubic-bezier(.2,.9,.25,1.05); }
 .sheet.wide { width: min(600px, 100%); }
 .sheet.small { width: min(380px, 100%); }
 .sheet.center { text-align: center; }
@@ -469,6 +471,7 @@ table.counts tr:last-child td { border-bottom: 0; }
 .colorpick button.on { background: var(--accent); color: #fff; border-color: transparent; }
 .colorpick svg { width: 46px; height: 46px; }
 .sheetbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+@media (max-width: 460px) { .sheetbtns:not(.three) { display: flex; flex-wrap: wrap; } .sheetbtns:not(.three) > .btn { flex: 1 1 auto; min-width: 110px; } .sheetbtns .btn.big { padding-inline: 14px; } }
 .sheetbtns.three { grid-template-columns: 1fr 1fr 1fr; }
 .trophy { font-size: 40px; line-height: 1; }
 .result { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
@@ -962,3 +965,58 @@ body.bflash .board { animation: rimsurge 1.9s cubic-bezier(.2,.7,.2,1) both; }
 .oc-stats .bril b { color: #fff; }
 @media (max-width: 960px) { .toolbar { margin-left: 0; } }
 @media (max-width: 480px) { .oc-score { font-size: 40px; } #overSheet .result { font-size: 34px; } .oc-side b { font-size: 17px; } }
+
+/* the brilliant ripple travelling through the squares (app.js waterRipple): every square's tile is lit and moved per frame */
+.ripple-burst.water .w { position: absolute; width: 12.5%; height: 12.5%; z-index: 1; will-change: transform, background; }
+.ripple-burst.water .dim { animation-duration: 1.6s; }
+.ripple-burst.water.blocks .origin { z-index: 20; }
+.ripple-burst.water.blocks .flash { z-index: 21; }
+.ripple-burst.water.blocks .drop { z-index: 22; }
+.ripple-burst.out { opacity: 0; transition: opacity .25s; }
+/* the premove queue's order (app.js drawArrows) */
+.arrows .pm-n circle { fill: #E04848; stroke: #fff; stroke-width: 3; }
+.arrows .pm-n text { fill: #fff; font: 800 19px/1 system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+/* analysis labels that are still settling (app.js analysisClassify): a spinning ring; a change of mind flips the badge
+   and shows what it was for a moment */
+.badge.prov::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent;
+  border-top-color: rgba(255, 255, 255, .9); border-right-color: rgba(255, 255, 255, .35); animation: provspin .9s linear infinite; }
+@keyframes provspin { to { transform: rotate(1turn); } }
+.badge.flip { animation: badgeflip .6s cubic-bezier(.3, 1.3, .5, 1) both; }
+@keyframes badgeflip { 0% { rotate: y 90deg; scale: .8; } 100% { rotate: y 0deg; scale: 1; } }
+.badge-was { position: absolute; right: 78%; top: 50%; width: 62%; height: 62%; border-radius: 50%; display: grid; place-items: center;
+  font-style: normal; font-size: 70%; color: #fff; border: 1.5px solid #fff; opacity: .85; transform: translateY(-50%);
+  text-decoration: line-through; animation: wasfade 2.5s ease-out forwards; }
+@keyframes wasfade { 0%, 60% { opacity: .9; } 100% { opacity: 0; } }
+.moves .ann.prov { opacity: .55; outline: 1.5px dashed currentColor; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .badge.prov::after, .badge.flip { animation: none; } }
+
+/* ---------------------------------------------------------------- names and clocks beside the board (Settings, Layout) */
+@media (min-width: 1100px) {
+  body.pside .app { --pcol: 216px; --reserve: calc(158px * var(--ui));
+    --board: calc(min(calc(100vh - var(--reserve)), calc(100vw - var(--panel-w) * var(--ui) - 130px - var(--pcol) * var(--ui) - 14px), 1400px) * var(--scale)); }
+  body.pside .app.tb-panel { --reserve: calc(92px * var(--ui)); }
+  body.pside.cardgame .app { --reserve: calc(158px * var(--ui) + 154px); }
+  body.pside.cardgame .app.tb-panel { --reserve: calc(92px * var(--ui) + 154px); }
+  body.pside .stage { grid-template-columns: calc(var(--pcol) * var(--ui)) auto; grid-template-rows: auto 1fr auto auto auto; column-gap: 14px; row-gap: 8px;
+    grid-template-areas: "ptop board" ". board" "pbot board" ". tray" ". tool"; }
+  body.pside #playerTop { grid-area: ptop; align-self: start; margin-top: 9px; }
+  body.pside #playerBottom { grid-area: pbot; align-self: end; margin-bottom: 9px; }
+  body.pside .boardrow { grid-area: board; }
+  body.pside #cardTray { grid-area: tray; }
+  body.pside .stage > .toolbar { grid-area: tool; }
+  /* each player a card: picture and name, what it says, its captures, its clock */
+  body.pside .player { width: var(--pcol); margin-left: 0; padding: 12px; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px 10px; align-items: center;
+    background: var(--surface); box-shadow: inset 0 0 0 1px var(--sep); border-radius: 14px; min-height: 0; box-sizing: border-box; }
+  body.pside .player > .avatar { grid-column: 1; }
+  body.pside .player > .pinfo { grid-column: 2; }
+  body.pside .player > :not(.avatar):not(.pinfo) { grid-column: 1 / -1; }
+  body.pside .player .pname { flex-wrap: wrap; row-gap: 3px; }
+  body.pside .player .psub { white-space: normal; }
+  body.pside .player .say { max-width: none; justify-self: start; }
+  body.pside .player .captured { min-height: 18px; flex-wrap: wrap; }
+  body.pside .player .clock { min-width: 0; width: 100%; box-sizing: border-box; text-align: center; font-size: 30px; padding: 8px 10px; }
+  body.pside #playerBottom .clock { grid-row: 1; }
+  body.pside #playerBottom > .avatar, body.pside #playerBottom > .pinfo { grid-row: 2; }
+  body.pside .player .foecards { padding: 0; justify-content: space-between; }
+  body.pside #cardTray { margin-left: 34px; }
+}

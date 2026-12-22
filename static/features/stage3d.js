@@ -96,7 +96,10 @@ if (T) {
   }
 
   // a canvas that knows when it can be seen
-  function visible(el) { return el && el.isConnected && !el.closest("[hidden]") && document.visibilityState === "visible"; }
+  // covered: a sheet, the card draft or the war table is open over it, so nothing behind needs drawing (the GPU goes to
+  // what you are using: picking cards stays instant)
+  const covered = el => Array.from(document.querySelectorAll(".carddraft, #conquest:not([hidden]), .sheet-wrap:not([hidden])")).some(c => !(el && c.contains(el)));
+  function visible(el) { return el && el.isConnected && !el.closest("[hidden]") && document.visibilityState === "visible" && !covered(el); }
 
   // ---------------------------------------------------------------- small shared pieces of light
   // a soft round sprite, for dust in the lamp's beam and sparks
@@ -288,7 +291,7 @@ void main() {
   };
   const TONES = { warm: [1, 0.88, 0.72], neutral: [1, 0.97, 0.93], cool: [0.78, 0.88, 1], moon: [0.62, 0.74, 1], ember: [1, 0.66, 0.42] };
   function graphics() {
-    const q = { ...(QUALITY[S.gfxQuality] || QUALITY.high) }, dpr = devicePixelRatio || 1;
+    const q = { ...(QUALITY[T.gfxOwn ? T.gfxOwn("gfxQuality") : S.gfxQuality] || QUALITY.high) }, dpr = devicePixelRatio || 1;
     // resolution of the finished (still) image, as a multiple of the screen's own pixels
     const res = { native: 1, "1.5": 1.5, "2": 2, half: 0.6 }[S.gfxRes];
     q.still = (res || q.still) * (res ? dpr : Math.min(dpr, 1));
@@ -299,7 +302,8 @@ void main() {
     if (S.gfxAO === "on") q.ao = Math.max(q.ao, 5); else if (S.gfxAO === "off") q.ao = 0;
     q.haze = S.gfxHaze === false ? 0 : 1;
     q.fog = (+S.gfxFog || 100) / 100;
-    q.fps = S.gfxFps === "30" ? 30 : S.gfxFps === "120" ? 120 : 60;
+    const fpsSet = T.gfxOwn ? T.gfxOwn("gfxFps") : S.gfxFps;   // Settings > Performance may cap it
+    q.fps = fpsSet === "30" ? 30 : fpsSet === "120" ? 120 : 60;
     const tone = S.lampTone === "custom" && /^#[0-9a-f]{6}$/i.test(S.lampColour || "") ? new THREE.Color(S.lampColour) : new THREE.Color(...(TONES[S.lampTone] || TONES.warm));
     q.lampCol = tone; q.lampPow = (+S.lampPower || 100) / 100;
     return q;
@@ -346,6 +350,7 @@ void main() {
     const ndc = new THREE.Vector2(0.3, 0.1), lean = new THREE.Vector2(0.3, 0.1), REST_LEAN = new THREE.Vector2(0.3, 0.1), ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
     let lastMove = 0;
     addEventListener("pointermove", e => {
+      if (covered(cv)) return;
       if (!visible(cv) || orbMode() === "still" || (e.target && e.target.closest && e.target.closest(".studio"))) return;
       const b = cv.getBoundingClientRect();
       ndc.set(THREE.MathUtils.clamp(((e.clientX - b.left) / b.width) * 2 - 1, -1, 1), THREE.MathUtils.clamp(-((e.clientY - b.top) / b.height) * 2 + 1, -1, 1));
@@ -360,7 +365,7 @@ void main() {
     function config() {
       G = graphics();
       uni.uRefl.value = G.refl ? 1 : 0; uni.uReflSteps.value = G.reflSteps; uni.uShSteps.value = G.shSteps; uni.uSoft.value = G.soft;
-      uni.uInner.value = { low: 14, medium: 22, high: 30, ultra: 44 }[S.gfxQuality] || 30;
+      uni.uInner.value = { low: 14, medium: 22, high: 30, ultra: 44 }[T.gfxOwn ? T.gfxOwn("gfxQuality") : S.gfxQuality] || 30;
       uni.uAO.value = G.ao; uni.uFog.value = G.fog; uni.uLampCol.value.copy(G.lampCol); uni.uLampPow.value = G.lampPow;
       // Settings > Home scene (colours as plain 0-1 values, the floor in linear light, as the shader was tuned)
       const px = S.px || {}, n = (v, d) => (Number.isFinite(+v) ? +v : d);
@@ -424,6 +429,7 @@ void main() {
     }
     function wake() { if (!raf && visible(cv) && on()) raf = requestAnimationFrame(frame); }
     new MutationObserver(wake).observe(home, { attributes: true, attributeFilter: ["hidden", "class"] });
+    new MutationObserver(() => { if (!covered(cv)) { sharp = false; wake(); } }).observe(document.body, { childList: true, attributes: true, attributeFilter: ["class"] });
     document.addEventListener("visibilitychange", wake);
     new ResizeObserver(() => { w = 0; sharp = false; wake(); }).observe(cv);
     config();

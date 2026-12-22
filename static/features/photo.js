@@ -229,11 +229,16 @@
     if (at("e", 8) === "bK") { if (at("h", 8) === "bR") cas += "k"; if (at("a", 8) === "bR") cas += "q"; }
     return `${rows.join("/")} ${turn} ${cas || "-"} - 0 1`;
   }
+  function kinglessNote(f) {
+    const place = f.split(" ")[0], none = [!place.includes("K") && "White", !place.includes("k") && "Black"].filter(Boolean);
+    return none.length ? `<br>${none.join(" and ")} ${none.length > 1 ? "have" : "has"} no king: a side without a king can't be checked, and loses when all its pieces are captured.` : "";
+  }
   function problems(f) {
     const place = f.split(" ")[0], count = ch => [...place].filter(x => x === ch).length, out = [];
-    if (count("K") !== 1 || count("k") !== 1) out.push("each side needs exactly one king");
-    const ranks = place.split("/");
-    if (/[pP]/.test(ranks[0]) || /[pP]/.test(ranks[7])) out.push("a pawn is on the first or last rank");
+    // Any position is fine: a side may have no king (it can't be checked, and loses when all its pieces are captured),
+    // and pawns may stand anywhere.
+    if (count("K") > 1 || count("k") > 1) out.push("a side can have at most one king");
+    if (![...place].some(x => /[a-z]/.test(x)) || ![...place].some(x => /[A-Z]/.test(x))) out.push("each side needs at least one piece");
     const c = new (window.Chess)(); const v = c.validate_fen(f);
     if (!out.length && !v.valid) out.push(v.error);
     if (!out.length) { c.load(f); const opp = new (window.Chess)(f.replace(/ [wb] /, turn === "w" ? " b " : " w ")); if (opp.in_check()) out.push(`the side not to move (${turn === "w" ? "Black" : "White"}) is in check: change who is to move`); }
@@ -250,7 +255,8 @@
     // (the preview is drawn the way the picture is, so its squares are in the picture's order)
     if (result) $$(".ph-board .mini-board i", B).forEach((el, i) => el.classList.toggle("unsure", result.conf[i] < 0.8));
     $(".ph-stat", B).innerHTML = !result ? "" : `Read ${pieces} piece${pieces === 1 ? "" : "s"}` + (unsure ? `. <b>${unsure} square${unsure === 1 ? "" : "s"} unsure</b> (outlined): check them, and fix any mistake in the editor.` : ".") +
-      (probs.length ? `<br><span class="ph-bad">Not a legal position yet: ${esc(probs[0])}.</span>` : "");
+      (probs.length ? `<br><span class="ph-bad">Not a legal position yet: ${esc(probs[0])}.</span>` : "") +
+      (f && !probs.length ? kinglessNote(f) : "");
     B.querySelectorAll("[data-bottom]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.bottom === bottom)));
     B.querySelectorAll("[data-turn]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turn === turn)));
     $("[data-ph=analyse]", B).disabled = !f || probs.length > 0;

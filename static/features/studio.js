@@ -17,9 +17,10 @@
 
   // ---------------------------------------------------------------- what "the look" is
   const LOOK_KEYS = ["px", "accent", "board", "boardL", "boardD", "texture", "frame", "corners", "hl", "font", "ui", "pieceScale",
-                     "lampTone", "lampColour", "lampPower", "light", "bg", "skin", "theme", "pieces", "revealColour", "fx", "anim", "gfxBurst", "gfxKings", "crystalLive", "coordStyle", "dotStyle"];
+                     "lampTone", "lampColour", "lampPower", "light", "bg", "skin", "room", "theme", "pieces", "revealColour", "fx", "anim", "gfxBurst", "gfxKings", "crystalLive", "coordStyle", "dotStyle"];
   const lookNow = () => Object.fromEntries(LOOK_KEYS.map(k => [k, clone(S[k])]));
-  const BASE = () => ({ skin: "prism", theme: "dark", pieces: "prism", board: "prism", texture: "auto", bg: "midnight", accent: "", px: clone(T.DEF.px), hl: clone(T.DEF.hl) });
+  // (a crystal look is the Crystal room in other colours; with the older Prism look on, it is that look in other colours)
+  const BASE = () => ({ skin: S.skin === "prism" ? "prism" : "hall", room: "crystal", theme: "dark", pieces: "prism", board: "prism", texture: "auto", bg: "midnight", accent: "", px: clone(T.DEF.px), hl: clone(T.DEF.hl) });
   const mat = name => ((ST.MATERIALS || []).find(m => m.name === name) || { v: {} }).v;
   // built-in looks: each is the standard Prism look with these changes (so switching between them is clean)
   const LOOKS = [
@@ -34,7 +35,7 @@
   ];
   // a code holds only what differs from standard, so everything it leaves out goes back to standard
   function fromCode(o) { const base = Object.fromEntries(LOOK_KEYS.map(k => [k, clone(T.DEF[k])])); for (const [k, v] of Object.entries(o)) base[k] = v && typeof v === "object" ? { ...base[k], ...v } : v; return base; }
-  function full(s) { const o = BASE(); for (const [k, v] of Object.entries(s || {})) o[k] = k === "px" || k === "hl" ? { ...o[k], ...clone(v) } : clone(v); return o; }
+  function full(s) { const o = BASE(); for (const [k, v] of Object.entries(s || {})) o[k] = k === "px" || k === "hl" ? { ...o[k], ...clone(v) } : clone(v); if (o.skin === "hall") o.accent = s && s.px ? o.px.glow : ""; return o; }
   function matches(o) {
     for (const [k, v] of Object.entries(o)) {
       if (v && typeof v === "object") { for (const [kk, vv] of Object.entries(v)) if (!same(S[k] && S[k][kk], vv)) return false; }
@@ -141,6 +142,15 @@
     ] },
   ];
   const TAB = Object.fromEntries(TABS.map(t => [t.id, t]));
+  // The rooms have no glass surfaces, halo or Home orb: there these tabs hold what does change the screen
+  const inRoom = () => root.dataset.skin === "hall";
+  const ROOM_GROUPS = {
+    pieces: () => [["Set", ["pieces"]], ["On the squares", ["pieceScale", ...(S.pieces === "prism" ? ["px.shadow", "px.caustic", "px.angle", "crystalLive"] : ["pieceShadow"])]], ...(S.pieces === "prism" ? TAB.pieces.groups.slice(0, 4) : [])],
+    board: () => [["Squares", ["sx:boards", "sx:squares", "texture"]], ["Size and frame", ["size", "frame", "corners", "coordStyle"]], TAB.board.groups[2]],
+    ui: () => [["Where things are", ["players", "toolbar", "side", "panel"]], ["Menu", ["railNames", "railHover"]], ["Words", ["font", "ui"]], ["Colour", ["accent"]], ["Around the board", ["evalbar", "liveLines", "toastPlace"]]],
+    light: () => [["Lamp", ["light", "lampTone", "lampColour", "lampPower"]], ["Moments", ["gfxBurst", "gfxKings", "revealColour"]], ["Motion", ["fx", "anim"]]],
+  };
+  const groupsOf = t => (inRoom() && ROOM_GROUPS[t.id] ? ROOM_GROUPS[t.id]() : t.groups || []);
 
   // controls only this panel has: a strip of every board, and the two square colours of the current one
   const cssColour = c => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) return hex6(c, "#888888"); const [r, g, b] = m[1].split(",").map(Number); return "#" + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase(); };
@@ -186,6 +196,7 @@
   const note = (text, act, label) => `<div class="sx-note"><p>${esc(text)}</p>${act ? `<button class="btn small" data-act="${act}">${esc(label)}</button>` : ""}</div>`;
   const prismOn = () => root.dataset.skin === "prism" && root.dataset.theme === "dark";
   function notes(id) {
+    if (inRoom() && id !== "home") return "";
     if (id === "pieces") {
       if (S.pieces !== "prism") return note("These change the crystal pieces, and another piece set is in use.", "use-crystal", "Use crystal pieces");
       if (T.crystal && T.crystal.software) return note("No graphics chip was found, so the pieces are drawn once as pictures. They still follow these settings, a moment after each change.");
@@ -199,7 +210,7 @@
     return "";
   }
   function groupsTab(tab) {
-    return notes(tab.id) + tab.groups.map(([title, keys]) => { const rows = keys.map(k => row(k, title)).join(""); return rows ? `<section class="sx-group"><h3>${esc(title)}</h3>${rows}</section>` : ""; }).join("");
+    return notes(tab.id) + groupsOf(tab).map(([title, keys]) => { const rows = keys.map(k => row(k, title)).join(""); return rows ? `<section class="sx-group"><h3>${esc(title)}</h3>${rows}</section>` : ""; }).join("");
   }
 
   // the Looks tab: whole looks, your own, and codes to share
@@ -213,7 +224,9 @@
   }
   function looksTab() {
     const mine = read(LKEY, []);
-    return `<section class="sx-group"><h3>Looks</h3><p class="sx-help">The pieces, board, colours and Home scene in one click. Change anything afterwards in the other tabs.</p>` +
+    const sh = T.shell, now = sh && sh.roomNow ? sh.roomNow() : "";
+    return (sh && sh.ROOMS ? `<section class="sx-group"><h3>Rooms</h3><p class="sx-help">The whole look in one click. ${S.roomBoard === false ? "Your board and pieces stay as they are." : "Its board and pieces come with it."}</p><div class="roomgrid sx-rooms">${Object.keys(sh.ROOMS).map(id => sh.roomCard(id, id === now)).join("")}</div></section>` : "") +
+      `<section class="sx-group"><h3>Crystal looks</h3><p class="sx-help">Glass pieces, with a board, colours and Home scene made for them.</p>` +
       `<div class="sx-looks">${LOOKS.map((L, i) => lookCard(full(L.s), L.name, `data-look="b${i}"`)).join("")}</div></section>` +
       `<section class="sx-group"><h3>Your looks</h3>` +
       (mine.length ? `<div class="sx-looks">${mine.map((L, i) => lookCard(L.s, L.name, `data-look="m${i}"`, `<button class="del" data-del="${i}" aria-label="Delete ${esc(L.name)}" title="Delete">${svg(IC.close)}</button>`)).join("")}</div>`
@@ -239,8 +252,10 @@
   const tabsEl = $(".sx-tabs", panel), body = $("#sxBody"), head = $(".sx-head", panel);
   ST.wire(body);
 
+  const tabsNow = () => TABS.filter(t => !(t.id === "home" && inRoom() && T.shell && T.shell.roomNow() !== "crystal"));      // (the Home scene is the crystal room's)
   function paintTabs() {
-    tabsEl.innerHTML = TABS.map(t => `<button role="tab" id="sxt-${t.id}" data-tab="${t.id}" aria-selected="${t.id === tab}" aria-controls="sxBody" tabindex="${t.id === tab ? 0 : -1}">${svg(IC[t.id])}<span>${esc(t.name)}</span></button>`).join("");
+    if (!tabsNow().some(t => t.id === tab)) tab = "looks";
+    tabsEl.innerHTML = tabsNow().map(t => `<button role="tab" id="sxt-${t.id}" data-tab="${t.id}" aria-selected="${t.id === tab}" aria-controls="sxBody" tabindex="${t.id === tab ? 0 : -1}">${svg(IC[t.id])}<span>${esc(t.name)}</span></button>`).join("");
     body.setAttribute("aria-labelledby", "sxt-" + tab);
   }
   function paintHead() {
@@ -291,7 +306,14 @@
   // ---------------------------------------------------------------- opening, closing, moving
   function place() {
     const p = read(UKEY, {});
-    if (matchMedia("(max-width: 720px)").matches || !Number.isFinite(p.x)) { panel.style.left = panel.style.top = ""; panel.classList.remove("moved"); return; }
+    panel.style.width = panel.style.maxHeight = "";
+    if (matchMedia("(max-width: 720px)").matches || !Number.isFinite(p.x)) {
+      panel.style.left = panel.style.top = ""; panel.classList.remove("moved");
+      // on the board: exactly over the panel of the game, so the whole board stays in view while it changes
+      const side = document.querySelector(".side"), r = side && side.offsetParent && !(T.home && T.home.visible()) ? side.getBoundingClientRect() : null;
+      if (r && r.width > 300 && innerWidth > 960) { Object.assign(panel.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", maxHeight: r.height + "px" }); panel.classList.add("moved"); }
+      return;
+    }
     const w = panel.offsetWidth || 372, x = Math.min(Math.max(8, p.x), innerWidth - w - 8), y = Math.min(Math.max(8, p.y), innerHeight - 120);
     Object.assign(panel.style, { left: x + "px", top: y + "px" }); panel.classList.add("moved");
   }
@@ -309,7 +331,8 @@
   function open(id) {
     if (ST.isOpen && ST.isOpen()) ST.close();
     opener = document.activeElement;
-    panel.hidden = false; panel.classList.toggle("min", !!read(UKEY, {}).min); place();
+    panel.hidden = false; panel.classList.toggle("min", !!read(UKEY, {}).min); place(); setTimeout(() => { if (!panel.hidden) place(); }, 380);      // (again once Home has faded and the board stands)
+   
     btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");
     if (id && TAB[id]) tab = id;
     homeFor(tab); paint(); fitPhone();
@@ -350,6 +373,7 @@
     const tb = t.closest("[data-tab]"); if (tb) { setTab(tb.dataset.tab); return; }
     const del = t.closest("[data-del]");
     if (del) { const mine = read(LKEY, []), i = +del.dataset.del, L = mine[i]; if (!L) return; mine.splice(i, 1); write(LKEY, mine); T.toast(`Deleted ${L.name}`, 1400); paint(); return; }
+    const rc = t.closest("[data-room-id]"); if (rc) { T.shell.room(rc.dataset.roomId, S.roomBoard !== false); paint(); return; }
     const lk = t.closest("[data-look]");
     if (lk) {
       const id = lk.dataset.look, i = +id.slice(1);
@@ -370,7 +394,7 @@
     else if (act === "all") { const sec = TAB[tab].sec; close(); ST.open(sec); }
     else if (act === "reset-tab") {
       if (!a.dataset.sure) { a.dataset.sure = "1"; a.textContent = "Sure? Click again"; setTimeout(() => { if (a.isConnected) { delete a.dataset.sure; a.textContent = "Reset this tab"; } }, 3000); return; }
-      const keys = new Set(TAB[tab].groups.flatMap(([, ks]) => ks.flatMap(k => { const it = itemOf(k); return it ? keysOf(it) : []; })));
+      const keys = new Set(groupsOf(TAB[tab]).flatMap(([, ks]) => ks.flatMap(k => { const it = itemOf(k); return it ? keysOf(it) : []; })));
       for (const k of keys) ST.set(k, clone(ST.defOf(k)));
       T.save(); ST.applyAll(); ST.repaint(); T.toast(`${TAB[tab].name}: back to standard`, 1500);
     }
