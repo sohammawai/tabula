@@ -463,9 +463,9 @@ def attach(app: FastAPI, stockfish=None, fairy=None, threads=lambda: 2):
         if what == "start":
             if not await _open_guest():
                 return JSONResponse({**_link(), "error": _GUEST["error"] or "The play server could not start."}, status_code=500)
-            _start_tunnel()
+            await asyncio.to_thread(_start_tunnel)
         elif what == "stop":
-            _stop_tunnel()
+            await asyncio.to_thread(_stop_tunnel)
         elif what == "install":
             _install()
         elif what != "status":
@@ -624,7 +624,9 @@ async def _open_guest() -> bool:
 
 
 # ---------------------------------------------------------------- the link: a Cloudflare quick tunnel to the friends' server
-_TUN = {"proc": None, "url": None, "since": 0.0, "used": 0.0, "up": False, "error": None, "log": [], "install": None}
+_TUN = {"proc": None, "url": None, "since": 0.0, "used": 0.0, "up": False, "error": None, "log": [], "install": None, "tries": 0}
+_TUN_LOCK = threading.RLock()
+TRIES, PATIENCE = 3, 25.0         # addresses to try, and the seconds each one gets to begin working
 
 
 def _cloudflared() -> Optional[str]:
@@ -637,23 +639,36 @@ def _cloudflared() -> Optional[str]:
 
 
 def _link() -> dict:
-    p = _TUN["proc"]
-    on = p is not None and p.poll() is None
-    # cloudflared names the address a few seconds before it answers there: the link is shown once it works
-    ready = on and _TUN["url"] and (_TUN["up"] or time.time() - _TUN["since"] > 20)
-    return {"url": _TUN["url"] if ready else None, "starting": on and not ready, "error": _TUN["error"], "cloudflared": bool(_cloudflared()), "install": _TUN["install"]}
+    with _TUN_LOCK:                                          # (never between one address and the next)
+        t = dict(_TUN)
+    on = t["proc"] is not None and t["proc"].poll() is None
+    # an address is shown only once it has answered (_watch): Cloudflare names it before it works, and sometimes it never does
+    ready = on and t["url"] and t["up"]
+    return {"url": t["url"] if ready else None, "starting": on and not ready, "again": t["tries"] > 1, "error": t["error"], "cloudflared": bool(_cloudflared()), "install": t["install"]}
 
 
 def _start_tunnel():
+    with _TUN_LOCK:
+        if _TUN["proc"] is not None and _TUN["proc"].poll() is None:
+            return
+        _TUN["tries"] = 0
+        _open_tunnel()
+
+
+def _tunnel_command() -> Optional[list]:
     exe = _cloudflared()
-    if not exe:
+    return [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{_GUEST['port'] or GUEST_PORT}"] if exe else None
+
+
+def _open_tunnel():
+    """One run of cloudflared, and so one new address (with _TUN_LOCK held)."""
+    cmd = _tunnel_command()
+    if not cmd:
         _TUN["error"] = "cloudflared isn't installed."
         return
-    if _TUN["proc"] is not None and _TUN["proc"].poll() is None:
-        return
-    _TUN.update(url=None, up=False, since=time.time(), error=None, log=[])
+    _TUN.update(proc=None, url=None, up=False, since=time.time(), error=None, log=[], tries=_TUN["tries"] + 1)
     try:
-        proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{_GUEST['port'] or GUEST_PORT}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, encoding="utf-8", errors="replace", bufsize=1, creationflags=0x08000000 if os.name == "nt" else 0)      # (no console window)
     except OSError as e:
         _TUN["error"] = f"cloudflared could not start: {e}"
@@ -662,30 +677,90 @@ def _start_tunnel():
 
     def read():
         for line in proc.stdout:
-            _TUN["log"] = (_TUN["log"] + [line.strip()])[-40:]
-            hit = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
-            if hit and not _TUN["url"] and "api.trycloudflare.com" not in hit.group(0):
-                _TUN.update(url=hit.group(0), error=None)
-            elif "Registered tunnel connection" in line:
-                _TUN["up"] = True
-            elif not _TUN["url"] and " ERR " in line:
-                _TUN["error"] = line.split(" ERR ", 1)[1].strip()[:200]
-        if _TUN["proc"] is proc:
-            _TUN["error"] = _TUN["error"] if not _TUN["url"] else "The connection to Cloudflare ended. Go online again for a new link."
-            _TUN["error"] = _TUN["error"] or "cloudflared stopped before it gave an address."
+            with _TUN_LOCK:
+                if _TUN["proc"] is not proc:
+                    continue
+                _TUN["log"] = (_TUN["log"] + [line.strip()])[-40:]
+                hit = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+                if hit and not _TUN["url"] and "api.trycloudflare.com" not in hit.group(0):
+                    _TUN.update(url=hit.group(0), error=None)
+                    threading.Thread(target=_watch, args=(proc, hit.group(0)), daemon=True).start()
+                elif not _TUN["url"] and " ERR " in line:
+                    _TUN["error"] = line.split(" ERR ", 1)[1].strip()[:200]
+        with _TUN_LOCK:
+            if _TUN["proc"] is proc:
+                _TUN["error"] = _TUN["error"] if not _TUN["url"] else "The connection to Cloudflare ended. Go online again for a new link."
+                _TUN["error"] = _TUN["error"] or "cloudflared stopped before it gave an address."
     threading.Thread(target=read, daemon=True).start()
 
 
-def _stop_tunnel():
-    p, _TUN["proc"] = _TUN["proc"], None
-    if p is not None and p.poll() is None:
+def _reach(host: str) -> bool:
+    """Whether the address works for a friend: Cloudflare passes it on to this computer, and its name has been published.
+    The name is asked for only then, and not through this computer's own DNS: that would remember "no such name" for a while."""
+    import http.client
+    import socket
+    import ssl
+    import urllib.request
+    ctx = ssl.create_default_context()
+    c = http.client.HTTPSConnection(host, timeout=8, context=ctx)
+    try:
+        c.sock = ctx.wrap_socket(socket.create_connection(("trycloudflare.com", 443), 8), server_hostname=host)
+        c.request("GET", "/play/info")
+        r = c.getresponse()
+        if r.status != 200 or json.loads(r.read()).get("where") != "guest":
+            return False
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return False
+    finally:
+        c.close()
+    try:
+        q = urllib.request.Request(f"https://1.1.1.1/dns-query?name={host}&type=A", headers={"Accept": "application/dns-json"})
+        with urllib.request.urlopen(q, timeout=8) as r:
+            return bool(json.loads(r.read()).get("Answer"))
+    except (OSError, ValueError):
+        return True                                          # (no answer to that question here: the way in itself works)
+
+
+def _watch(proc, url: str):
+    """Wait for a new address to work. One that never does is given up for another, a few times."""
+    end = time.monotonic() + PATIENCE
+    while time.monotonic() < end:
+        if _TUN["proc"] is not proc:
+            return
+        if _reach(url.split("//", 1)[1]):
+            with _TUN_LOCK:
+                if _TUN["proc"] is proc:
+                    _TUN["up"] = True
+            return
+        time.sleep(1.5)
+    with _TUN_LOCK:
+        if _TUN["proc"] is not proc or proc.poll() is not None:
+            return
+        print(f"[play] {url} never answered (try {_TUN['tries']} of {TRIES})")
+        _TUN["proc"] = None
+        _end(proc)
+        if _TUN["tries"] < TRIES:
+            _open_tunnel()
+        else:
+            _TUN.update(url=None, up=False, error=f"Cloudflare gave {TRIES} addresses and none of them works. Its free links seem to be out of order right now, and nothing is wrong on this computer. Try again later.")
+
+
+def _end(p):
+    if p.poll() is None:
         with contextlib.suppress(Exception):
             p.terminate()
             p.wait(timeout=5)
         if p.poll() is None:
             with contextlib.suppress(Exception):
                 p.kill()
-    _TUN.update(url=None, up=False, error=None)
+
+
+def _stop_tunnel():
+    with _TUN_LOCK:
+        p, _TUN["proc"] = _TUN["proc"], None
+        if p is not None:
+            _end(p)
+        _TUN.update(url=None, up=False, error=None, tries=0)
 
 
 atexit.register(_stop_tunnel)
