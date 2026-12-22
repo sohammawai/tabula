@@ -259,7 +259,7 @@
       bTint: "", bDepth: 100, bCore: "", bGlow: 7, bIrid: 24, bFrost: 0,
       ior: 150, disp: 100, shine: 100, spark: 100, shadow: 100, caustic: 100, angle: 50,
       glow: "", glow2: "", warm: "", turn: "", bg: "", stage: 100,
-      glass: "", glassA: 76, blur: 22, rims: 100, grain: 6, head: "unbounded", headW: 500, radius: 100,
+      glass: "", glassA: 76, blur: 22, rims: 100, grain: 6, head: "auto", headW: 500, radius: 100,
       sheen: 100, lines: 100, halo: 100, hud: true, sweep: true,
       orbSize: 100, orbHeight: 145, orbGlow: 100, orbMove: "mouse", gridA: "", gridB: "", grid: 100, gridW: 100,
       floor: "", floorK: 57, refl: 100, horizon: 100, studio: 100, lean: true, intro: true,
@@ -299,6 +299,7 @@
     if (S.panels) S.panels.moveInput = false;
     if (!had) S.hallPrev = null;
   }
+  if (!S.cleanV1) { if (S.px && S.px.head === "unbounded") S.px.head = "auto"; S.cleanV1 = 1; }      // the plain headline face in the rooms, once
   if (!PIECESETS[S.pieces]) S.pieces = "tabula";
   if (!LEVELS[S.level]) S.level = 8;
   if (!LEVELS[S.watchW]) S.watchW = 9;

@@ -1,7 +1,7 @@
 /* The big screen (/tv): a tournament hall's display board. */
 @font-face { font-family: "Unbounded"; font-style: normal; font-weight: 200 900; font-display: swap; src: url("/static/fonts/unbounded-latin-wght-normal.woff2") format("woff2"); }
 :root { --bg: #0E1512; --panel: #16201B; --line: #26332C; --text: #EEF2EC; --muted: #93A398; --gold: #D8B24A; --me: #2B5A47; --red: #E0533A;
-  --sq-l: #DCE3D3; --sq-d: #6E8C76; --font: "Segoe UI", Inter, Roboto, system-ui, sans-serif; --display: "Unbounded", "Segoe UI", sans-serif; }
+  --sq-l: #DCE3D3; --sq-d: #6E8C76; --font: "Segoe UI", Inter, Roboto, system-ui, sans-serif; --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: radial-gradient(120% 80% at 20% 0%, #15231C, var(--bg) 60%); color: var(--text); font-family: var(--font); }
 body { display: grid; grid-template-rows: auto minmax(0, 1fr); font-size: clamp(14px, 1.15vw, 22px); overflow: hidden; }

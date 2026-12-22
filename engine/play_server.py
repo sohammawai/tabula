@@ -44,7 +44,6 @@ GUEST_PORT = int(os.environ.get("TABULA_PUBLIC_PORT", "8765"))
 # the only files the page has (nothing else can be asked for by name)
 FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "icon.svg", "app.webmanifest")}
 FILES["pieces.js"] = os.path.join(STATIC, "pieces.js")
-FILES["unbounded.woff2"] = os.path.join(STATIC, "fonts", "unbounded-latin-wght-normal.woff2")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
 
 

@@ -13,7 +13,7 @@
   document.body.insertBefore(el, $(".app"));
 
   // ---------------------------------------------------------------- the data each block shows
-  const tcText = tc => (!tc || tc === "none" ? "no clock" : tc === "custom" ? "your own clock" : tc.replace("+", " + "));
+  const tcText = tc => (!tc || tc === "none" ? "No clock" : tc === "custom" ? "Your own clock" : tc.replace("+", " + "));
   const colourText = c => (c === "w" ? "as White" : c === "b" ? "as Black" : "either colour");
   function greeting() { const h = new Date().getHours(); return h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
   function inProgress() { const st = T.state(); return st.mode === "play" && st.hist.length > 0 && !st.over ? st : null; }
@@ -84,14 +84,14 @@
         <figcaption><div><b>Brilliant of the day</b><span>${d.item.fen.split(" ")[1] === "w" ? "White" : "Black"} to play${d.item.by ? `, from ${esc(d.item.by)}` : ""}</span></div><button class="btn small ${d.solved ? "" : "primary"}" data-h="${d.solved ? "replay" : "solve"}">${d.solved ? `Replay ${esc(d.item.san)}` : "Find it"}</button></figcaption>
       </figure>` : ""}
       <nav class="hm-modes" aria-label="Modes">${MODES_.filter(m => tileAt(m[0])).map(([t, n, h, a]) => `<button class="hm-mode" data-h="tile" data-t="${esc(t)}" style="--hue:${h}"><span class="hm-art" aria-hidden="true">${ART[a]}</span><b>${n}</b><em>${esc(tileSub(tileAt(t)) || SHORT[t])}</em></button>`).join("")}</nav>
-      <section class="hm-card hm-recent"><header><h3>Recent games</h3>${games.length ? '<button class="hc-link" data-h="history">All games</button>' : ""}</header>
+      <section class="hm-card hm-recent${games.length ? "" : " none"}"><header><h3>Recent games</h3>${games.length ? '<button class="hc-link" data-h="history">All games</button>' : ""}</header>
         ${games.length ? `<ul class="hg-list">${games.map((g, i) => {
           const r = resultOf(g), lv = g.kind === "watch" ? null : LEVELS[g.level], title = g.kind === "watch" ? `${esc((LEVELS[g.w] || {}).name || "?")} and ${esc((LEVELS[g.b] || {}).name || "?")}` : esc(T.oppName ? T.oppName(g) : (lv || { name: "Tabula" }).name);
           return `<li><button data-h="game" data-i="${i}">${lv ? T.botAvatar(lv) : '<span class="bav watch" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg></span>'}<span class="hg-t"><b>${title}</b><em>${esc(when(g.date))}${g.moves ? `, ${Math.ceil(g.moves.length / 2)} moves` : ""}</em></span><span class="hg-r ${r.cls}">${r.text}</span></button></li>`;
-        }).join("")}</ul>` : `<p class="hc-note">Your finished games will be listed here, ready to review.</p><button class="hc-link" data-h="watch">Watch two bots play</button>`}</section>
+        }).join("")}</ul>` : `<p class="hc-note">Your finished games will be listed here, ready to review.</p><button class="btn" data-h="watch">Watch two bots play</button>`}</section>
       <section class="hm-card hm-prog"><header><h3>Your progress</h3><button class="hc-link" data-h="progress">Details</button></header>
-        <p class="hm-num"><b>${esc(rating)}</b><span>${est.n ? `estimated from ${est.n} rated game${est.n === 1 ? "" : "s"}` : "no rating yet"}</span></p>
-        ${accs.length >= 2 ? `<div class="hr-acc">${spark(accs)}<span>Accuracy in your last ${accs.length} reviewed games, now ${accs[accs.length - 1].toFixed(1)}%</span></div>` : `<p class="hc-note">${esc(est.n ? ratingNote : "Beat or draw a rated bot (Minnow, Perch, Pike…) and your estimate appears here.")}</p>`}</section>
+        <p class="hm-num"><b>${est.n ? esc(rating) : "Unrated"}</b><span>${est.n ? `estimated from ${est.n} rated game${est.n === 1 ? "" : "s"}` : "Beat or draw a rated bot for an estimate"}</span></p>
+        ${accs.length >= 2 ? `<div class="hr-acc">${spark(accs)}<span>Accuracy in your last ${accs.length} reviewed games, now ${accs[accs.length - 1].toFixed(1)}%</span></div>` : (est.n ? `<p class="hc-note">${esc(ratingNote)}</p>` : "")}</section>
       <section class="hm-card hm-ladder"><header><h3>Bot ladder</h3><button class="hc-link" data-h="ladder">All rungs</button></header>
         ${rung && rung.done ? `<p class="hc-note">You have beaten every bot on it.</p>` : rung ? `<div class="hl-next">${T.botAvatar(LEVELS[rung.lvl])}<div><b>${esc(LEVELS[rung.lvl].name)}</b><span>Rung ${rung.n} of ${rung.of}${LEVELS[rung.lvl].elo ? `, about ${LEVELS[rung.lvl].elo}` : ""}</span></div></div>
         <div class="hl-bar" role="img" aria-label="${rung.n - 1} of ${rung.of} rungs cleared"><i style="width:${(100 * (rung.n - 1) / rung.of).toFixed(1)}%"></i></div>

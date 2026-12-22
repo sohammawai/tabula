@@ -8,8 +8,6 @@
 <title>Tabula Play</title>
 <link rel="icon" href="/play/f/icon.svg?v={v}" type="image/svg+xml">
 <link rel="manifest" href="/play/f/app.webmanifest?v={v}">
-<link rel="preload" href="/play/f/unbounded.woff2?v={v}" as="font" type="font/woff2" crossorigin>
-<style>@font-face { font-family: "Unbounded"; src: url("/play/f/unbounded.woff2?v={v}") format("woff2"); font-weight: 200 900; font-display: swap; }</style>
 <link rel="stylesheet" href="/play/f/online.css?v={v}">
 <script>/* the room before the first paint (online.js, ROOMS) */ try { const s = JSON.parse(localStorage.getItem("tabula.play.settings") || "{}"), a = JSON.parse(localStorage.getItem("tabula.settings.v3") || "null"), r = s.room && s.room !== "auto" ? s.room : a && a.skin === "hall" ? (a.theme === "light" ? "daylight" : a.room) : ""; if (r) document.documentElement.dataset.room = r; } catch (e) { /* private window */ }</script>
 </head>

@@ -129,7 +129,8 @@
     put("--px-sheen", pc("sheen", 100)); put("--px-lines", pc("lines", 100)); put("--px-radius", pc("radius", 100)); put("--px-pool", pc("pool", 100, 0.3, 3));
     const head = HEADS[px.head] || HEADS.unbounded;
     if (FONT_LINKS[px.head]) loadFont(px.head);
-    put("--headline", head[0]); put("--px-track", head[1] + "em"); put("--px-headw", String(Math.min(900, Math.max(100, Math.round(numOr(px.headW, 500))))));
+    if (HEADS[px.head] || root.dataset.skin === "prism") put("--headline", head[0]); else st.removeProperty("--headline");      // (automatic: each look has its own)
+    put("--px-track", head[1] + "em"); put("--px-headw", String(Math.min(900, Math.max(100, Math.round(numOr(px.headW, 500))))));
     root.dataset.pxHud = px.hud === false ? "off" : "on";
   }
   // outside coordinates: a frame of labels around the board
@@ -971,7 +972,7 @@
       rng("px.blur", "Glass blur", 0, 48, 1, v => v + " px", { kw: "frosted backdrop" }),
       rng("px.rims", "Spectrum lines", 0, 200, 5, pct, { help: "The thin rainbow along the top of panels.", kw: "rainbow hairline" }),
       rng("px.radius", "Roundness", 0, 250, 5, pct, { help: "Corners of panels, cards and buttons.", kw: "corners radius" }),
-      seg("px.head", "Headline font", [["unbounded", "Unbounded"], ["condensed", "Condensed"], ["serif", "Serif"], ["rounded", "Rounded"], ["mono", "Mono"], ["system", "System"]], { help: "The few big words: the Home title, sheet titles, results.", kw: "typeface title" }),
+      seg("px.head", "Headline font", [["auto", "Automatic"], ["unbounded", "Unbounded"], ["condensed", "Condensed"], ["serif", "Serif"], ["rounded", "Rounded"], ["mono", "Mono"], ["system", "System"]], { help: "The few big words: the Home title, sheet titles, results.", kw: "typeface title" }),
       rng("px.headW", "Headline weight", 200, 800, 100, v => ({ 200: "Thin", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Heavy" })[v] || String(v), { kw: "bold thin" }),
       rng("px.sheen", "Glass sheen on the squares", 0, 250, 5, pct, { help: "With the Prism glass texture." }),
       rng("px.lines", "Lines between squares", 0, 300, 5, pct, { help: "With the Prism glass texture.", kw: "grid" }),
