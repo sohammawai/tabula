@@ -287,7 +287,7 @@ def _desc(board, mv, before, after, src, pv=None):
 
 
 def budget(time_left: Optional[float] = None, inc: float = 0.0, movetime: Optional[float] = None,
-           nodes: Optional[int] = None, extra: float = 0.8):
+           nodes: Optional[int] = None, extra: float = 0.8, board=None, opp_left: Optional[float] = None):
     """(main search limit, verify_limit(k)). Mr. Brilliant thinks longer than the other bots:
     with a clock about 1/20 of his time plus most of the increment per move, and up to `extra` x
     that again, split over the candidate checks."""
@@ -295,8 +295,10 @@ def budget(time_left: Optional[float] = None, inc: float = 0.0, movetime: Option
         main = chess.engine.Limit(nodes=nodes)
         return main, (lambda k: chess.engine.Limit(nodes=max(50, int(nodes * extra / max(1, k)))))
     if movetime is None:
+        # the shared clock plan (engine/clockman.py), a little longer than the others: he checks sacrifices too
+        from engine import clockman as CM
         t = max(0.05, time_left or 10.0)
-        movetime = min(max(0.1, t / 20 + 0.8 * inc), t / 7)
+        movetime = min(max(0.1, CM.plan(t, inc, opp_left=opp_left, board=board, boost=1.25)["target"]), t / 7)
         extra = min(extra, (t / 16) / max(movetime, 1e-3))      # never spend more than ~1/16 of the clock on checks
     main = chess.engine.Limit(time=movetime)
     return main, (lambda k: chess.engine.Limit(time=max(0.05, movetime * extra / max(1, k))))
