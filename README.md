@@ -57,36 +57,65 @@ Linux and macOS work the same way: `python3 -m venv .venv && . .venv/bin/activat
 
 ## The web app
 
-`serve.bat` opens the app. Besides playing, analysing and reviewing games, the **Menu** (M) has:
+`serve.bat` opens the app.
+
+**Finding your way.** The menu is on the left: Home, Play, Analyse, Train, Modes, Watch and Games. Point at one (or click it) and
+its list opens beside it. Below them are Engines (how much of the computer Tabula may use, and the switch that stops it all), Sound,
+Search (Ctrl+K: type to go to any page, play any bot or change any setting) and Settings. Everything is also on one page: press M.
+
+**The table.** The board is as large as the window allows. Beside it is one panel: your opponent and their clock at the top, you
+and yours at the bottom, and between them four tabs.
+
+| Tab | |
+|---|---|
+| Moves | the game so far; while you analyse, the engine's lines (or Maia's move for a rating) above it |
+| Insight | everything that explains the position: threats, pressure, trails, Why this move, Future sight, the search tree |
+| Review | the whole game judged: accuracy, the graph, the moments that mattered |
+| Engine | who analyses and how hard |
+
+The buttons under the moves are yours to choose, and what is not there is one click away under **More**. Names and clocks can go
+beside or above the board, the buttons under it, the panel to the left (Settings, Layout). On a phone the menu is a bar along the
+bottom, and a phone on its side gets the same table as a computer.
+
+**Rooms.** Eight looks, each with its own colours, board and pieces: Midnight study, Billiard room, Fireside, Amethyst, Harbour,
+Graphite, Crystal (ray-traced glass) and Daylight. Choose one in Settings, Room and theme, or in **Customise** (the Menu, Sound and
+look), which stays open beside the board while you change the pieces, the board, the frame or the layout. The Play page follows.
+
+**Your games** (Games) lists every finished game with its last position, opening, result and accuracy: filter them, find one by
+opponent or opening, open it, or go straight to its review.
+
+Besides playing, analysing and reviewing games there is:
 
 | | |
 |---|---|
-| Brilliant moves | Every brilliant move played in the app is collected and becomes a puzzle: find the sacrifice. Solved ones can be saved as a picture. Starts with 17 moves found in test games and re-checked by Stockfish. |
-| Tournament | A round-robin between the bots you pick, live on the board, with standings, a crosstable and an arena leaderboard. |
+| Puzzles | Every brilliant move played in the app is collected and becomes a puzzle: find the sacrifice. Solved ones can be saved as a picture. Starts with 17 moves found in test games and re-checked by Stockfish. |
+| Bot tournament | A round-robin between the bots you pick, live on the board, with standings, a crosstable and an arena leaderboard. It can run on a real clock (1+0 to 5+3): both bots play it as they would against you, and a bot that runs out of time loses. |
 | Bot ladder | Beat each bot to open the next. Estimates your rating from results against the Elo-limited Stockfish bots. |
 | Progress | Accuracy over time, results by opponent, colour and opening, and the phase of the game where you lose most. |
 | Opening trainer | 53 main lines. The trainer plays one side, you find the other; missed moves come back until you know them. |
 | Board editor | Set up any legal position to analyse or play, or start an odds game with a piece removed. |
 
-**Settings** (the gear, or `,`) has every option in one place, with search, a live preview board,
-a Reset button per section, presets (built-in and your own) and an export / import file:
+**Settings** (or `,`) has every option in one place: one page at a time, with search, a live preview board, a reset for a page or
+for one setting, **What I changed** (only the settings that differ from the standard ones), presets and an export / import file:
 
 | Section | What you can change |
 |---|---|
 | Board | 28 boards, plain and textured (wood, marble, stone, linen, metal, glass, neon, 8-bit) or your own two colours; coordinates inside, outside, on every square or off; corners; frame |
 | Pieces | 15 sets drawn for Tabula (Classic, Wood, Maple, Marble, Royal, Sculpted, Glass, Neon, Flat, Pixel, Letters, …) or your own uploaded pictures; size, shadow, animation speed, effects, blindfold |
 | Highlights & arrows | every highlight colour, legal-move markers, each arrow colour and thickness, how many engine arrows |
-| Page | theme, accent colour, background (or your own picture), font, text size, compact mode |
-| Sound | volume, four sound packs, each sound on or off, low-time warning |
-| Moving pieces | drag, click or both; promotion; premove limit; threat mode; confirmations |
+| Room and theme | the room, accent colour, background (or your own picture), font, text size, compact mode |
+| Sound | volume, sound packs (Wooden board by default, Tournament, Marble), each sound on or off, low-time warning |
+| Moving pieces | drag, click or both; promotion; premoves (numbered arrows, Backspace takes the last back); threat mode; confirmations |
 | Games | increment or delay clocks; take-backs and hints allowed, limited or off; random book openings; what happens after a game |
-| Analysis & review | eval as pawns or win %, engine lines, review depth, the thresholds for every move class and the Brilliant rule |
-| Layout | panel width and side, toolbar, which panels show, the order of the Game tab |
+| Analysis & review | the evaluation bar (and the E key, or More, Evaluation bar, to turn it on or off mid-game), eval as pawns or win %, engine lines, review depth, the thresholds for every move class and the Brilliant rule |
+| Layout | where the names, clocks and buttons go, which buttons, panel width and side, what shows on the Moves tab and in which order, the menu |
 | Shortcuts | remap every key |
 
-**Your bots** (Menu) makes opponents: Stockfish at any Elo or Tabula's network, a sacrificial or defensive
+**Your bots** (Play) makes opponents: Stockfish at any Elo or Tabula's network, a sacrificial or defensive
 style, thinking time, an opening book, a personality, chattiness and a draw policy. **Watch** has time
-odds: give either bot ¼× to 8× its thinking time.
+odds: give either bot ¼× to 8× its thinking time. **Watch** can also run a timed match: pick a clock (1+0 to 15+10, or your own minutes and increment) on the Watch
+sheet and both bots play on it as they would against you, losing on time if the flag falls. With a clock, time odds change each
+bot's starting time instead (Settings, Games: *Watch: clock*, *Watch: a bot that runs out of time loses*).
 
 ### Signature bots and the Novelty hunter
 
@@ -95,13 +124,13 @@ the rating you set (1500 by default), and full-strength Stockfish checks every o
 plays the most human of the moves as good as the best. Once she is clearly ahead (72% winning chances by default)
 she plays with you: human moves that each cost at most a few points, never below the margin and never far below
 the best lead she has had in the game. If the lead slips, she plays Stockfish's moves until it is back. She takes
-forced mates at once. Her sheet (Menu → Tabby, or **Customise** in the bot picker) sets her name, her disguise,
+forced mates at once. Her page (Play, Tabby, or **Customise** in the bot picker) sets her name, her disguise,
 the margin, the risk per move, trading down and her voice, which is sweet, then sinister. In 32-game matches
 at 0.1 s a move (`scripts/cat_match.py`), she scored 47% against plain Stockfish (plain Stockfish in her seat:
 48%) with 24% of her moves her own. Against a human-like 1500 (Maia, sampled) she won 16 out of 16.
 
 **Nemesis** (`engine/nemesis.py`) is built from your games. Stockfish studies each of your moves in the games
-you finish against the bots: what it cost and what kind of position it was played in. **Menu → Nemesis** shows
+you finish against the bots: what it cost and what kind of position it was played in. **Play, Nemesis** shows
 the file it keeps on you:
 - your accuracy;
 - where you lose points, compared with what you lose in positions just as good or bad for you (only moves
@@ -120,7 +149,7 @@ moves into queenless positions (25% without targeting), at a cost of 0.1 points 
 70%, against 64.5% over 100 games for the same bot without targeting. That difference is within the noise at
 this sample size.
 
-**Novelty hunter** (Menu, `engine/novelty.py`) looks through every position of the 53 opening lines for sound
+**Novelty hunter** (Train, `engine/novelty.py`) looks through every position of the 53 opening lines for sound
 moves almost nobody plays. A move counts when it:
 - is within 2 points of the best move by Stockfish, confirmed by a longer search;
 - is played by at most 3% of players at any rating, according to Maia;
@@ -134,9 +163,567 @@ few minutes; `nightly.bat` runs a deep one overnight, together with a deeper Nem
 
 **Why this move?** (Y) explains the move on the board in a sentence: what it wins, stops or sets up,
 read from Stockfish's lines (`engine/explain.py`), next to what Tabula's network preferred before any
-search. After a game review, **the coach** writes a note for each key moment the same way.
+search. After a game review, **the coach** writes a note for each key moment the same way. It keeps to the label and the
+percentages the board already shows for the move, and follows them when a deeper look changes the label.
 
 The features live in `static/features/*.js`, on a small API that `static/app.js` exports as `window.Tabula`.
+
+### Move for a rating, and obvious moves
+
+The **Maia** chip on the analysis board has three settings; click it to go round them (or choose in Settings → Analysis & review → Maia):
+
+- **Maia only** (the default): the engines are off there. No Stockfish, Mr. Brilliant, Boa or evaluation bar; just Maia's move for a rating with its purple arrow, and the obvious-move labels. (Deep analysis shows Stockfish's lines and evaluation even so, while it is on.)
+- **Maia + engines**: both.
+- **Maia off**: just the engines. There is no Move for a rating, pressure gauge or Future sight, and nothing is asked of Maia. The human-like bots still play with Maia.
+
+On the analysis board, **Move for a rating** is always on: drag the rating (500 to 3000) and see the move a
+player of that rating would most likely play, its purple arrow on the board (drawn on top, thinner, when it is
+the engine's move too), the other moves they consider with their odds, and Stockfish's verdict on each. It is
+quick: the move appears from Maia's networks in a few hundredths of a second, Stockfish's verdicts follow from
+an engine of its own (so it never waits behind the analysis), and when you step back through a game the next
+position is ready before you press the arrow. The arrow in the card's corner folds it to just the move.
+
+How it stays fast (`engine/human.py`): Maia runs in a helper process of its own (`engine/maia_worker.py`),
+started with the server, and one logical processor is kept free of chess engines for it and the server
+(`engine/power.py`), so the arrow answers at once even while Stockfish works at full power. The position on the
+screen goes first; the positions after the moves you are likely to play are asked for together, in one batch,
+and kept in the page, so the arrow is already there when you play one. Questions about positions you have
+left are cancelled. Answers with Stockfish's verdicts are kept in `data/human_cache.sqlite`, and the Novelty
+hunter prepares every position of every opening line it knows (Train, Novelty hunter, **Prepare openings**;
+and by `nightly.bat`), so the opening is
+instant. With the engines off (Engines, in the menu) nothing is worked out, and the server's background work waits too.
+
+**Obvious moves** get a quiet grey label, in the card and in the move list (`engine/obvious.py`):
+**Recapture** (taking back on the square of the last capture, when the exchange does not lose),
+**Mate** (mate in one), **Free piece** (an undefended piece), **Escape check** (the only reply to check that does
+not lose material), **Only move** (the only legal move, or every other move loses 25 points of expected score),
+and **Every rating plays it** (Maia's networks from 1100 to 1900 all pick it with 80% or more).
+
+### Performance: how much of the computer Tabula may use
+
+**Engines** in the menu (also **Settings, Performance**) sets one level that is
+always in force, whatever you are doing: **Eco**, **Balanced**, **Full**, or **Custom**, a slider for any
+level in between. The panel says what the level means on your computer and shows how much of the processor
+Tabula and the whole computer are using.
+
+| | Eco (20) | Balanced (55) | Full (100) |
+|---|---|---|---|
+| Processor threads, in total | 4 of 18 | 10 of 18 | all |
+| Priority | below your programs, Windows efficiency mode | below your programs | normal |
+| Stockfish memory | 96 MB | 288 MB | 1 GB |
+| Nemesis study, Novelty hunt, three-check sets | paused | slow | normal |
+| 3D look | 30 fps, medium quality | 60 fps | your own settings |
+
+(Thread counts for an 18-thread laptop.) "In total" is enforced, not just suggested: the server and every
+engine it starts are held to that many logical processors by processor affinity, efficiency cores first on
+hybrid chips, so three engines running at once still share the same few (`engine/power.py`). Analysis still
+reaches the same depth at lower levels, only more slowly. The command-line scripts and `nightly.bat` are not
+held back.
+
+### Deep analysis: Stockfish gets the whole computer
+
+One switch (`static/features/deep.js`, `deep_plan` in `server.py`; Settings → Analysis & review, the button in the comparison panel on the analysis board, or `Ctrl+K`
+→ "Deep analysis") for when you want Stockfish's full speed on a position. While it is on, on the analysis board:
+
+- Stockfish gets **every core the power level allows** (with *Full* that includes the one normally kept for Tabula
+  itself, as Maia is paused too) and a **bigger hash table**: an eighth of the computer's memory, between 1 and 4 GB
+  (or 1, 2 or 4 GB by choice, never more than a third of the memory). It runs at normal priority, not below your
+  programs as everyday analysis does. *Threads: All but one* leaves a core for the browser.
+- Every search on the board asks for the same threads and hash, so Stockfish never resizes its hash table (which
+  would empty it) between the analysis, the threat check and a hint.
+- What it pauses, each with its own switch: the **comparison engines** (Stockfish, Mr. Brilliant and Boa side by
+  side), **Maia** (Move for a rating, Pressure, Future sight, Trails), the **look back** at skipped moves, and the
+  **decorative effects** (particles, shimmer, 3D bursts, the thinking decorations; the labels still appear). Background
+  work on the server (Nemesis study, the Novelty hunt, the three-check position sets) waits as well.
+- A **speed meter** (its own switch) takes the comparison panel's place: positions a second now, on average and at
+  best, depth and selective depth, positions searched, how full the hash table is, the threads, and a graph of the
+  last half minute with the average as a dashed line.
+
+It applies only on the analysis board: leave it and everything comes back by itself, and it starts again when you
+return. The page tells the server every 15 seconds that it is still on, and the server forgets it after 45, so a
+closed tab never leaves the background work waiting. It and *Mr. Brilliant only, full power* exclude each other.
+On the 2-core test machine, 3 seconds from the start position: about 1.08 million positions a second with Deep
+analysis (2 threads, 1 GB) against 0.53 million for everyday smooth analysis (1 thread, below normal priority). On an
+18-thread laptop everyday analysis uses half the threads, so expect close to twice the speed there too.
+
+### Modes, undo and moving your settings
+
+Settings → Presets & backup.
+
+- **Modes** set the effect and feature switches in one click and leave the rest (board, pieces, bots) alone:
+  **Showcase** (every effect on: every part of the animated labels, the thinking decorations, every animation, 3D,
+  bots that chat often), **Focus** (calm and quiet: labels without the fireworks, sounds only for big moments, no
+  bot chat or commentary, no 3D, soft sounds, a plain background, fewer panels), **Low power** (the heavy effects
+  off, no 3D, 30 frames a second, rest while the tab is hidden) and **Defaults** (every switch the modes touch, back
+  to how Tabula comes). Each card says how many settings it would change now. Also in the command bar.
+- **Undo** puts back every setting as it was just before the last mode, preset, imported file or *Reset
+  everything*; it can be redone the same way.
+- **Export settings file** now saves every setting (not only those on the Settings pages), your presets, your bots
+  and your background picture, but never what is happening now (Engines off, Deep analysis, full power).
+  **Import a file** first shows what is in it (how many settings, how many differ from yours, bots, presets, a
+  picture, when it was saved) and waits for *Apply*. Only settings this version of Tabula knows, each of the right
+  kind, are taken; anything else is left out and counted.
+
+### Truce: the bot that only wants a draw
+
+**Truce** (picker → Signature bots, the "½") plays for a draw from any position, ahead or behind
+(`engine/drawbot.py`). It takes a stalemate, a third repetition, a bare-kings ending or the fifty-move rule the
+moment one is on the board, even when winning; otherwise it plays the move with the best drawing chances by
+Stockfish's win/draw/loss model, preferring repetitions, trades and perpetual checks. Ahead, it steers back to
+equality; behind, it heads for fortresses and perpetuals. It never plays a move that raises its losing chances
+more than 3 points above Stockfish's own move, and it never mates while any other move is legal.
+`python scripts/truce_match.py --opp sf` (or `--opp maia1500`, `--start winning`) measures it.
+
+### Seeing the game differently: pressure, future sight, trails, voices, music, landscape
+
+These work on top of Move for a rating, so they speak about humans at the slider's rating, not engines.
+
+- **Pressure** (a card under Move for a rating): how hard the position is for a human, not how good it is.
+  It is the chance that a player of your rating goes wrong here, meaning plays a move that gives away 8 or more
+  points of expected score. It is shown for the side to move, and for the other side after the likeliest reply.
+  With "Maia only" there are no engine verdicts, so it shows how split the players are and says so.
+  Steering into positions that are hard for your opponent and easy for you is the point (`engine/pressure.py`).
+- **Future sight** (hold **V**, or press and hold the chip): the board fades a few moves forward into the
+  likeliest human continuation at your rating. These are the moves people like you actually play, not the
+  engine's line. Ghost pieces slide through it one move at a time with each landing square numbered; let go
+  and the board comes back.
+- **Thought trails** (the Trails chip, on by default): while it is your move, Tabula notes which squares your
+  pointer rests on, which pieces you pick up and put back, and which moves you hover with a piece in hand.
+  After you move, it lays that over the position. Heat marks where you looked, dashed lines the moves you
+  weighed, and a green square what mattered. A line under it says, for example, "You took 40 s, mostly on the
+  kingside. What mattered was c5, around c5, where you never looked." Trails stay in your browser only.
+- **Piece voices** (the Voices chip, then click any piece): the piece says how it is doing. A knight on the rim
+  complains, a bad bishop sulks, a passed pawn gets more excited the further it goes, a forking knight
+  gloats. It names its dream square (a ring on the board) and what Maia's players and Stockfish want from it.
+  It reads itself aloud (on by default; the speaker button in the bubble turns it off) in a voice that suits
+  the piece, using the voices built into your computer, and the music steps back while it talks. What it says comes from the board
+  (`engine/voices.py`), not from a script.
+- **Mood music** (Sound, in the menu): Chopin's **Nocturne in E-flat, Op. 9 No. 2**, played from the
+  score on a concert grand with the pedal and a little rubato, and again from the start when it ends. It follows
+  the game: as written while the position is calm, turned to the **minor** when it gets tense, and **dark** when it
+  is really dangerous (harmonic minor, faster, the bass an octave lower and accented). The change comes at a bar
+  line and the piece carries on from the same place; the harmony turns at once, any note still ringing that the
+  new mode would change is let go, and the speed and loudness ease into the new variant over two bars, so there
+  is no break. Played lower by default (5 semitones down) with a deeper bass, doubled an octave below. The note
+  file is made from a MIDI file of the Mutopia Project's Creative Commons edition by `scripts/chopin_pieces.py`
+  (credited in the panel and in `static/music/CREDITS.md`).
+- **Music studio** (Sound, Music studio):
+  - **Presets**: Concert, Late night, Haunted, Dream, Lullaby and Old tuning, and your own (name the current
+    settings and save them; up to eight).
+  - **Instrument**: concert grand, felt piano, electric piano, harp or music box.
+  - **With the game**: whether it changes at all; follow the game or keep it calm, tense or dangerous; which
+    version plays when it gets tense and when it is dangerous (as written, minor or dark) and how fast each is;
+    how quickly it reacts (after 4, 10 or 25 seconds); and whether the change comes at once or eases in over
+    1, 2 or 4 bars.
+  - **How it's played**: tempo, rubato, pedal, how much the melody sings out, dynamics, the balance between
+    the hands, the human touch (looseness of timing and touch), and the bass doubled an octave down.
+  - **Sound**: volume, pitch, bass, brightness, stereo width, tuning (A = 440, 432 or the Baroque 415), and
+    the room (dry, room, hall or cathedral) with how much echo.
+  - **Playing it**: start from the beginning, where it stopped last time, or anywhere; at the end play it
+    again, pause first, or stop; a fade-in; a sleep timer; cues for mistakes, brilliant moves and the end of
+    the game (off by default); and a button to play it again from the start.
+- **Game landscape** (Games, Game landscape): your games as terrain you can fly over. Each game is a ridge,
+  one step per move. Its height is how it was going for you, with the water line at even, and its colour is
+  the pressure, from calm blue to trap red. Pins mark moves that threw away 20 points: red for yours, amber
+  for theirs. Choose this game, the last 12 or this month. Drag to turn, scroll to zoom, right-drag to slide,
+  and click a spot to open that game at that move. It is worked out a few seconds at a time, so the range
+  grows while you watch, and positions already judged are instant.
+
+### Tournaments: rated events against human-like players
+
+**Modes, Tournaments.** The first time, you join a circuit of 180 players with names, titles and ratings,
+and you give your own rating (from Lichess, Chess.com, FIDE, or a fair guess). After that you enter events
+against them.
+
+- **Formats.** There are four.
+  - **Swiss**: players on the same score meet, the top half of a score group plays the bottom half, there are
+    no rematches, colours are balanced, and the odd player gets a bye. You can ask for a half-point bye.
+  - **Round robin**: Berger tables, single or double.
+  - **Knockout**: a seeded bracket, with one- or two-game matches. A tied match goes to an Armageddon game:
+    White has 5 minutes, Black 4, and a draw goes to Black.
+  - **Arena**: play as many games as you can in the time. A win scores 2 and a draw 1. After two wins in a row,
+    every result counts double until you fail to win. Berserk halves your clock for an extra point on a win.
+- **Ready-made events.** The lobby offers the Tabula Open, Friday Night Blitz, a rapid Swiss under your
+  rating band, a Club Championship, the Knockout Cup, a Blitz Arena, and a Masters Invitational that is
+  only open from 2100. You can also make your own event: choose the format, clock, size, rounds and field.
+- **Your games** are played on the board, on the event's clock with increment. They are played as in a real
+  event: no take-backs, no hints, no evaluation and no live verdicts. Opponents up to 2000 play like people
+  of their rating: their moves come from Maia, mistakes included, and they spend their clock like humans
+  (`engine/humanbot.py`). Stronger players are Stockfish held to their rating. A game you leave unfinished can
+  be started again.
+- **The other boards** are decided by the players' ratings, with White's edge and more draws among stronger
+  players, and they finish over the next minutes. Pairings show their move counts live. "Finish the other
+  boards now" skips ahead.
+- **Tiebreaks.** Swiss uses Buchholz cut 1, Buchholz, Sonneborn-Berger, then wins. Round robin uses
+  Sonneborn-Berger, direct encounter, then wins. Each event has pairings for every round, standings with
+  tiebreaks, performance ratings and rating changes, and a crosstable (a bracket for a knockout, a leaderboard
+  for an arena).
+- **Ratings** use Elo, worked out from the ratings at the start of the event, as FIDE does. K is 40 for your
+  first 30 games, then 20, then 10 from 2400. Your rating, your record against each player, your past events
+  and every circuit player's rating carry over from event to event.
+- **Big screen** (`/tv`, or the button in the event): open it on a TV, a second monitor, or a phone on the same
+  Wi-Fi (`http://<laptop-ip>:8000/tv`). It shows your game live with clocks. Pairings, standings and the
+  crosstable turn every 12 seconds; use the arrow keys to move between them and F for full screen. Events are
+  kept by the server in `data/tournaments/`.
+
+### Brilliant moves (!!): chess.com's rules, tunable
+
+By default a move is **Brilliant** under chess.com's published rules. It must be a good piece sacrifice, and:
+
+- It is the best move, or very near it.
+- You are not in a bad position after it.
+- You would not have been completely winning anyway with another move.
+- In an endgame, it is the only good move.
+
+These rules are more generous for newer players. A sacrifice is measured by static exchange: what the
+opponent can win at once, less what the move took. Leaving an attacked piece to play something stronger
+counts if the piece could have been saved.
+
+Chess.com does not publish its exact numbers, so the Chess.com preset is fitted to chess.com's own labels:
+Chessigma's Brilliant benchmark, 100 real chess.com games each with the move chess.com's Game Review called
+Brilliant. Stockfish analysed every position (300,000 nodes, two lines; `scripts/brilliant_bench.py`), then
+`scripts/brilliant_bench.js --fit --cv 5` searched the rules' numbers. The fitted preset finds 83 of the 100
+Brilliant moves and calls 55 other moves Brilliant over the 7,552 moves of those games (the earlier defaults also
+found 83, with 179 others). Fitted on four fifths of the games and tested on the rest, it finds 68 of 100 with
+41 others, so expect roughly that on games it has never seen. The benchmark marks one Brilliant per game, so
+some of the "others" may be moves chess.com also called Brilliant; it cannot say which.
+
+**Settings → Analysis & review → Brilliant moves** has three presets: **Chess.com**, **Strict** (classic !!:
+the best move, a whole piece, no help for lower ratings) and **Generous**. Every rule can also be tuned on
+its own:
+
+- how close to the best move it must be;
+- what it must give up (any material, a piece or the exchange, a whole piece, a rook or more);
+- how bad the position may be after it;
+- when "already winning" rules it out;
+- the endgame only-move rule and its margin;
+- whether leaving an attacked piece counts;
+- whether lower ratings get more slack.
+
+Your moves are judged at your rating (your tournament rating, else the Move for a rating slider). A bot's
+moves are judged at its own rating.
+
+Changes re-judge your current game at once, without a new search. **Check a move** shows, for the move on the
+board, each rule passed or failed ("It gives up a bishop: 2 points net (needs 3+)"), and lists the game's
+brilliant moves under the current rules. The Brilliant spotter only announces moves that pass your rules.
+
+### Three-check
+
+**Train, Three-check** is the variant where giving check three times wins (checkmate still wins, and
+stalemate, repetition and the 50-move rule still draw). The check count sits beside each side's name and
+lights up as checks land. The screen has three modes:
+
+- **Play** the engine, as White, Black or a random side, at strength 1–20 with a set time per move.
+- **Analyse** any position: the engine's best lines deepen while you look, with an evaluation bar,
+  arrows for the top moves and the verdict in words ("White wins in 3"). Moves can be played on the
+  board or clicked in a line. Paste a FEN, or set each side's checks with the + and − buttons.
+  Every move gets its label (Brilliant, Best, Mistake…) as soon as the engine has had a first look, and
+  the label keeps being re-judged for as long as the engine thinks. The analysis search never stops on its own,
+  so neither does the judging: the badge shows in full colour at once and wears a spinning ring while the engine
+  is still searching; when the label changes the badge flips and briefly shows what it was. Only the Brilliant
+  banner, the Great sound and the "Thinking longer: Mistake → Brilliant" note wait until the label has settled
+  (the search deep enough on both sides of the move, or the label holding still for a while), so they come once.
+  Settings, Analysis: *Sounds wait until the label is sure* (briefly, normal, until very sure).
+- **Animated move feedback** (`static/features/feedback.js`; Settings, Analysis: *Move feedback*, Animated or
+  Classic). Each label arrives its own way: Brilliant drops in spinning and glowing, Great pulses, Best and
+  Excellent tick into place, an Inaccuracy tilts, a Mistake tilts and drops, a Blunder shakes, a Miss fades in like a
+  ghost. The ring around a badge fills as the search grows sure, pulses once when the label settles, then turns
+  slowly while the engine keeps thinking. A change of mind flips the badge up (lifting, glowing) or down (dipping)
+  and shows the way it came, such as ? → ✓ → !!. Once a label settles: a trail of crystal light along a Brilliant
+  move, a ring for a Great one, a red flash on a Blunder's square, a ghost arrow for the move a Miss passed over, a
+  red arrow for the reply that punishes a bad move (not during your own game) and a green one for the better move;
+  the evaluation bar bumps and shows what the move gave away or is worth; and each label has a short sound, a
+  rising one when the engine came round to a move (*Label sounds*: every label, big moments only, off). Three or
+  more strong moves in a row glow in the move list, and a Brilliant after such a run gets a bigger banner. Click a
+  label in the move list to play its moment again. On top of that: the label's word rises from the square
+  ("Brilliant !!", "Blunder ??"), the piece that moved reacts (a glow and a hop, a lift, a bounce, a wobble, a
+  shudder), a Brilliant throws crystal shards and a bloom of light across the board, Best gets a sweep of light, a
+  Blunder cracks the square and reddens the board's edges, a streak shows "3 in a row", and phones vibrate on the
+  big moments. Every effect has its own switch (*Effects*), with *Effects at once* presets: Subtle, Normal, Epic
+  (the board itself pulses for a Brilliant and jolts for a Blunder) and All off. Light, shards and the board moving
+  also stay off when Graphics is set to fewer effects or the system asks for reduced motion. More, each with its own
+  switch too: the move's square glows softly in its label's colour while you look at it (breathing for Brilliant and
+  Great); a Brilliant or Great move plays again in slow motion as fading copies of the piece along its path;
+  particles (sparkles rising for Great, stars for Best and Excellent, embers falling for a Blunder, dust for a Miss);
+  a spotlight that dims the rest of the board around a Brilliant; in Epic, the board leans in toward a Brilliant's
+  square; the move flashes in the move list and the verdict card slides in; Brilliant and Great badges shimmer; and
+  during a streak each strong move's sound rings a little higher.
+- **Analyse live while bots play**: in Watch, the **Analyse live** button (beside Watch) analyses each
+  position with its own engine while the game carries on, with the same evaluation, lines, search tree and
+  refining move labels as the analysis board.
+- **Position set**: paste or load a list of positions (one per line, with an optional name after ` ; `),
+  set the time per position, and the engine works through them in the background. Each result shows the
+  verdict, the best move and the top lines; click one to open it in Analyse, or export them all as CSV.
+  Results are kept until you clear them.
+
+Positions can be written with the checks still needed (`... w KQkq - 3+3 0 1`), lichess's style with
+the checks given at the end (`... w KQkq - 0 1 +1+0`), as a plain FEN (no checks yet), or as
+`startpos moves e2e4 e7e5 ...`.
+
+The engine (`engine/threecheck.py`) is Tabula's own: an alpha-beta search that scores a third check like
+mate, tests every node for "two checks given and a check available", searches checks first and extends
+them, plays checks in its quiescence search, and judges positions above all by how exposed each king is
+(how many checks the other side has available, weighed by how few it still needs). It runs in Python, so
+it sees a few moves deep in a couple of seconds, which is where three-check games are decided. If
+**Fairy-Stockfish** is installed (put the binary in `tools/fairy-stockfish/`), the analysis and the
+full-strength level use it instead, which is far stronger; the screen says which engine is in use.
+
+
+### How the bots use the clock
+
+Every bot that plays a timed game now spends its time by one shared plan (`engine/clockman.py`), instead of
+a flat fraction of the clock or none at all:
+
+- **A budget per move** from the time left, the increment, how many moves of the game are probably still to
+  come, and the phase: quick in the opening, more in the middlegame where games turn.
+- **Quick when it is obvious** (a single legal move, a recapture, a simple ending), **slower when the position
+  is tense and open.** The human-like bots also take longer when the likely moves are split.
+- **It watches your clock too.** With far more time than you it plays a little faster; when it is well ahead on
+  the clock it can give a hard move more.
+- **It never flags.** A reserve is never planned, and when the clock runs low it plays calmly on the
+  increment instead of freezing or throwing moves out.
+- **Stockfish and the network stop early** once the best move has settled and keep thinking (up to a cap)
+  while the move is still changing or the score is falling.
+- **Pip to Echo**, which do not search to a clock, now take a human-looking time over each move (the weaker
+  the bot, the less it deliberates) instead of replying instantly. Elo-limited Stockfish bots think less the
+  weaker they are. Mr. Brilliant thinks a little longer than the rest.
+
+**Why a bot could still lose on time, and what stops it now.** Each of these used to eat clock the bot did not plan for:
+
+- *The whole move now fits the budget.* Hawk, Glacier, Fox, Corsair, Bastion, Tabby, Nemesis, Truce and Mr. Brilliant
+  check their move after the main search. That check used to come on top of the plan, so a move could take two or three
+  times what was meant. Now the main search takes a little over half of the move's budget and the check gets what is left.
+- *Bots that play from a node count* (Pip to Echo, and the human-like bots in a timed game) now also send the clock, so a
+  big count on a slow computer cannot outlast it.
+- *The page's own delay is planned around.* The page measures how long it takes around every move (the connection to the
+  engine there and back, drawing the board) and sends it with each search; the bot keeps that much in hand every move.
+  Settings, Bots: *Bots plan around slow moves*.
+- *Show delays are not thinking.* The pause between watched moves and the pause before a book move used to come off the
+  bot's clock. The clock now waits through them (*The clock waits through a bot's show delays*).
+- *Nearly out of time: play at once.* With about a second left (more on a slow connection) a bot stops thinking and plays
+  the best move it has so far (*Bots play at once when nearly out of time*).
+- *Natural variation.* Like a person, a bot does not spend the same time twice: a little more or less each move, and now
+  and then an easy move played quickly (*Bots vary their thinking time*).
+
+### Animation
+
+Settings, Animation (`static/features/motion.js` and `app.js`), each with its own switch: knights hop in an arc
+with a small landing; a long move takes a little longer than a short one; when castling, the rook sets off a beat
+after the king; the board turns round when flipped (a quarter turn out, the sides swap, a quarter turn back); a king
+in check throbs; last-move squares fade in; legal-move dots pop in; a piece you can move lifts a little under the
+pointer; a piece you have clicked floats until you put it down; and the newest move slides into the move list.
+
+### The bot's thinking
+
+Settings, Thinking (`static/features/thinking.js`): while a bot searches, its avatar wears a ring (*Orbit*: two
+arcs turning opposite ways and a glow that breathes; *Classic*: one spinning arc; or none), a thought bubble with
+bouncing dots, and ponders with a slow tilt now and then. A line under the player fills over the time the bot means
+to take when that is known (a set time per move) and sweeps when it is not; the bot's edge of the board glows softly;
+the avatar flashes when it has found its move; and the count of positions climbs smoothly. Each has its own switch.
+
+### Smoothness
+
+A game never stands still (*Keep the game moving*): a bot that sends nothing for much longer than it meant to think is asked again,
+and if that brings nothing either, a simple move is played for it. The server does the same when an engine fails on a position.
+Several tabs can be open at once: an analysis board left running in one makes way when a game in another needs the engine.
+
+Settings, Smoothness: things that make Tabula feel better to use. Each one has its own switch.
+
+- **Move labels in analysis** have their own switch (Settings, Analysis), apart from *Move quality while playing*.
+- **Look back at the position before a move.** A label needs the position before the move searched as well as the
+  one after. If you moved quickly, or came to a position by jumping, loading a game or stepping back, the engine first
+  looks at the position before for 0.7 seconds, then carries on. Moves played quickly one after another are filled in
+  too: after a couple of seconds on the position you are at, it visits one skipped position of the last eight moves at
+  a time, each once. (Tested on a deliberately slow engine with four moves played a quarter of a second apart: none
+  of the four got a label before, all four do now.) With Stockfish as the analysis engine, these looks are taken by a
+  second Stockfish on the side (`/api/lookback`: one thread, a small hash, 0.7 seconds), so the main search is never
+  stopped or restarted and its speed and node count keep climbing; with another engine the scores would not match, so
+  it looks briefly itself.
+- **Light on the processor while the engine searches.** The decorations that used to redraw the page for ever (the
+  Brilliant shimmer, the glow of a streak, the breathing square under a Brilliant) run a few times and stop; the bot's
+  thinking glow is steady; and *Effects adjust to this computer* listens for the browser's own reports of stalls
+  instead of doing work on every frame.
+- **Grade moves in Maia-only analysis** (Settings, Analysis & review). The analysis board opens showing Maia only;
+  the engine still searches there, quietly, so your moves get their labels and animations, while its lines, arrows
+  and evaluation stay hidden. Off: no engine at all, and no labels.
+- **Never lose a game.** The game against a bot (or the analysis board) is kept after every move, clocks included.
+  After a refresh, a restart of `serve.bat` or a crash, Tabula offers to continue it.
+- **Effects adjust to this computer** (`static/features/smooth.js`). The browser's reports of stalls are watched
+  (long tasks); two seconds in a row with more than half a second of stalls step the costly effects down a level (light, shards, particles, the spotlight,
+  the board moving, the glows that keep running), and half a minute of smooth running brings them back.
+- **Rest while the tab is hidden.** The analysis board, the comparison engines and Live analysis stop searching
+  while you are in another tab, and carry on when you return. A game against a bot keeps going. *Pause Watch games
+  too* makes a bot-against-bot game wait as well.
+- **Command bar** (`Ctrl+K`, `static/features/palette.js`). Type a few letters to go anywhere: everyday actions,
+  everything in the Menu, a game against any bot, switches (sound, theme, move feedback, commentary) and every setting
+  by name, which opens Settings at that setting.
+- **Pieces feel physical.** A dragged piece follows with a little give and leans into the direction you carry it;
+  captured pieces fly to the row of captured pieces; pieces settle with a small give as they land.
+- **Notices take turns** instead of covering each other, and never cover the Brilliant banner.
+- **Keep the screen awake during a game** (where the browser allows it), **hover a move to see its position** in
+  the move list, and optionally **ask before leaving in the middle of a game**.
+
+### Bots without a clock
+
+Settings, Bots decides how long a bot takes over a move when the game has no clock:
+
+- *Each bot's own* (the default): Pip answers at once, Maestro takes 2 s, Stockfish and the other full-strength
+  bots use your time setting. The table under it gives any bot its own time per move instead.
+- *Like a person*: quick in the opening and on recaptures, longer when there are many moves to weigh, varying
+  around the bot's average.
+- *The same for all*: every bot takes the seconds you set.
+
+A bot that searches by time (Stockfish, the full-strength bots, Maestro, the Elo-limited fish) searches for that
+long; one that plays from a fixed number of positions (Pip to Echo) plays its move and waits out the rest, so its
+strength does not change. *Shortest pause before a bot moves* stops even an instant bot answering the moment you let
+go of your piece. *Watch: pause between moves* slows a bot-against-bot game down enough to follow. Timed games use
+the clock instead, and tournament games keep their own pace (or the event's clock, if you picked one).
+
+The same section has *Bots resign lost games* (never, when completely lost, when clearly lost: after three moves in
+a row that the bot's own search calls lost, in games of at least 12 moves; Truce, Fox and Tabby never resign) and
+*How often bots talk*. Elsewhere: *Read moves aloud* (Sound) says "Knight takes f3, check" for the bot's moves or
+every move, and *Your move in the tab title* (Page) marks the tab when the bot has moved while you were in another one.
+
+
+### Commentary booth
+
+Two commentators call the bot games and tournament rounds: **Sam** explains the plans, **Riley** reacts. Riley
+gets the blunders, the brilliant and great moves, checks, queen captures, promotions, mate and the clock; Sam gets
+the opening, the plan each side should be following (an isolated pawn to attack, an outpost, a passed pawn, an
+open file, opposite-side castling, the bishop pair, the endgame), and why a blunder was one (a hanging piece, a mate
+that was allowed). They talk from what is on the board (`engine/booth.py`) and from how the page labelled the move,
+never from a script, so the same position always gets the same words.
+
+- On the board page a small strip shows the lines; drag it by its heading, hide it with the cross.
+- Settings, Commentary: *Commentary booth* (Watch and tournaments, every game, off), *Read the commentary aloud*,
+  *How much they talk* (key moments only, normal, chatty), *Keep up with the game*, *Speaking speed*, *Commentary
+  volume* and *Lines in the strip*. The big screen uses the same settings.
+- On the big screen (`/tv`) the lines sit under the panels, and the stage follows the game on the board page even
+  when no tournament is running. Tap *Commentary voices* once there to switch the voices on (a browser only
+  speaks after a click).
+- Natural voices through **Voicebox** (see *Voices* below) when it is running; otherwise two different voices of
+  the computer's own where it has them (Sam lower and steadier, Riley quicker and higher).
+- They stay with the game when the computer is busy. Every line carries the move it is about and how much it
+  matters (small talk, an event, a big moment). Moves reach the booth strictly in order: the bot's reply waits for
+  your move's label, and the server will not take the board back for a move that arrives late. A line about a move
+  the game has already left behind is dropped instead of read out: small talk after one move, an event after two, a
+  big moment after four (*Keep up with the game* tightens or relaxes this), and lines also go stale with age. The
+  most important waiting line is read first, a backlog is read a little faster, small talk is cut short when a big
+  moment arrives, and a voice that never finishes is given up on, so one stuck line can not hold up the rest.
+
+### Variant lab
+
+Modes, *Variant lab*: chess with other boards, pieces and ways to win, designed and balanced by Tabula.
+
+- **Rules engine** (`engine/fairy.py`): any board up to 10 x 10, blocked squares, nineteen piece types (the six
+  from chess plus the Archbishop, Chancellor, Amazon, Nightrider, Camel, Zebra, Ferz, Wazir, Guard, Alfil, Dabbaba,
+  Dragon horse and Dragon king), and these ways to win: checkmate, king of the hill, a race to the far rank, three
+  checks, capturing the king, losing your best piece, giving everything away. Optional rules: compulsory capture,
+  stalemate as a draw, a win or a loss, pawns with or without the double step. There is no castling and no en
+  passant. The move generator matches python-chess on thousands of positions and counts the same positions as chess
+  at every depth checked.
+- **The designer** (`engine/variantlab.py`): builds a random candidate (a board, an army with fairy pieces swapped
+  in for ordinary ones of about the same worth, a way to win), plays it against itself, and measures how much of the
+  score White takes, how many games are drawn, how long they last and how they end. If one side is winning too
+  much it changes the army (a piece swapped for a stronger or weaker one, a pawn removed) and plays again, keeping
+  whichever version is closer to even. A last test has a deeper search play a shallow one: a variant where the deeper
+  search does not win clearly is a coin flip and is dropped. Only variants that pass are kept.
+- **In the app**: each variant is a card with its balance numbers. *Play* opens the board against a bot (Easy,
+  Medium, Strong, Maximum) with a guide to every piece and a diagram of how it moves; *Watch it play itself* replays
+  a self-play game. *Design new variants* runs the designer here, in the background, and adds the keepers to your
+  list (you can remove your own). The built-in ones are in `variants/`; yours are saved in `data/variants/`.
+- To run the designer yourself: `python -m engine.variantlab design --count 6 --games 60 --rounds 3`.
+
+#### The variant board
+
+The game screen (`static/features/variantboard.js`) is the main board's own look on any board size: your board
+colours, texture, frame and coordinates (inside, on every square, outside), your piece set (the new pieces keep their
+colour glow and a small tag), pieces that slide, the knight-like ones hopping, captured pieces fading, drag and drop
+or clicking (Settings, Moving pieces), dots, rings or tinted squares for the legal moves, the last move and a king in
+check marked, the hill squares ringed, a promotion picker, the move and capture and check and end sounds, and the
+players' cards with captured pieces, material and optional clocks.
+
+- **Analysis**: `POST /api/variants/analyse` (`Searcher.rank` in `engine/fairy.py`) gives a position's score (White's
+  point of view, mate as +-100), the mate distance, the depth and the best three moves. The board uses it for the
+  evaluation bar, the list of best moves, the Hint (button or H; green arrow) and a label on every move (Best, Great,
+  Excellent, Good, Inaccuracy, Mistake, Blunder, Miss, Obvious) judged by how much the move gave away against the
+  engine's best. It analyses the newest position first, never while the bot is thinking, and answers are kept, so
+  stepping through a game costs nothing.
+- **Move list**: click any move, or use the arrow keys, Home and End, to look at an earlier position (the pieces slide
+  back); *Play from here* carries on from it. F flips the board, Backspace takes back.
+- **Switches** (Settings, Variant board): pieces slide, knight-like pieces hop, pieces lift, captured pieces fade, drag
+  and drop, legal-move markers, last move, check glow, hill squares, coordinates, fairy badges, sounds, evaluation bar
+  and its number, best moves, move labels (and whether the bot's moves get one), an always-on arrow, the engine's time
+  per position, move list, captured pieces, piece guide, keyboard keys, clock and increment, and the least time the
+  bot takes to move. Low power and Focus switch the heavy ones off.
+
+### Spell Chess: chess with a hand of cards
+
+Modes, *Spell Chess*: a game against any bot where both sides also hold spell cards. One card a turn, played before
+your move and paid for with **Tempo** (2 to start, 1 more at the start of each of your turns, up to 6). You start
+with three cards and draw one every third turn, up to five. The bot plays cards too.
+
+| Card | Tempo | What it does |
+| --- | --- | --- |
+| Frost lock | 2 | An enemy piece can't move on their next turn |
+| Aegis | 2 | One of your pieces can't be captured on their next turn (the shield follows it if it moves) |
+| Foresight | 1 | A gold arrow on your best move, and the line after it |
+| Spyglass | 1 | A red arrow on what they would play if it were their move, and what it would cost you |
+| Hourglass | 1 | +30 seconds on your clock (only with a clock) |
+| Swap | 2 | Two of your pieces trade places (not the king or the queen) |
+| Haste | 3 | After your move, move again (not if the first move gives check) |
+| Ceasefire | 3 | They can't capture on their next turn |
+| Blink | 3 | A knight, bishop or rook teleports to an empty square in your half |
+| Time warp | 3 | Your last move and their reply are taken back |
+| Reinforcements | 3 | A pawn you lost comes back on your second rank |
+| Knighting | 4 | A pawn on the far half of the board becomes a knight |
+| Sabotage | 5 | One enemy pawn is removed |
+| Counterspell | 2 | Set face down: the next card your opponent plays fizzles (its Tempo is spent) |
+| Mine | 2 | Hidden on an empty square: the first enemy piece (not the king) to move onto it is destroyed |
+| Mirror | 3 | Cast a copy of the last card your opponent played |
+
+- **Draft**: before a game you pick each card of your hand from three (or deal the rest at random).
+- **Surge**: a capture or a check gives the side that made it a point of Tempo, so bold play pays for spells.
+- **Traps**: Counterspell and Mine are played face down. The bot's traps stay hidden (you see only how many it has
+  set); it hides its mines where your best move would land, and sets its Counterspell when you have Tempo to spare.
+
+- **Rules**: every board card is checked by python-chess on the server (`engine/cards.py`, `POST /api/cards/targets`
+  and `/api/cards/apply`): no pawn on the first or last rank, no check given by a card, your own king never left in
+  check. Rule cards (Frost lock, Aegis, Ceasefire) are kept by the app, and the bot is held to them through the
+  engine itself (`only` in a `go` message: Stockfish, Lc0 and Tabula's own search then choose among the allowed
+  moves). A rule never leaves a side without a legal move: if it would, it is lifted for that turn.
+- **The board after a card**: the game goes on from the new position. The move list keeps everything before it,
+  dimmed, with a note of what the card did. A card duel left before its end is offered back when you open Tabula
+  again, cards, Tempo and rules included.
+- **The bot's cards** (`POST /api/cards/bot`): it tries each card it can afford with a quick Stockfish search and
+  plays the one that gains it the most for its cost, if it gains enough. Stronger bots see more and waste less. It
+  plays its card, face down at first, then turned over in the middle of the board.
+- **Switches** (Settings, Spell Chess): the game in the menu, the draft, Surge, traps and Mirror in the deck, the
+  bot playing cards, legendary cards in the deck,
+  the starting hand (3 to 5) and Tempo (0 to 4), card animations, card sounds, and the card log in the Game panel.
+
+### Conquest: the war table
+
+Modes, *Conquest*: a campaign on an island of about twenty lands, split between you and four bot houses.
+
+- **The houses**: *The Tides* (the fish bots, Minnow to Marlin), *Skyborne* (the attackers), *Frost March* (the
+  defenders and grinders) and *Shade Court* (Tabby, Echo, Tabula, Nemesis). Each holds a capital, guarded by its
+  strongest bot, and its lands get stronger guardians the nearer they are to the capital. *The Wilds*, near your
+  home, are guarded by the beginner bots.
+- **A turn**: choose a land on your border (it has a glowing edge) and march on it. You play the guardian, as White,
+  in a card duel (or plain chess, if *Battles are card duels* is off). Win and the land is yours; lose and you lose a
+  point of **Resolve**; a draw changes nothing. Take a house's capital and all its lands swear fealty to you, and you
+  get a point of Resolve back. Take all four capitals to win; run out of Resolve and the campaign is lost.
+- **Raids**: from the third turn, some turns a house on your border marches on one of your lands (never your home).
+  Defend it in a game (you play Black, with an extra minute) or give it up.
+- **Perks** of the lands you hold, in every battle: *Forge* +1 Tempo (up to +2), *Library* a Foresight card,
+  *Watchtower* a Spyglass card, *Shrine* a Time warp card, *Market* one more card in your hand, *Fortress* +1 minute on
+  your clock (up to +2), *Harbor* march on any coastal land, *Capital* a legendary card.
+- **The map** is made from a seed: every campaign has its own island, lands, names and perks. A battle left before its
+  end can be played again from the war table; the campaign is kept in your browser.
+- **Difficulty** (Settings, Conquest): *Squire* (weaker guardians, 7 Resolve, fewer raids), *Knight* (5 Resolve) or
+  *Warlord* (stronger guardians, 3 Resolve, more raids). Also there: the clock in battles (3+2, 5+3, 10+5 or none),
+  battles as card duels, raids, map animations and the names on the map.
 
 ## Commands
 
@@ -157,6 +744,7 @@ The features live in `static/features/*.js`, on a small API that `static/app.js`
 | `python scripts/nemesis.py profile` | print Nemesis's file on you |
 | `python scripts/novelty.py --depth night` | the Novelty hunter, unattended (`--families`, `--side`, `--sound`, `--rare`, `--gain`) |
 | `python scripts/cat_match.py --opp sf` | Tabby's strength and behaviour matches (`--opp maia1500`, `--plain` for the control) |
+| `python scripts/threecheck.py analyse positions.txt --csv out.csv` | analyse a set of three-check positions (`fen "..."` for one; `--seconds`, `--multipv`) |
 | `nightly.bat` | a deep Nemesis study, then a deep novelty hunt; leave it running overnight |
 
 ## How it works
@@ -224,6 +812,217 @@ are measured at that time control, unless a result says otherwise.
 
 This is a computer-chess rating scale. It is not a FIDE or Lichess rating.
 
+### Shadow: the bot that plays like you
+
+**Shadow** (picker → Signature bots, or **Play, Shadow**) learns from your own games: the ones you finished in
+Tabula and your public chess.com and Lichess games brought in with **Games, Get your online games** (see *Your online
+games* below), read from each site's open API (`engine/shadow.py`). It copies you three ways:
+
+- **Your openings.** In any position you have been in during your first 15 moves, it plays what you played, as
+  often as you played it.
+- **Your level.** Maia gives the odds that players of each rating make each move; the rating whose odds best
+  explain your moves after move 5 is the level Shadow plays at, mistakes included.
+- **Your habits.** On top of Maia's odds at that rating, it leans towards the kinds of move you choose more often
+  than other players of your rating (captures, trades, recaptures, checks, castling, pawn and wing-pawn moves,
+  queen, king, minor-piece and rook moves, going forward or back), one weight per kind fitted to your moves by
+  maximum likelihood with shrinkage. Play, Shadow shows only the habits your games really show (two standard
+  deviations from a typical player of your rating).
+
+It uses the clock like a person (as the tournament players do). To show how alike it is, Shadow is first built
+from four fifths of your games and asked to guess your moves in the rest: in one player's 87 games (361 test
+moves) it picked the exact move played 53% of the time, against 49% for plain Maia at the same rating. It relearns after each game you finish;
+Maia's work on old positions is cached in `data/shadow`, so that takes seconds.
+
+**Shadow's strength** (Play, Shadow, or Settings, Bots): from 400 weaker to 400 stronger than you, in steps of 100
+(50 in Settings). Shadow keeps your openings and your habits, but Maia's odds come from your rating plus the offset,
+and the choice among them is sharpened for a stronger Shadow (the odds raised to the power 1 + offset/800, so +400
+makes it 1.5) or loosened for a weaker one, so it finds the good moves more or less often. On made-up odds the
+expected quality of its move rose steadily from 0.32 at -400 to 0.83 at +400 (0.58 at your own level).
+
+### Your online games: chess.com and Lichess
+
+**Games, Get your online games** (`static/features/importer.js`, `engine/importer.py`). Give your chess.com username, your
+Lichess username or both, choose how many of the newest games to take from each (100, 300, 1,000 or 2,000) and which
+speeds (bullet, blitz, rapid, classical, daily), and press *Import games*. Both sites' public APIs are read in the
+background; one site failing does not stop the other, and importing a site again replaces its games. Each site gets
+a card (games, dates, your score, your rating there lately, the speeds) with *Remove*.
+
+*Use them in*, each with its own switch:
+
+- **Shadow**: your openings and habits from all your games, with *Rebuild Shadow* to take them in now.
+- **Nemesis**: it studies them for the mistakes you keep making, with *Study them*.
+- **Progress**: a source switch (*Tabula*, *chess.com*, *Lichess*, *All*), results by colour, by speed and by
+  opening, and your rating on that site.
+
+The games stay on your computer in `data/imported` and `data/shadow`. (The mistake puzzles do not exist yet; when
+they do, they will use these games too.)
+
+### Odds games and boards set up by hand
+
+Positions set up by hand can have more material than a normal game allows (twelve pawns, five queens, more than 32
+pieces). The official Stockfish refuses them, so Tabula keeps a rebuilt Stockfish 19 for them in
+tools/stockfish19big (the same engine and network with those limits lifted; tools/stockfish19big/README.txt and the
+patch next to it say exactly what changed). Every normal position still goes to the official build; on normal
+positions the two search identically. Without the rebuilt one, such boards go to Leela or the neural engine.
+Crazyhouse and Bughouse games (dropped pieces) are still refused at import.
+
+### The AI commentator (Ollama)
+
+Settings → Commentary → *Who commentates*: **The AI champion** (the default) or **Sam and Riley**. The champion is one
+voice at the microphone, a former world champion talking the game through, and nothing it says is a stored
+sentence: every remark is written on the spot by a language model running on your own computer
+([Ollama](https://ollama.com), free, offline). It is told only the facts of this game: who is playing (each bot's
+style and arena record, or you), the event and the tournament standings, the moves so far, the opening, how the move
+was judged, Stockfish's evaluation and main line after it, loose pieces, each side's plans, the clock, and what it
+has already said. A remark that names a move that is not in those facts is thrown away, so it cannot talk about
+moves that never happened. The booth still decides *when* there is something to say; the champion decides *what*.
+
+**Ask the commentator**: the *Ask* button under the moves (or the C key) makes the commentator talk about the
+position on the board at that moment, in any game or on the analysis board, and says it aloud (switches for the
+button, the voice and the key in Settings, Commentary). With Sam and Riley, Sam answers.
+
+**Online commentators, free, with no switching** (Settings, Commentary, *The AI commentator*): paste free API keys for
+any of GitHub Models (GPT-4.1 and GPT-4o with any GitHub account), Google Gemini, Cerebras, Groq, SambaNova, Mistral,
+NVIDIA and OpenRouter, several keys per provider if you like (engine/llmpool.py). Tabula checks each key with its
+provider, reads which models it offers and ranks them by how good they are at this job; every remark then goes to
+the best model that is free at that moment. When one reaches its free limit (per minute or per day) it rests for
+as long as the provider says and the next best answers, so the more keys you add, the less it ever runs out. Keys
+stay on this computer (data/champion_keys.json), never go back to the page, and only ever go to their own provider.
+Ollama on this computer is the last resort (a switch), then Sam and Riley.
+
+*Grey arrows* (a switch): while a remark is shown or said, the moves it names are drawn on the board in grey, in
+the order they are said, matched against the engine's lines, the threat and the move just played, so only real moves
+get an arrow.
+
+What the champion is told, for each remark: the players (styles, records), the event and standings, the moves so
+far, the opening, how the move was judged and how the winning chances moved, Stockfish's three best moves with their
+lines, the threat (what the side that moved would play next if it could), what the move does on the board (captures,
+checks, forks, pins, loose pieces, sacrifices, passed pawns), king safety, material, each side's plans, the clock,
+and what it already said. Its brief asks for what a world-class commentator gives: the idea behind the move, one
+concrete line said in words, why one side is better in human terms, the threat, the people and the clock. *How long
+the champion talks*: Short, Normal or In depth.
+
+Setup: install Ollama and open it; then in Settings → Commentary press *Download* for **Qwen 2.5 7B** (4.7 GB, the
+best lines; wants about 8 GB of free memory) or **Llama 3.2 3B** (2.0 GB, quicker on a modest laptop). Any other model
+you have in Ollama works too. *Ask about the position on the board* tries it at once. You can give the champion a
+name, choose how long it talks, and whether it may speak to you directly when you are the one playing. Its voice is
+*The AI champion* in Settings → Voices. A remark takes a few seconds to write, so in a fast game it comments on the
+moments that matter and lets the small ones go. Without Ollama, Sam and Riley fill in and a notice says why.
+
+### The usage meter
+
+Under Engines in the menu a chip shows how much of the online services' free allowance is used today: a small
+bar for the fullest one (green, amber past 60%, red past 85%) and the number of answers. Click it for everything
+(`static/features/usage.js`, `GET /api/usage`, counted by `engine/usage.py` in `data/usage.json`): totals for the
+day; every AI commentator service, key (masked) and model with answers, failures, tokens, time per answer, the last
+error, and what is left of its limit (the service's own figure from its reply headers where it sends one, such as
+Groq and Cerebras, otherwise "about" what its free tier allows); which keys are resting and when they are back; the
+voices (Microsoft's lines and characters, Orpheus and Gemini against their small limits); and the last 14 days.
+Settings → Commentary: *Usage meter under Engines* and *Warn when a free limit is nearly used*.
+
+### Voices: online, when Voicebox is not running
+
+Settings → Voices → *Voices from*: **Best available** (the default) uses Voicebox when its app is running and
+online voices when it is not; **Online voices** always uses them; **Voicebox only** and **This computer** as before.
+The server tries a list of voices for every line and the first that works speaks (`engine/cloudvoice.py`):
+
+- **Microsoft's voices** (the ones Edge reads pages aloud with, through the `edge-tts` package): free, no key, no
+  daily limit, 28 English voices in Settings. *Online voices → Install* adds the package with one click (or
+  `pip install edge-tts`). Each part starts with the voice nearest to its Voicebox one (Sam: Ryan, Riley: Ava, the
+  move reader: Andrew) and can be changed. It is unofficial: if Microsoft changes it, the computer's voice speaks.
+- **Orpheus on Groq** and **Gemini**: more human still, with the keys added for the AI commentator. Their free
+  tiers are small (Orpheus about 100 lines a day, 200 characters a request; Gemini about 10 lines a day), so they
+  speak only for the AI champion: *The AI champion's voice* → **Best free** (Orpheus, which answers in about a second),
+  **Gemini first**, **Orpheus**, or **Like the others**. A key that reaches its limit rests and Microsoft's voices
+  take over. The champion's mood goes with the line ("[excited]" for Orpheus, "Say this with excitement" for
+  Gemini).
+- Every line is kept in `data/voicecache` like Voicebox's, so a line said before plays at once.
+
+### Voices: Voicebox
+
+Everything Tabula says out loud (Sam and Riley, *Read moves aloud*, the piece voices, on the board page and on the
+big screen) can speak in natural voices made on your own computer by [Voicebox](https://voicebox.sh), a free,
+open-source voice studio. Install it, start it, and download the Kokoro model in Voicebox → Models (82 MB, quick on
+any computer); Qwen sounds richer but wants a strong computer or a graphics card.
+
+Settings → Voices (`static/voicebox.js`, `engine/voicebox.py`):
+
+- *Voices from*: **Best available** (the default: Voicebox, then online voices), **Voicebox only**, **Online
+  voices** or **This computer**. The section says whether Voicebox was found
+  (and how many voices it offers) or why not; *Check again* after starting it. Its address can be changed if it
+  listens somewhere else than `http://127.0.0.1:17493`.
+- *Who speaks in which voice*: Sam (George, a British man, by default), Riley (Heart, an American woman), the move
+  reader (Michael) and the piece voices (a different voice for each kind of piece, or one for all). Every English
+  preset of every engine you have is listed, and your own Voicebox voices first: a voice you cloned of yourself or
+  a friend, or one you designed from a description. *Try* says a sample line.
+- *A different voice for each bot* (Settings, Voices; off by default): when *Read moves aloud* is on, each bot reads its own move in a
+  voice and pace of its own, so you can tell who is playing by ear. The cast is hand-picked (Pip bright and quick,
+  Atlas slow and low, Shadow in your own move-reader voice), none of them Sam's or Riley's voice; bots you made
+  yourself and the named players get a steady voice of their own from their names. *Each bot's voice* lets you hear
+  any bot, pick another voice for it, *Shuffle the voices* or go back to the cast. Without Voicebox each bot keeps
+  its own pitch and speed in the computer's voices. Off: every move is read by the one move reader.
+- *Say it with feeling*: Riley speeds up when excited, Sam slows down when bored, and engines that take a direction
+  (Qwen) are told the mood ("excited and energetic, like a sports commentator at a big moment").
+- *Make lines ahead*: a commentator's line is made the moment it is written, so it is usually ready when its turn
+  comes.
+
+The page asks Tabula's server, which asks Voicebox's OpenAI-compatible endpoint (`POST /v1/audio/speech`; Voicebox
+turns away requests that come straight from web pages). Every line made is kept in `data/voicecache` (the newest
+300 MB), so a line said before plays at once. If Voicebox is not running, a line is not ready within eight seconds,
+or a voice fails, that line is read by the computer's own voice instead; a line that has gone stale meanwhile is
+dropped, as before. Only Voicebox's HTTP API is used, none of its code.
+
+
+On Windows, Voicebox can fail with `[Errno 22] Invalid argument` on a file inside `~/.cache/huggingface/hub`: Windows
+makes the shortcut the model cache keeps for each file but then refuses to open it. Tabula fixes this on its own: when
+a line comes back with that error and the path is a shortcut inside a Hugging Face cache, it puts a real copy of the
+file there and asks again. (Voicebox's own model download can hit the same error; replacing the shortcut with a copy of
+the file in `blobs/` and pressing Retry gets past it.)
+
+If the voices sound scratchy or distorted: the audio Voicebox sends is clean (24 kHz, 16 bit, nothing clipped), but its
+S and SH sounds can come out several times louder and harsher than the words around them, which sounds like distortion
+on small speakers. Settings, Voices has *Smooth harsh S sounds* (Off, Gentle, Strong: a de-esser that squeezes the band
+above about 5 kHz only when it jumps out, and Strong also softens the very top) and *Keep every word at an even level*
+(a limiter). They work on each line as it plays, on the board page and on the big screen, so nothing has to be made
+again. The page needs one click before a browser lets it process sound; until then a line plays as it is.
+
+The default is **Auto**: each line is measured as it arrives (how loud its hissing sounds are against its spoken sounds;
+clean lines come out around 0.4 to 0.8, the ones that crackle at 1.1 or more) and only the harsh ones are cleaned, Gentle
+from 0.8 and Strong from 1.1. *Auto: how early it steps in* moves those two points. **Settings, Voices, Check the sound**
+says a line full of S sounds in Sam's, Riley's, the move reader's and a piece's voice, shows how harsh each came out and
+lets you hear it; *Sounds harsh* and *Sounds dull* nudge the cleaning one step and say the line again, *Reset* goes back to Auto.
+
+### Sound
+
+The **Wooden board** pack (the default) is weighted wooden pieces on a wooden board: several takes of every
+sound (a move, a capture's clack then the piece set down, castling's two pieces, check, a premove's light
+touch, an illegal move's dull thud, the low-time clock ticks), each played a touch higher or lower and louder or
+softer, so no two moves sound the same. **Tournament** is plastic pieces on a roll-up vinyl board (duller and
+shorter), and **Marble** is stone pieces on a stone board (brighter, with a short ring); Settings → Sound
+switches between them. Promotion, great and brilliant moves, and the start and end of a game use the piano.
+All of it is synthesised from physical models by `scripts/make_sounds.py` (wood, plastic and stone modes and
+damping, felt and contact, a small room; a concert grand in three loudness layers: strings with stretched
+partials, unisons a fraction of a cent apart, a two-stage decay, harder hammers for louder notes, the action's
+knock; a felt piano; an FM electric piano; a plucked harp; a music box's steel comb; and the room, hall and
+cathedral echoes), rendered to `static/sounds`;
+`static/features/audiokit.js` plays them.
+
+The **Sound studio** (Settings → Sound → Open the Sound studio, or Sound in the menu) shapes every board
+sound:
+
+- **Presets**: Club, Tournament hall, Blitz, Quiet night, Marble palace and Heavy pieces, and your own.
+- **The board**: sounds on or off, the volume, the set (wood, tournament plastic, marble, or the synthesised
+  Classic, Soft and Arcade), and "Hear a few moves" to hear yours and your opponent's across the board.
+- **Every sound**: each of the 13 sounds on or off, its own volume (0 to 200%), and a button to play it.
+- **Character**: pitch; tone (darker or brighter); variety (how different each take is, down to the same take
+  every time); piece weight (a queen lands low and heavy, a pawn light and higher); and stereo (a move on the
+  a-file comes from the left, the h-file from the right, as you sit).
+- **Your opponent's moves**: their own volume and pitch, and their own board set, so you can tell their moves
+  from yours without looking.
+- **Room**: dry, a room, a hall or a cathedral, and how much of it.
+- **Check, clock and flourishes**: a small bell on check, the low-time warning, a tick every second of your
+  low time, and the flourishes for brilliant moves, promotion, the start and the end (piano, chimes or none).
+
 ## Project layout
 
 ```
@@ -244,10 +1043,22 @@ engine/
   uci.py, match.py     UCI engine; rated matches + Elo estimation
   pipeline.py, bench.py, setup_env.py, openings.py, metrics_logger.py
   maia.py              Maia's human-move networks (models/maia/), read and run in numpy
-  styles.py, cat.py, nemesis.py, novelty.py
+  human.py             Move for a rating, fast: the Maia helper, the queue, answers on disk, openings prepared
+  maia_worker.py       the helper process that runs Maia for the server
+  obvious.py           obvious moves: recaptures, mate, free pieces, the only move, what every rating plays
+  styles.py, cat.py, nemesis.py, novelty.py, drawbot.py
+  power.py             Settings > Performance: how much of the computer Tabula may use
+  threecheck.py        the three-check variant: rules, Tabula's own engine, Fairy-Stockfish, position sets
+  pressure.py          pressure (the chance a human goes wrong), future sight's likely line, the game landscape
+  voices.py            piece voices: what each piece says about its life
+  humanbot.py          tournament opponents up to 2000: Maia at their rating, with a human's use of the clock
+  shadow.py            Shadow: your openings, your level and your habits, learned from your games
+  usage.py             the usage meter's counts: calls, failures and limits of every online service, by day
+  cloudvoice.py        online voices: Microsoft's (edge-tts), Orpheus on Groq, Gemini; the first that works speaks
+  cards.py             Spell cards: the card rules (python-chess), Foresight/Spyglass and the bot's choice of card
                        the personalities, Tabby, Nemesis and the Novelty hunter
-server.py, static/     web app (features in static/features/, the signature ones styled in signature.css)
-tests/                 test_phase1..7 (original) + test_fast_paths + test_search + test_signature
+server.py, static/     web app (features in static/features/; the interface itself: features/shell.js and shell.css)
+tests/                 test_phase1..7 (original) + test_fast_paths + test_search + test_signature + test_threecheck + test_pressure + test_tournaments + test_shadow (+ tourcore.test.js, node)
 ```
 
 ## Changes from the phase 7 code
