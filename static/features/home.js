@@ -53,7 +53,7 @@
     events: '<svg viewBox="0 0 220 120"><path class="s1" d="M30 104V78h42v26zM148 104V84h42v20z"/><path class="s2" d="M72 104V64h76v40z"/><path class="s3" d="M88 14h44v18c0 16-9 25-22 27-13-2-22-11-22-27z"/><path class="ln" d="M88 20H74c0 13 6 20 17 21M132 20h14c0 13-6 20-17 21M110 59v5M100 64h20"/></svg>',
   };
   const MODES_ = [["Conquest", "Conquest", "var(--violet)", "conquest"], ["Spell Chess", "Spell Chess", "var(--rose)", "cards"], ["Play variants", "Variants and friends", "var(--cyan)", "variants"], ["Brilliant moves", "Puzzles", "var(--sky)", "puzzles"], ["Tournaments", "Tournaments", "var(--coral)", "events"]];
-  const SHORT = { Conquest: "Win the island, land by land", "Spell Chess": "Chess with a hand of spells", "Play variants": "17 variants, bots or a friend online", "Brilliant moves": "Find the sacrifice", Tournaments: "Swiss, knockout, arena, rated" };
+  const SHORT = { Conquest: "Win the island, land by land", "Spell Chess": "Chess with a hand of spells", "Play variants": "Duck, Fog of War, Crazyhouse and more", "Brilliant moves": "Find the sacrifice", Tournaments: "Swiss, knockout, arena, rated" };
   // the table: your board and pieces, set up and seen from your chair (paper-flat pieces that always face you)
   function table(fen, flip) {
     let out = ""; fen.split(" ")[0].split("/").forEach((row, r) => { let c = 0; for (const ch of row) { if (/\d/.test(ch)) { c += +ch; continue; } const x = flip ? 7 - c : c, y = flip ? 7 - r : r, w = ch === ch.toUpperCase(); out += `<span class="htable-p" style="--x:${x};--y:${y}"><b>${T.pieceSvg(w ? "w" : "b", ch.toLowerCase())}</b></span>`; c++; } });
@@ -98,7 +98,7 @@
         <div class="hl-bar" role="img" aria-label="${rung.n - 1} of ${rung.of} rungs cleared"><i style="width:${(100 * (rung.n - 1) / rung.of).toFixed(1)}%"></i></div>
         <button class="btn" data-h="rung" data-l="${rung.lvl}">Challenge ${esc(LEVELS[rung.lvl].name)}</button>` : ""}</section>
       <section class="hm-all" aria-label="Everything in Tabula">${Object.entries(G).map(([id, g]) => `<div style="--hue:${g.hue}"><h3>${g.name}</h3>${(id === "analyse" ? '<button data-h="analyse">Analysis board</button>' : id === "watch" ? '<button data-h="watch">Watch two bots</button>' : id === "play" ? '<button data-h="choose">New game</button>' : "") + g.tiles.map(t => (tileAt(t) ? `<button data-h="tile" data-t="${esc(t)}">${esc(R[t] || t)}</button>` : "")).join("")}</div>`).join("")}</section>
-    </div>`;
+    ${T.site ? T.site.foot : ""}</div>`;
     if (scene) el.prepend(scene);
     if (d) startReplay($("#hbBoard", el), d);
   }
@@ -183,7 +183,7 @@
   // open on Home unless you chose the board (and not in the test harness unless asked)
   const qs = new URLSearchParams(location.search);
   if ((S.startOn !== "board" && !qs.has("test")) || qs.has("home")) show();
-  T.home = { show, hide, paint, visible: () => !el.hidden };
+  T.home = { show, hide, paint, visible: () => !el.hidden, tiles: MODES_, art: ART, short: SHORT };
   addEventListener("load", () => { if (!el.hidden) paint(); });       // the menu's groups arrive with the last scripts
   T.on("settings", () => { if (!el.hidden) paint(); });
 })();

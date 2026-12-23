@@ -40,7 +40,7 @@
       `<div class="tr-top"><div class="seg histtabs">${[["w", "Train as White"], ["b", "Train as Black"]].map(([c, l]) => `<button data-side="${c}" class="${side === c ? "on" : ""}">${l}</button>`).join("")}</div>` +
       `<button class="btn primary" id="trWeak" ${weak.length ? "" : "disabled"}>Review my weak moves${weak.length ? ` (${weak.length})` : ""}</button></div>` +
       `<input type="search" id="trSearch" placeholder="Find an opening, e.g. Sicilian" value="${esc(query)}" autocomplete="off" spellcheck="false">` +
-      (rows || `<div class="emptystate"><b>${all.length ? "No opening by that name" : "The opening list has not loaded"}</b><p>${all.length ? "Try a shorter word." : "Check that the server is running, then open this again."}</p></div>`) +
+      (rows || `<div class="emptystate"><b>${all.length ? "No opening by that name" : "The opening list has not loaded"}</b><p>${all.length ? "Try a shorter word." : "Check the connection, then open this again."}</p></div>`) +
       `<p class="tip">Three dots filled means three runs of the line without a mistake.</p>`;
   }
   sheet.body.oninput = e => { if (e.target.id === "trSearch") { query = e.target.value; const pos = e.target.selectionStart; paint(); const el = $("#trSearch"); el.focus(); el.setSelectionRange(pos, pos); } };

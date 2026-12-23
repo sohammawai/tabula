@@ -16,7 +16,7 @@
     if ((T.S.playWhere === "window" || (t && t.running)) && T.popup(url, "tabula-play")) return;
     T.leaving = true; location.href = url;
   };
-  T.hub.add({ order: 2, title: "Play variants", desc: "Duck, Fog of War, Crazyhouse and 16 more, against bots or a friend anywhere", open: () => go(), hidden: () => T.S.playOn === false,
+  T.hub.add({ order: 2, title: "Play variants", desc: "Duck, Fog of War, Crazyhouse and many more, against bots or a friend anywhere", page: true, open: () => go(), hidden: () => T.S.playOn === false,
     icon: '<svg viewBox="0 0 24 24"><path d="M4 14c0 3.5 3 5.5 8 5.5s8-2 8-5.5c0-1.5-1-2.5-2.5-2.5-1.8 0-2.3 1.5-4.5 1.5"/><path d="M4 14c0-1 .5-2.5 2-2.5 1.2 0 1.5.7 2.5 1.1C7 9.5 7 4.5 11 4.5s4.5 4.5 2.5 8"/><path d="M14.2 7.2 17.5 8l-3 1.5"/></svg>' });
   addEventListener("pageshow", () => { T.leaving = false; });
   T.playPage = go;

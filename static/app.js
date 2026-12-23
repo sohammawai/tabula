@@ -109,7 +109,13 @@
       hue: 250, icon: "shadow", voice: "shadow",
       bio: "Shadow is you. It has read your games: in positions you have been in before it plays what you played, as often as you played it, and everywhere else it plays at your level with your habits, your mistakes included. Beat your own style. Its notes on you are under Play, Shadow." },
   ];
-  const TABULA_LINE = [8, 7, 6, 5, 4, 3, 2, 1, 0], SF_LINE = [9, 16, 15, 14, 13, 12, 11, 10], STYLE_LINE = [17, 18, 19, 20, 21], SIGNATURE_LINE = [22, 23, 24, 25];
+  // The version on the web site (static/site/site.js) runs Stockfish in the visitor's browser and has no neural networks:
+  // fewer bots, other beginnings. On the PC SITE is null and nothing of it applies.
+  const SITE = window.TabulaSite || null;
+  if (SITE) SITE.bots(LEVELS);
+  const TABULA_LINE = SITE ? SITE.lines.easy : [8, 7, 6, 5, 4, 3, 2, 1, 0], SF_LINE = SITE ? SITE.lines.stockfish : [9, 16, 15, 14, 13, 12, 11, 10],
+        STYLE_LINE = SITE ? SITE.lines.styles : [17, 18, 19, 20, 21], SIGNATURE_LINE = SITE ? SITE.lines.signature : [22, 23, 24, 25];
+  const ANY_BOT = SITE ? SITE.level : 8, ANY_STRONG = SITE ? SITE.strong : 9;        // instead of a bot that is gone
   const BOT_BASE = 100;
   let CUSTOM = [];
   // A bot made in "Your bots" -> a level the rest of the app understands.
@@ -127,7 +133,7 @@
     } else {
       const base = LEVELS[Math.max(0, Math.min(7, (+b.strength || 4) - 1))];
       Object.assign(L, { nodes: base.nodes, time: base.time, temp: base.temp, lc0: base.lc0 });
-      L.tag = base.tag; L.desc = `Tabula's network · like ${base.name}`;
+      L.tag = base.tag; L.desc = `${SITE ? "Easy-going" : "Tabula's network"} · like ${base.name}`;
     }
     L.gtag = L.tag;
     return L;
@@ -140,6 +146,7 @@
   }
   loadBots();
   const CUSTOM_LINE = () => CUSTOM.map(b => BOT_BASE + b.slot);
+  const offered = i => !!LEVELS[i] && (!SITE || i >= BOT_BASE || TABULA_LINE.includes(+i) || SF_LINE.includes(+i));
   const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.4v6c0 4.8 3.2 8.6 7.5 10.1 4.3-1.5 7.5-5.3 7.5-10.1v-6z" fill="currentColor"/><path d="M12 5.2v13.6c-2.9-1.3-5-4.1-5-7.4V7z" fill="var(--bav-eye,#fff)" opacity=".28"/></svg>';
   const CAT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 3.2 8.4 7.3a9.8 9.8 0 0 1 7.2 0l4.8-4.1.8 7.6c.6 1.2.9 2.6.9 4 0 4.6-4.5 7.2-10.1 7.2S1.9 19.4 1.9 14.8c0-1.4.3-2.8.9-4z" fill="currentColor"/>' +
     '<ellipse cx="8.2" cy="14.3" rx="1.75" ry="2.1" fill="var(--bav-eye,#fff)"/><ellipse cx="15.8" cy="14.3" rx="1.75" ry="2.1" fill="var(--bav-eye,#fff)"/>' +
@@ -266,9 +273,11 @@
       lampH: 100, pool: 100, glints: true, tilt: true,
     },
   };
-  let S = JSON.parse(JSON.stringify(DEF));
+  if (SITE) Object.assign(DEF, SITE.defaults, SITE.fixed);
+  let S = JSON.parse(JSON.stringify(DEF)), beenHere = false;
   try {
     const saved = JSON.parse(localStorage.getItem("tabula.settings.v3") || "{}");
+    beenHere = Object.keys(saved).length > 0;
     for (const [k, v] of Object.entries(saved)) {        // nested options merge, so a new sub-option gets its default
       if (v && typeof v === "object" && !Array.isArray(v) && S[k] && typeof S[k] === "object" && !Array.isArray(S[k])) Object.assign(S[k], v);
       else S[k] = v;
@@ -294,16 +303,16 @@
   }
   if (!S.hallV1) {                                       // the new interface, once; your board and pieces are kept for the room chooser
     S.hallPrev = { skin: S.skin, board: S.board, pieces: S.pieces, texture: S.texture, frame: S.frame, accent: S.accent, font: S.font, theme: S.theme, bg: S.bg, light: S.light };
-    const had = !!localStorage.getItem("tabula.settings.v3");
     Object.assign(S, { skin: "hall", room: S.theme === "light" ? "daylight" : "midnight", players: "panel", toolbar: "panel", panel: 400, size: 100, frame: "table", font: "system", accent: "", texture: "auto", board: "club", pieces: "birch", light: "off", hallV1: 1 });
     if (S.panels) S.panels.moveInput = false;
-    if (!had) S.hallPrev = null;
+    if (!beenHere) S.hallPrev = null;
   }
   if (!S.cleanV1) { if (S.px && S.px.head === "unbounded") S.px.head = "auto"; S.cleanV1 = 1; }      // the plain headline face in the rooms, once
   if (!PIECESETS[S.pieces]) S.pieces = "tabula";
-  if (!LEVELS[S.level]) S.level = 8;
-  if (!LEVELS[S.watchW]) S.watchW = 9;
-  if (!LEVELS[S.watchB]) S.watchB = 9;
+  if (SITE) Object.assign(S, JSON.parse(JSON.stringify(SITE.fixed)));      // (what the web version has no choice in)
+  if (!offered(S.level)) S.level = ANY_BOT;
+  if (!offered(S.watchW)) S.watchW = ANY_STRONG;
+  if (!offered(S.watchB)) S.watchB = ANY_STRONG;
   if (!BOARDS[S.board] && S.board !== "custom") S.board = "graphite";
   const save = () => { try { localStorage.setItem("tabula.settings.v3", JSON.stringify(S)); } catch (e) { /* ignore */ } };
 
@@ -879,7 +888,7 @@
   function toggleMaiaOnly() { setMaiaMode(S.maiaOnly ? "both" : "only"); }
   function updateComparison(pos) {
     // the analysis board, and Watch with Live analysis on: the moves Stockfish, Mr. Brilliant and Boa would play here
-    const show = ((mode === "analysis" && !practice && !drill && !reviewing) || ovActive()) && !maiaOnly() && !resting && !deepPart("deepCompare");
+    const show = !SITE && ((mode === "analysis" && !practice && !drill && !reviewing) || ovActive()) && !maiaOnly() && !resting && !deepPart("deepCompare");
     $("#comparePanel").hidden = !show;
     const moves = show ? hist.slice(0, livePly()).map(uciOf) : [];
     const on = profiles.map(p => p.id).filter(id => visibleProfiles.has(id));     // only these search
@@ -1367,6 +1376,20 @@
     }
     return { name, book: bestLen };
   }
+  // the web version fetches Stockfish when the page opens: "Loading Stockfish 45%", or what to do when that failed
+  function bringing() {
+    const e = SITE && SITE.engine(); if (!e || (e.state !== "loading" && e.state !== "failed")) return "";
+    return e.state === "failed" ? "Stockfish could not be loaded" : e.loaded > 0 && e.loaded < 1 ? `Loading Stockfish, ${Math.round(100 * e.loaded)}%` : "Starting Stockfish…";
+  }
+  if (SITE) {
+    let sorry = false;
+    SITE.onengine = e => {
+      renderPill(); renderStatus();
+      if (e.state === "failed" && !sorry) { sorry = true; toast("Stockfish could not be loaded. Until it is here, the bots play only simple moves. Check your connection.", 7000); }
+      if (e.state === "ready") sorry = false;
+    };
+    $("#enginePill").addEventListener("click", () => { if (SITE.engine().state === "failed") SITE.retry(); });
+  }
   function renderStatus() {
     renderSpotter();
     const dot = $("#statusDot"); let t = "", cls = "";
@@ -1382,7 +1405,7 @@
       t = `Analysis · ${end || side[0] + " to move"}`; cls = end ? "over" : "think";
     }
     else if (mode === "watch") { t = `${botName("w")} vs ${botName("b")}`; cls = (cur && cur.note) ? "think hunt" : "think"; if (cur && cur.note) t += ` · ${cur.note}`; }
-    else if (thinking && cur && cur.purpose === "move") { t = cur.note || `${botName()} is thinking…`; cls = cur.note ? "think hunt" : "think"; }
+    else if (thinking && cur && cur.purpose === "move") { t = cur.note || bringing() || `${botName()} is thinking…`; cls = cur.note ? "think hunt" : "think"; }
     else if (game.turn() === meta.human) { t = "Your move"; cls = "you"; }
     else t = `${botName()} to move`;
     if (premoves.length && !over) t += ` · ${premoves.length} premove${premoves.length > 1 ? "s" : ""}`;
@@ -1425,7 +1448,8 @@
   }
   function renderPill() {
     const el = $("#enginePill"), led = $("i", el), sp = $("span", el);
-    const where = status.gpu ? `GPU · ${status.gpu.device_name || "graphics"}` : "CPU";
+    const where = SITE ? "in your browser" : status.gpu ? `GPU · ${status.gpu.device_name || "graphics"}` : "CPU", wait = bringing();
+    if (wait) { led.className = SITE.engine().state === "failed" ? "led" : "led busy"; sp.textContent = SITE.engine().state === "failed" ? wait + " · Try again" : wait; return; }
     if (!wsReady) { led.className = "led"; sp.textContent = "Connecting to the engine…"; return; }
     if (S.halt) { led.className = "led"; sp.textContent = "Engines off · nothing is computing"; return; }
     if (maiaOnly()) { led.className = "led ok"; sp.textContent = S.maiaGrade === false ? "Maia only" : "Maia only · grading your moves"; return; }
@@ -2059,7 +2083,7 @@
     if (pendingLive && pendingLive.k >= hist.length) pendingLive = null;
   }
   function liveStrongEnough() {
-    if (mode !== "play") return true;
+    if (SITE || mode !== "play") return true;
     const L = LEVELS[meta.level];
     return !!(L.full || L.time || (L.nodes || 0) >= 400);
   }
@@ -2726,6 +2750,7 @@
     thinking = false;
     renderPresence(true);
     const purpose = cur.purpose;
+    if (purpose === "hint" && m.plain) { meta.hintUsed = Math.max(0, (meta.hintUsed || 0) - 1); toast("No hint just now: the engine isn't running", 2600); renderToolbar(); renderStatus(); renderPill(); return; }
     if (purpose === "hint") { hintArrow = m.uci; drawArrows(); toast("Hint: " + sanOf(game, m.uci)); renderToolbar(); renderStatus(); renderPill(); return; }
     if (purpose !== "move" || !m.uci) { renderToolbar(); renderPill(); return; }
     if (pendingLive && !told) pendingLive = null;
@@ -2740,8 +2765,10 @@
     if (mode === "play" && told && botResigns(m)) return;
     const choice = told ? engineChoice(m) : { uci: m.uci };
     if (told) {
-      lastFinal = { ...liveInfo, sampled: !!(m.engine_best && m.uci !== m.engine_best) || choice.uci !== m.uci };
-      trackEval(cur.ply, lastFinal);
+      // (played: what a move that was not the best one is worth; the web version says)
+      const own = m.played && choice.uci === m.uci ? m.played : null;
+      lastFinal = { ...liveInfo, ...own, sampled: !own && !!(m.engine_best && m.uci !== m.engine_best) || choice.uci !== m.uci };
+      trackEval(cur.ply, liveInfo);
     }
     if (m.creative && m.creative.sets_up) botSay(cur.stm, "plot");
     else if (m.creative && m.creative.keeps) botSay(cur.stm, "keep");
@@ -2770,7 +2797,7 @@
   const quiet = { key: "", since: 0, tries: 0 };
   setInterval(() => {
     const turn = game.turn(), now = performance.now(), key = `${meta.id}|${segs.length}|${hist.length}`;
-    const due = S.keepMoving !== false && !over && !reviewing && !S.halt && wsReady && !document.hidden && !promoOpen && (mode === "watch" ? !meta.paused : mode === "play" && turn !== meta.human);
+    const due = S.keepMoving !== false && !(SITE && SITE.engine().state === "loading") && !over && !reviewing && !S.halt && wsReady && !document.hidden && !promoOpen && (mode === "watch" ? !meta.paused : mode === "play" && turn !== meta.human);
     if (!due || quiet.key !== key) { quiet.key = key; quiet.since = now; quiet.tries = 0; return; }
     const mine = cur && cur.purpose === "move" && cur.ply === hist.length;
     if (mine && (cur.waited || (cur.pace && now - cur.t0 < cur.pace + 1500))) return;                     // it has its move and is waiting out its thinking time
@@ -3377,7 +3404,7 @@
   setInterval(() => {
     const now = performance.now(), dt = now - lastT; lastT = now;
     if (!clockMode || !clockStarted || over || (mode !== "play" && mode !== "watch") || S.halt || (mode === "watch" && meta.paused)) return;     // (engines off: the clocks wait too)
-    if (clockHold) { renderClocks(); return; }                  // a bot's show delay: the clock waits
+    if (clockHold || (SITE && thinking && SITE.engine().state === "loading")) { renderClocks(); return; }                  // a bot's show delay (or its engine still on the way): the clock waits
     panicCheck();
     const t = game.turn();
     // delay mode: the clock only starts running once the delay for this move has passed
@@ -4126,8 +4153,8 @@
       if (pos.in_checkmate()) e = { w: pos.turn() === "w" ? 0 : 100, cpW: pos.turn() === "w" ? -100000 : 100000, mateW: null, best: null };
       else if (pos.game_over()) e = { w: 50, cpW: 0, mateW: null, best: null };
       else {
-        const m = await request({ mode: "nodes", nodes: reviewNodes(), multipv: 2 }, p);
-        if (!m || !m.uci) { reviewing = false; hideReview(); render(false); toast("Review stopped"); return; }
+        const m = await request({ mode: "nodes", nodes: reviewNodes(), multipv: 2, ...(SITE && { ahead: hist.slice(p, p + SITE.reviewAhead).map(uciOf) }) }, p);
+        if (!m || !m.uci || m.plain) { reviewing = false; hideReview(); render(false); toast(m && m.plain ? "This game can't be reviewed just now: the engine isn't running" : "Review stopped", m && m.plain ? 3200 : undefined); return; }
         const s = pos.turn() === "w" ? 1 : -1;
         const L = m.lines || [];
         const gap = L.length > 1 && L[1].visits >= 20 ? (L[0].q - L[1].q) * 50 : null;
@@ -4157,7 +4184,7 @@
     hist.forEach((h, i) => { const c = clsOf(i); if (c) counts[h.color][c.cls] = (counts[h.color][c.cls] || 0) + 1; });
     $("#counts").innerHTML = Object.entries(CLS).map(([k, c]) =>
       `<tr><td>${counts.w[k] || 0}</td><td><span class="cls" style="background:${c.color}">${c.glyph}</span>${c.label}</td><td>${counts.b[k] || 0}</td></tr>`).join("");
-    $("#reviewNote").textContent = `Each position searched with ${reviewNodes().toLocaleString()} nodes. ` + (chesscom()
+    $("#reviewNote").textContent = `Each position searched with ${(reviewNodes() * (SITE ? 1000 : 1)).toLocaleString()} nodes. ` + (chesscom()
       ? "Labels follow chess.com's Classification V2: expected points from the evaluation and each player's rating (Settings, Analysis & review)."
       : "Labels use Tabula's win chance and your own cut-offs (Settings, Analysis & review).");
     renderGraph();
@@ -4453,6 +4480,7 @@
     const row = (title, sub, ids, cls) => `<div class="botline ${cls}"><div class="blh"><b>${title}</b><span>${sub}</span></div>` +
       `<div class="levels${btn.compact ? " compact" : ""}">${ids.map(btn).join("")}</div></div>`;
     const mine = CUSTOM_LINE();
+    if (SITE) return row(...SITE.titles.stockfish, SF_LINE, "sfl") + row(...SITE.titles.easy, TABULA_LINE, "tbl") + (mine.length ? row("Your bots", "Made under Play, Your bots", mine, "myl") : "");
     return row("Stockfish line", "Stockfish 19, held to a strength or at full power", SF_LINE, "sfl") +
            row("Stockfish personalities", "Full strength, each with its own taste in moves", STYLE_LINE, "stl") +
            row("Signature bots", "One plays with you, one knows you, one only wants a draw, one plays like you", SIGNATURE_LINE, "sgl") +
@@ -4467,6 +4495,7 @@
   $("#levelPick").innerHTML = botLines(levelBtn);
   function botRating(l) {
     if (l.custom) return "";
+    if (l.about) return `About ${l.about} (Stockfish's scale)`;
     if (l.shadow) return l.built ? (+S.shadowAdj ? `Plays like you, ${Math.abs(+S.shadowAdj)} ${+S.shadowAdj > 0 ? "stronger" : "weaker"}: about ${l.rating + (+S.shadowAdj)}` : `Plays like you, about ${l.rating}`) : "Not built yet: open Shadow under Play";
     if (l.sf) return l.elo ? `About ${l.elo} (Stockfish's scale)` : status.sf ? `${status.sfName || "Stockfish"} · full strength` : "Stockfish not installed";
     if (l.lc0 && l.full) { const r = (l.brilliant && status.brilliantRating) || status.lc0Rating; return r ? `Rated ${r.elo} (${r.low}–${r.high})` : ""; }
@@ -4511,6 +4540,7 @@
                       watch: "Watch two bots", threat: "Threat mode (analysis)", autoplay: "Play through the game", help: "Keyboard shortcuts",
                       zen: "Focus mode", takeback: "Take back", menu: "Menu", why: "Why this move?", settings: "Settings", review: "Game review",
                       playArrow: "Play the move on the arrow", future: "Future sight (hold)", evalBar: "Evaluation bar on or off" };
+  if (SITE) for (const a of SITE.noKeys) delete KEYS[a];
   const keyFor = act => (S.keys && S.keys[act] !== undefined ? S.keys[act] : KEYS[act]);
   const keyEq = (a, b) => !!a && !!b && (a.length === 1 && b.length === 1 ? a.toLowerCase() === b.toLowerCase() : a === b);
   const actionFor = k => Object.keys(KEYS).find(a => keyEq(keyFor(a), k)) || null;
@@ -4606,6 +4636,7 @@
   function syncEngineUI() {
     const tip = $("#engineTip");
     if (!tip) return;
+    if (SITE) { tip.textContent = `${status.sfName || "Stockfish"} runs in your browser, on this device. Analysis, the evaluation bar, hints and game review use its centipawns and win chances.`; return; }
     tip.textContent = S.engine === "stockfish"
       ? (status.sf ? `${status.sfName || "Stockfish"} evaluates: analysis, the eval bar, hints and game review use its own centipawns and win chances.`
                    : status.serverOld ? "The server is still the old version: close serve.bat and start it again to use Stockfish 19."
@@ -4681,9 +4712,11 @@
       status.model = r.model; status.gpu = r.gpu || null;
       const hadLc0 = status.lc0;
       status.sf = !!r.sf; status.sfName = r.sf_name || "Stockfish"; status.serverOld = !("sf" in r);
-      status.lc0 = !!r.lc0; status.lc0Rating = r.lc0_rating || null; status.brilliantRating = r.brilliant_rating || null;
+      status.lc0 = !!r.lc0; if (!status.lc0) LEVELS.forEach(l => { if (l.bio) l.bio = l.bio.replace("in lc0's fast search", "in its own search"); });
+      status.lc0Rating = r.lc0_rating || null; status.brilliantRating = r.brilliant_rating || null;
       if ((status.lc0 || status.sf) && !hadLc0 && !spot) startSpot();      // the page loaded mid-game
       syncEngineUI();
+      if (SITE) { render(false); return; }                 // (nothing below is there; About is a page of the settings: site/after.js)
       const net = r.meta && r.meta.network;
       status.net = net && net.num_blocks ? `${net.num_blocks}×${net.filters} network` : "";
       $("#engineModel").innerHTML = `<div class="glabel">Network</div><div>${esc(r.model || "no model yet")}${net ? ` · ${net.num_blocks} × ${net.filters} SE-ResNet` : ""}${r.meta && r.meta.data_positions ? ` · trained on ${(r.meta.data_positions / 1e6).toFixed(2)}M positions` : ""}</div>` +
@@ -4759,7 +4792,7 @@
   window.Tabula = {
     on(ev, f) { (hooks[ev] = hooks[ev] || []).push(f); }, emit,
     $, $$, esc, START, LEVELS, SF_LINE, STYLE_LINE, SIGNATURE_LINE, TABULA_LINE, CLS, VAL, PIECE_NAME, S, save, status: () => status,
-    botSayText, nemesisRating,
+    botSayText, nemesisRating, site: SITE, offered,
     refreshSignature() { refreshSignature(); $("#levelPick").innerHTML = botLines(levelBtn); if (!$("#newSheet").hidden) syncNewSheet(); render(false); }, setVoice(name, kind, lines) { if (VOICE[name] && Array.isArray(lines) && lines.length) VOICE[name][kind] = lines.slice(); }, heroAction(i, label, run) { heroActs[i] = { label, run }; }, renderHero: () => { if (!$("#newSheet").hidden) renderHero(); },
     toast, confirm: confirmBox, sound, botAvatar, pieceSvg, botLines, miniBoard, makeSheet, fmtSan, sanOf, uciOf, uciObj, other,
     state: () => ({ mode, game, hist, meta, over, startFen, orient, viewPly, thinking, reviewing, drill, wsReady, review: reviewValid() ? review : null, liveCls }),
@@ -4789,9 +4822,9 @@
       try { localStorage.setItem("tabula.bots.v1", JSON.stringify(list)); } catch (e) { /* storage full */ }
       loadBots(list);
       $("#levelPick").innerHTML = botLines(levelBtn);
-      if (!LEVELS[S.level]) { S.level = 8; save(); }
-      if (!LEVELS[S.watchW]) S.watchW = 9;
-      if (!LEVELS[S.watchB]) S.watchB = 9;
+      if (!offered(S.level)) { S.level = ANY_BOT; save(); }
+      if (!offered(S.watchW)) S.watchW = ANY_STRONG;
+      if (!offered(S.watchB)) S.watchB = ANY_STRONG;
       render(false); emit("bots");
     },
   };

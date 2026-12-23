@@ -861,12 +861,36 @@ they do, they will use these games too.)
 
 ### The Play page as a site, with Google sign-in
 
-`play_site.py` runs the Play page alone, for a free host; `PUT_ONLINE.md` has the steps. Players may sign in with Google
+`play_site.py` is Tabula's web site, for a free host: the board (next section) and, at `/play`, the Play page. `PUT_ONLINE.md` has the steps. On the Play page players may sign in with Google
 (`engine/accounts.py`, `static/online/account.js`) to find their finished games, results and settings on every device. Guests
 play and join by a link as before. In the page's Settings, Account: *Save my finished games*, *Same settings on every device*,
 *Show my picture to the other player*, *Account button at the top*, and deleting the account. The Play page inside
 Tabula has the same button, and there a name is enough: no password, no setup, everything kept on this computer. Google can be
 connected too, with a client of your own (kept in `data/play/signin.json`); friends who come through your link play as guests. Tests: `tests/test_accounts.py`.
+
+### The board as a site: Stockfish in the visitor's browser
+
+The web site shows the same board page as Tabula on your PC, `static/index.html`, with `static/site/` added. Stockfish runs there in
+each visitor's own browser, so the server only hands out files. The smallest free one is enough, and nobody waits for somebody else's analysis.
+
+- **On the site:** the bots from Pip to Echo, the Stockfish line from Minnow to full strength, Mr. Brilliant, your own bots and the
+  ladder; analysis, hints, game review and the Spotter; puzzles, the trainer and the coach; Watch; the position editor and
+  positions from a picture; every set, board and room, sounds and music. *Play a friend*, *Public lobby*, *Spell Chess* and *Chess variants* lead to the Play page.
+- **Only on the PC:** Tabula's own network and lc0 with the bots Tabula and Maestro, the personalities (Boa, Hawk, Tabby and the others), Shadow, Nemesis and the
+  Novelty hunter, *Move for a rating*, *Why this move*, pressure and future sight, tournaments, the Three-check trainer, Spell Chess against a bot, Conquest, the Variant
+  lab, commentary and voices, and importing your online games.
+- **Strength:** the browser's Stockfish has one core and a smaller network, so it sees less than the PC's in the same time. It is still far
+  stronger than any human player. The bots held to a rating were set by matches against the PC's Stockfish at the same rating
+  (`scripts/site_bots.js`). Pip to Echo are Tabula's network on the PC and Stockfish, held back, on the site: they keep their names and their places
+  on the ladder, but they don't play the same moves.
+- **Nothing is sent away.** Games, settings and progress stay in the visitor's browser. The one exception: positions with 7 pieces or fewer on the
+  analysis board are looked up in Lichess's endgame tables. Switch in Settings, Analysis and review: *Endgame tables*.
+- **Without a connection** a game against a bot goes on once the page has loaded.
+- **Stockfish itself** is Stockfish.js 19, a separate program under the GPL and not in this repository. `python -m engine.site` fetches it when the site
+  is built and checks it. The site hands it out unchanged at `/stockfish/`, with its licence and the way to its source code.
+
+Try it here: `python play_site.py`, then http://127.0.0.1:8080. A new script in `static/index.html` has to be put on one of the lists in
+`engine/site.py` (kept, fetched later, or only on the PC). Tests: `tests/test_site.py` and `node tests/site_engine.test.js`.
 
 ### The public lobby, and who is online
 
@@ -1112,6 +1136,7 @@ engine/
   maia_worker.py       the helper process that runs Maia for the server
   obvious.py           obvious moves: recaptures, mate, free pieces, the only move, what every rating plays
   styles.py, cat.py, nemesis.py, novelty.py, drawbot.py
+                       the personalities, Tabby, Nemesis and the Novelty hunter
   power.py             Settings > Performance: how much of the computer Tabula may use
   threecheck.py        the three-check variant: rules, Tabula's own engine, Fairy-Stockfish, position sets
   pressure.py          pressure (the chance a human goes wrong), future sight's likely line, the game landscape
@@ -1124,8 +1149,9 @@ engine/
   share.py             the whole of Tabula on a link: the door, passing everything on, Tailscale or Cloudflare
   visitors.py          what somebody without the password may do on that link
   spells.py            Spell Chess between two people: hands, Tempo, traps and whose turn it is, kept by the server
-                       the personalities, Tabby, Nemesis and the Novelty hunter
+  site.py              the board as a web site: its page, its files, and Stockfish for browsers
 server.py, static/     web app (features in static/features/; the interface itself: features/shell.js and shell.css)
+play_site.py           the web site: the board with static/site/ (Stockfish in the visitor's browser) and the Play page
 tests/                 test_phase1..7 (original) + test_fast_paths + test_search + test_signature + test_threecheck + test_pressure + test_tournaments + test_shadow (+ tourcore.test.js, node)
 ```
 

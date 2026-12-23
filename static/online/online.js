@@ -98,7 +98,9 @@
   function go(url, replace) { history[replace ? "replaceState" : "pushState"](null, "", url); route(); }
   function route() {
     const q = new URLSearchParams(location.search), room = (q.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (q.has("lobby") && S.lobby) L.mode = "hall";
+    // links that choose in the lobby what a click would: /play?friend, /play?lobby, and which game: &v=spell (features/playlink.js, site/after.js)
+    const v = q.get("v"); if (q.has("lobby") && S.lobby) L.mode = "hall"; else if (q.has("friend")) L.mode = "friend"; if (v && (E.VARS[v] || v === "solo" || (CARDS[v] && S[CARDS[v]]))) L.variant = v;
+    if (q.has("lobby") || q.has("friend") || v) history.replaceState(null, "", "/play");
     if (room) open(() => arrive(room)); else if (q.has("saved")) open(() => saved(q.get("saved"))); else if (q.has("solo")) open(solo); else if (q.has("analyse")) open(() => analysis({ variant: E.VARS[q.get("analyse")] ? q.get("analyse") : "standard", start: q.get("fen") || undefined })); else if (q.has("people")) open(people); else open(lobby);
     HALL.at(room ? "game" : ["saved", "solo", "people"].find(k => q.has(k)) || (q.has("analyse") ? "analysis" : "lobby"));
   }
@@ -170,7 +172,7 @@
     const b = $("#start"); if (L.variant === "solo") { go("/play?solo"); return; } if (CARDS[L.variant] && !["friend", "hall"].includes(L.mode)) { if (L.variant === "spell" && INFO.where === "host") location.href = "/#spell"; else { withSomeone(); go("/play", true); } return; } if (L.mode === "analyse") { go(`/play?analyse=${L.variant}`); return; } const n = $("#nameIn"); if (n) { S.name = n.value.trim(); save(); } if (L.mode === "hall") { HALL.post({ variant: L.variant, clock: L.tc, color: L.color }); return; } b.disabled = true;
     const [m, i] = L.tc === "none" ? [0, 0] : L.tc.split("+").map(Number);
     try { const r = await fetch("/play/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: L.mode, variant: L.variant, tc: [m * 60, i], color: L.color, name: L.mode === "local" ? "" : S.name, level: L.level, me: HALL.me }) }), j = await r.json(); if (!r.ok) throw new Error(j.error); keepRoom(j.code, j.token, L.variant, L.mode); go(`/play?room=${j.code}`); }
-    catch (e) { toast(e.message && !/fetch|JSON/i.test(e.message) ? e.message : "The server didn't answer. Is Tabula still running?"); b.disabled = false; }
+    catch (e) { toast(e.message && !/fetch|JSON/i.test(e.message) ? e.message : INFO.where === "site" ? "The server didn't answer. Check your connection and try again." : "The server didn't answer. Is Tabula still running?"); b.disabled = false; }
   }
   // games you can go back to (their seats are remembered in this browser)
   const rooms = () => store.get("rooms", []);
@@ -187,7 +189,7 @@
     const mine = rooms().find(r => r.code === code); if (mine) { game(code, mine.token); return; }
     app.innerHTML = '<div class="wait"><i></i></div>'; let r = null, status = 0; try { const x = await fetch(`/play/peek/${code}`); status = x.status; if (x.ok) r = await x.json(); } catch (e) { /* below */ }
     if (new URLSearchParams(location.search).get("room")?.toUpperCase() !== code) return;
-    if (!r) { app.innerHTML = `<div class="lost"><h1>${status === 404 ? "This game is closed" : "No answer"}</h1><p>${status === 404 ? "The room doesn't exist any more. Ask your friend for a new link." : "The computer that runs this game isn't reachable right now. Ask your friend whether it is still on."}</p><button class="btn gold big" onclick="location.reload()">Try again</button></div>`; return; }
+    if (!r) { app.innerHTML = `<div class="lost"><h1>${status === 404 ? "This game is closed" : "No answer"}</h1><p>${status === 404 ? "The room doesn't exist any more. Ask your friend for a new link." : INFO.where === "site" ? "This site isn't reachable right now. Check your connection." : "The computer that runs this game isn't reachable right now. Ask your friend whether it is still on."}</p><button class="btn gold big" onclick="location.reload()">Try again</button></div>`; return; }
     if (!r.free) { game(code, null); return; }
     const g = GU.of(r.variant), tc = r.tc ? `${Math.round(r.tc[0] / 60 * 10) / 10} minutes${r.tc[1] ? ` and ${r.tc[1]} seconds a move` : ""}` : "No clock"; document.documentElement.style.setProperty("--hue", g.hue); screen = { close: () => { bench.forEach(b => b.stop()); bench = []; } };
     app.innerHTML = `<div class="invited"><div class="demo"></div><div><p class="from"><b>${esc(r.host)}</b> invites you to play</p><h1>${g.name}</h1><p class="win"><b>To win</b>${esc(g.win)}</p><ul class="rules">${g.rules.map(x => `<li>${esc(x)}</li>`).join("")}</ul><p class="tc">${tc}</p><div class="joinrow"><input class="field" id="jn" maxlength="20" value="${esc(S.name)}" placeholder="Your name" autocomplete="nickname"><button class="btn gold big" id="join">Join the game</button></div></div></div>`;
@@ -451,5 +453,5 @@
   SP.init({ S, esc, toast, snd, fx, E, Brain, send: o => send(o), game: () => G, live: () => { if (G && G.ply != null) live(); }, redraw: () => { if (G && G.st && !G.ana) side(false); } });
 
   // ================================================================ begin
-  (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } if (INFO.where === "host") { const h = document.createElement("script"); h.src = "/static/presence.js?v=1"; document.head.append(h); } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host"; account(); hall(); route(); })();
+  (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } if (INFO.where === "host") { const h = document.createElement("script"); h.src = "/static/presence.js?v=1"; document.head.append(h); } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host" && !INFO.board; account(); hall(); route(); })();
 })();

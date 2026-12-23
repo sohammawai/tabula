@@ -57,6 +57,7 @@
 
   // ---------------------------------------------------------------- the look (everything that is CSS)
   const FONT_LINKS = {
+    barlow: T.site ? "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700;1,800&display=swap" : "",      // (elsewhere index.html has it)
     serif: "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Serif+4:wght@400;600;700&display=swap",
     rounded: "https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap",
     mono: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap",
@@ -1664,7 +1665,7 @@
   T.on("board", applyTexture);
   T.on("render", () => { if (S.coordStyle === "outside") coordFrame(); });
   T.on("layout", () => setTimeout(coordFrame, 0));
-  T.settings = { open, close: () => sheet.close(), applyAll, applyLook, snapshot, applySettings, SECTIONS, ITEM, BUILTIN, texOf, MODES, useMode, undo, remember,
+  T.settings = { open, close: () => sheet.close(), applyAll, applyLook, snapshot, applySettings, SECTIONS, SUBJECTS, NAV, ITEM, BUILTIN, texOf, MODES, useMode, undo, remember,
                  wire, renderCtl, get, set, defOf, changed, repaint, setPx, MATERIALS, GLASS_KEYS, materialOn, fallbackOf, hex6, PX, clone, isOpen: () => !sheet.wrap.hidden };
 
   applyLook(); paintQuick(); T.renderKeysSheet();

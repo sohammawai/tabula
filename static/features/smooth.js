@@ -35,7 +35,7 @@
     if (st > 500) { slow++; smooth = 0; } else if (st < 50) { smooth++; slow = 0; } else { slow = 0; smooth = 0; }
     if (slow >= 2 && cap > 0) {
       cap--; slow = 0; applyCap();
-      if (!told) { told = true; T.toast("Effects eased off to keep Tabula smooth (Settings, Smoothness)", 2600); }
+      if (!told && !T.site) { told = true; T.toast("Effects eased off to keep Tabula smooth (Settings, Smoothness)", 2600); }
     } else if (smooth >= 30 && cap < 2) { cap++; smooth = 0; applyCap(); }
   }, 1000);
   T.on("settings", k => { if (k === "autoSmooth" && S.autoSmooth === false) { cap = 2; applyCap(); } });

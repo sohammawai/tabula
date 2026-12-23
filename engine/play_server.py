@@ -216,6 +216,7 @@ class Engines:
 ENGINES = Engines()
 SITTING = set()
 HALL: Optional[Hall] = None       # who is online, and the public lobby
+BOARD = False                     # the Tabula board stands beside the Play page (site_app)
 KEEP = None                       # saves finished games for signed-in players (engine/accounts.py: on the public site, and inside Tabula)
 
 
@@ -458,7 +459,7 @@ def _pages(app: FastAPI, where: str):
     @app.get("/play/info")
     def play_info(request: Request):
         return {"where": where, "variants": VRT.catalog(), "engines": ENGINES.have() if where == "host" else {}, "link": _link() if where == "host" else None, "account": _account(where, request),
-                "claim": where == "site" and KEEP is not None and bool(KEEP.acc.owners)}
+                "claim": where == "site" and KEEP is not None and bool(KEEP.acc.owners), "board": where == "site" and BOARD}
 
 
 def _account(where: str, request: Request):
@@ -608,11 +609,13 @@ def guest_app() -> FastAPI:
 
 
 # ---------------------------------------------------------------- the Play page as a site of its own
-def site_app(accounts=None) -> FastAPI:
-    """`accounts`: engine.accounts.Accounts for optional sign-in, or None for a site without it."""
-    global KEEP, HALL
+def site_app(accounts=None, board=False) -> FastAPI:
+    """`accounts`: engine.accounts.Accounts for optional sign-in, or None for a site without it. `board`: the Tabula board
+    at / as well (engine/site.py); without it / leads to the Play page."""
+    global KEEP, HALL, BOARD
     from engine import accounts as ACC
     ONL.MAX_ROOMS = 400
+    BOARD = board
     KEEP = ACC.Keeper(accounts) if accounts is not None else None
     HALL = Hall(accounts, _tell_all, _close_room)
 
@@ -628,9 +631,13 @@ def site_app(accounts=None) -> FastAPI:
     if accounts is not None:
         ACC.attach(app, accounts)
 
-    @app.api_route("/", methods=["GET", "HEAD"])
-    def root():
-        return RedirectResponse("/play")
+    if board:
+        from engine import site as SITE
+        SITE.attach(app)
+    else:
+        @app.api_route("/", methods=["GET", "HEAD"])
+        def root():
+            return RedirectResponse("/play")
 
     @app.api_route("/healthz", methods=["GET", "HEAD"])
     def health():

@@ -145,7 +145,7 @@
 
   // ================================================================ the rail
   const A = {      // entries that are actions of the page itself, not features of the Menu
-    newGame: { title: "New game", sub: "26 opponents, any clock", icon: ico(I.play), run: () => T.openNewSheet() },
+    newGame: { title: "New game", get sub() { return `${T.SF_LINE.length + T.STYLE_LINE.length + T.SIGNATURE_LINE.length + T.TABULA_LINE.length} opponents, any clock`; }, icon: ico(I.play), run: () => T.openNewSheet() },
     resume: { title: "Back to your game", sub: "", icon: ico(I.go), run: () => leave() },
     board: { title: "Analysis board", sub: "Move freely for both sides", icon: ico(I.analyse), run: () => analyse() },
     watch: { title: "Watch two bots", sub: "Pick both players and the clock", icon: ico(I.watch), run: () => { leave(); $("#tWatch").click(); } },
@@ -183,7 +183,7 @@
     const g = GROUPS[id], out = g.first.map((k, i) => ({ ...A[k], big: i === 0 }));
     if (id === "play" && T.home && T.home.visible() && T.state().mode === "play" && T.state().hist.length && !T.state().over) out.unshift({ ...A.resume, big: true, sub: `Against ${T.playerName(T.other(T.state().meta.human))}, move ${Math.ceil(T.state().hist.length / 2)}` });
     const known = new Set(Object.values(GROUPS).flatMap(x => x.tiles).concat(SKIP)), names = id === "modes" ? g.tiles.concat(T.hub.list().map(t => t.title).filter(t => !known.has(t))) : g.tiles;
-    for (const n of names) { const t = tileOf(n); if (!t) continue; let sub = ""; try { sub = t.sub ? t.sub() : ""; } catch (e) { /* its own business */ } out.push({ title: RENAME[n] || n, sub: sub || t.desc || "", icon: t.icon, run: () => { if (!/^(Play variants)$/.test(n)) leave(); t.open(); } }); }
+    for (const n of names) { const t = tileOf(n); if (!t) continue; let sub = ""; try { sub = t.sub ? t.sub() : ""; } catch (e) { /* its own business */ } out.push({ title: RENAME[n] || n, sub: sub || t.desc || "", icon: t.icon, run: () => { if (!t.page) leave(); t.open(); } }); }
     return out;
   }
   // Engines and Sound have controls, not a list; their real buttons live here
@@ -195,8 +195,8 @@
   function paintSound() {
     paneS.innerHTML = sw("sound", "Move sounds", S.sound, "Pieces, checks, the clock") + `<label class="fs-vol"><span>Volume</span><input type="range" min="0" max="100" value="${+S.volume || 0}" data-s="volume" aria-label="Volume"></label>` +
       sw("music", "Music", !!S.music, "A nocturne that follows the game") + `<label class="fs-vol"><span>Volume</span><input type="range" min="0" max="100" value="${S.musicVol == null ? 55 : +S.musicVol}" data-s="musicVol" aria-label="Music volume"></label>` +
-      sw("booth", "Commentary", S.booth !== "off", "Two voices talk about the game") + sw("chat", "Bots talk", S.chat !== false, "What your opponent says") +
-      `<div class="fe-links"><button class="btn small" data-tile="Sound studio">Sound studio</button><button class="btn small" data-tile="Music studio">Music studio</button><button class="btn small" data-go="commentary">Commentary settings</button></div>`;
+      (T.site ? "" : sw("booth", "Commentary", S.booth !== "off", "Two voices talk about the game")) + sw("chat", "Bots talk", S.chat !== false, "What your opponent says") +
+      `<div class="fe-links"><button class="btn small" data-tile="Sound studio">Sound studio</button><button class="btn small" data-tile="Music studio">Music studio</button><button class="btn small" data-go="${T.site ? "sound" : "commentary"}">${T.site ? "Sound" : "Commentary"} settings</button></div>`;
     rail.dataset.sound = S.sound || S.music ? "on" : "off";
   }
   fly.addEventListener("click", e => {
@@ -267,8 +267,8 @@
 
   // the first visit: choose a room (once). What you had is offered too.
   function welcome() {
-    const sheet = T.makeSheet("roomSheet", "Welcome to the new Tabula", "rooms"); let pick = roomNow(), board = true; const prev = S.hallPrev;
-    const paint = () => { sheet.body.innerHTML = `<p class="rooms-lead">Everything is where you would look for it now: the menu on the left, a bigger board, both players and every move in one panel. Choose the room you want to play in. You can change it at any time in Settings.</p>
+    const prev = S.hallPrev, sheet = T.makeSheet("roomSheet", prev ? "Welcome to the new Tabula" : "Welcome to Tabula", "rooms"); let pick = roomNow(), board = true;
+    const paint = () => { sheet.body.innerHTML = `<p class="rooms-lead">${prev ? "Everything is where you would look for it now: the menu on the left, a bigger board, both players and every move in one panel. " : ""}Choose the room you want to play in. You can change it at any time in Settings.</p>
       <div class="roomgrid">${Object.keys(ROOMS).map(id => roomCard(id, id === pick)).join("")}</div>
       <div class="rooms-foot">${prev ? `<label class="tog"><span>Keep my own board and pieces</span><input type="checkbox" id="roomKeep" ${board ? "" : "checked"}><i></i></label>` : "<span></span>"}<button class="btn primary big" id="roomGo">Start playing</button></div>`; };
     const apply = () => { room(pick, board); if (!board && prev) T.settings.applySettings({ board: prev.board, pieces: prev.pieces, texture: prev.texture || "auto", light: prev.light || "off" }); };

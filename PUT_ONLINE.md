@@ -7,7 +7,8 @@ There are two ways to play with a friend online, and a third that puts the whole
 | Works while | your PC is on and Tabula is running | always |
 | Account needed | none | GitHub and Render; for sign-in also Google Cloud and Neon. All free |
 | Address | new each time | stays the same |
-| Bots and analysis | Stockfish and Fairy-Stockfish on your PC, for you | Tabula's own variant engine, in each player's browser |
+| What is there | the Play page | the Tabula board and the Play page |
+| Bots and analysis | Stockfish and Fairy-Stockfish on your PC, for you | Stockfish, and Tabula's own engine for variants, in each player's browser |
 | Sign in | with a name, at your PC. Google if you set it up | with Google, for everyone, once you set it up |
 | Public lobby | for whoever has your link | for everyone |
 | You as the owner | always, at your PC | after step D below |
@@ -28,7 +29,12 @@ To keep your own games on this page, press **Sign in** at the top and type your 
 
 ## 2. An always-on site
 
-The site is made from this repository. `render.yaml` tells Render to use only the Play page's files.
+The site is made from this repository. It has two parts:
+
+- **The Tabula board**, at the address itself: bots of every strength, your sets, boards and rooms, analysis, hints, game review, puzzles and the trainer. Stockfish runs in each visitor's own browser, so the server only hands out files, and any number of people can play bots and analyse at once.
+- **The Play page**, at `/play`: the variants, Spell Chess and Minefield, games with friends by a link, and the public lobby. **Play a friend** on the board leads there.
+
+What needs your PC isn't on the site: lc0 and Tabula's own network, the bots with a personality, *Why this move*, tournaments, commentary and voices, and everything made from your own games. `README.md` has the full list ("The board as a site").
 
 ### Put it online
 
@@ -36,6 +42,14 @@ The site is made from this repository. `render.yaml` tells Render to use only th
 2. In the Render dashboard press **New**, then **Blueprint**. Connect your GitHub if it asks, and pick the `tabula` repository. If you don't see it, follow Render's GitHub link and allow that repository.
 3. Render shows one free web service called tabula-play. Press **Deploy Blueprint** (the button may say **Apply**).
 4. After a few minutes the service page shows your address, ending in `.onrender.com`. Open it. You can already play and send links to friends; there is no sign-in yet.
+
+**If you put the Play page online before the board existed:** open the service on Render, then **Settings**, **Build Command**, and make sure it says
+
+```
+pip install -r requirements-play.txt && python -m engine.site
+```
+
+The second half fetches Stockfish for browsers (1.8 MB, from its releases on github.com) and checks that it is the right file. Without it the site fetches Stockfish itself each time it starts, which works too but makes the first visitor wait a little longer. Then press **Manual Deploy**, **Deploy latest commit**.
 
 ### Add sign-in with Google
 
@@ -104,13 +118,15 @@ With an address of your own, also set `PUBLIC_URL` to it, such as `https://play.
 
 ### Good to know about the free plan
 
-- After 15 minutes without anyone on the page the site falls asleep. The next visit wakes it, which takes about a minute. It doesn't sleep during a game.
+- After 15 minutes without anyone on the page the site falls asleep. The next visit wakes it, which takes about a minute. It doesn't sleep during a game with another person. A game against a bot needs no server: it goes on even while the site sleeps.
 - Games being played live in the server's memory. If the site sleeps or restarts, unfinished games are gone. Finished games of signed-in players are safe in the database.
-- When a change to the Play page reaches `main` on GitHub, Render puts it online by itself. That is a restart, so not during a game.
+- When a change to the site reaches `main` on GitHub, Render puts it online by itself. If it doesn't, press **Manual Deploy**, **Deploy latest commit**. Either is a restart, so not during a game.
 
 ### What is kept about a player
 
-The name and the picture from Google, a number that Google uses for that person, their finished games, and their settings. Not the email address. For people the owner has removed: their name, and fingerprints of the account, the browser and the internet address. A player can delete their account and all that is in it in **Settings, Account**.
+On the board: nothing. Games, settings and progress stay in the visitor's own browser. One thing is asked elsewhere: on the analysis board, positions with 7 pieces or fewer are looked up in Lichess's endgame tables, which each visitor can turn off in **Settings, Analysis and review**.
+
+On the Play page, for players who sign in: the name and the picture from Google, a number that Google uses for that person, their finished games, and their settings. Not the email address. For people the owner has removed: their name, and fingerprints of the account, the browser and the internet address. A player can delete their account and all that is in it in **Settings, Account**.
 
 ### Try the site on your own computer first
 
@@ -119,7 +135,7 @@ pip install -r requirements-play.txt
 python play_site.py
 ```
 
-Then open http://127.0.0.1:8080. To try sign-in there too, add `http://127.0.0.1:8080/play/auth/callback` as a second redirect URI in Google and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before you start it. Accounts are then kept in `data/play/accounts.db`.
+The first start also fetches Stockfish for browsers (1.8 MB) into `tools/stockfish-web`. Then open http://127.0.0.1:8080. To try sign-in there too, add `http://127.0.0.1:8080/play/auth/callback` as a second redirect URI in Google and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before you start it. Accounts are then kept in `data/play/accounts.db`.
 
 ## 3. The whole of Tabula, always on, on a free server
 

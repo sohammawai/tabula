@@ -1,4 +1,5 @@
-# Tabula Play on Render's free plan (see PUT_ONLINE.md). It never needs the rest of Tabula's requirements.
+# Tabula's web site on Render's free plan (see PUT_ONLINE.md): the board at / and the Play page at /play. Stockfish runs in each
+# visitor's browser; "python -m engine.site" fetches it. The site never needs the rest of Tabula's requirements.
 # Sign-in with Google is set up afterwards, in the service's Environment page, never in this file:
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, DATABASE_URL, OWNER_EMAIL
 services:
@@ -7,10 +8,10 @@ services:
     runtime: python
     plan: free
     region: singapore
-    buildCommand: pip install -r requirements-play.txt
+    buildCommand: pip install -r requirements-play.txt && python -m engine.site
     startCommand: python play_site.py
     healthCheckPath: /healthz
-    # only a change to the Play page puts a new version online
+    # only a change to the site's own files puts a new version online
     buildFilter:
       paths:
         - render.yaml
@@ -22,13 +23,12 @@ services:
         - engine/fairy.py
         - engine/hall.py
         - engine/online.py
+        - engine/openings.py
         - engine/play_server.py
+        - engine/site.py
         - engine/spells.py
         - engine/variants_rt.py
-        - static/online/**
-        - static/pieces.js
-        - static/cardset.js
-        - static/fonts/**
+        - static/**
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"

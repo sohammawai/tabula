@@ -9,7 +9,7 @@
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { cleared: {} }; } catch (e) { return { cleared: {} }; } };
   const write = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* full */ } };
   // weakest to strongest: the two lines woven together by strength
-  const RUNGS = [0, 1, 2, 3, 10, 4, 11, 5, 12, 6, 13, 7, 14, 8, 16, 15, 9].filter(i => LEVELS[i]);
+  const RUNGS = [0, 1, 2, 3, 10, 4, 11, 5, 12, 6, 13, 7, 14, 8, 16, 15, 9].filter(T.offered);
 
   const myGames = () => T.loadHist().filter(g => g.kind !== "watch" && g.human && g.result && g.result !== "*");
   const scoreOf = g => (g.result === "1/2-1/2" ? 0.5 : (g.result === "1-0") === (g.human === "w") ? 1 : 0);

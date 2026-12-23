@@ -8,8 +8,13 @@
   const { $, esc, LEVELS } = T;
   const NEXT = "tabula.bots.next";
   const ICONS = ["letter", "n", "q", "k", "r", "b", "p", "fish", "shield", "bang"];
+  // the web version (static/site/) has no network of Tabula's own: there the second engine is the easy-going bots' way to play
+  const SITE = T.site, NET = SITE ? ["Easy-going", "The way the bots from Pip to Echo play.", "Like one of the bots from Pip to Echo, weakest to strongest.", 7]
+                                  : ["Tabula's network", "Tabula's own network, the way the Tabula line of bots plays.", "Like one of the Tabula line, weakest to strongest below full strength.", 8];
   const VOICES = [["friendly", "Friendly", "Hi! Have fun."], ["brilliant", "Showman", "Let's make something beautiful."], ["boa", "Constrictor", "Take your time. I will."],
-                  ["sf", "Engine", "Evaluation: 0.00. Let's change that."], ["fish", "Sporty", "Good luck, have fun!"], ["tabula", "Network", "My network is warmed up."]];
+                  ["sf", "Engine", "Evaluation: 0.00. Let's change that."], ["fish", "Sporty", "Good luck, have fun!"], ["tabula", "Network", "My network is warmed up."]].filter(v => !SITE || v[0] !== "tabula");
+  const STYLES = [["normal", "Balanced"], ["brilliant", "Sacrificial"], ["defensive", "Defensive"], ["attacker", "Attacking"], ["grinder", "Grinding"], ["swindler", "Swindler"], ["gambiteer", "Gambits"], ["fortress", "Fortress"]]
+    .filter(v => !SITE || SITE.styles.includes(v[0]));
   const TAB_NAMES = ["Pip", "Nova", "Casey", "Iris", "Kit", "Atlas", "Echo", "Maestro"];
   const blank = () => ({ name: "", icon: "letter", hue: Math.floor(Math.random() * 360), engine: "sf", elo: 1800, strength: 4, style: "normal", think: 1,
                          book: [], voice: "friendly", chatty: 1, draws: "level", bio: "" });
@@ -33,7 +38,7 @@
         (ask ? `<button class="btn small danger" data-mb="delyes" data-s="${b.slot}">Delete ${esc(L.name)}?</button><button class="btn small" data-mb="delno">Keep</button>`
              : `<button class="btn small ghost del" data-mb="del" data-s="${b.slot}">Delete</button>`) + `</div></div>`;
     }).join("")}</div>` : `<div class="emptystate"><span class="bav" style="--h:210;width:54px;height:54px;font-size:22px">?</span><b>No bots of your own yet</b>` +
-      `<p>Pick a strength and a style, give it a name and the openings it should play. It joins the bot picker, Watch and tournaments.</p></div>`) +
+      `<p>Pick a strength and a style, give it a name and the openings it should play. It joins the bot picker${T.tournament ? ", Watch and tournaments" : " and Watch"}.</p></div>`) +
       `<div class="mb-foot"><button class="btn primary" data-mb="new">Make a bot</button></div>`;
   }
 
@@ -56,16 +61,15 @@
       `<span class="mbsay">“${esc(b.chatty === 0 ? "…" : voice[2])}” · ${esc(L.desc)}</span></div></div>` +
       field("Look", "", `<div class="mb-icons">${ICONS.map(i => `<button data-f="icon" data-v="${i}" class="${b.icon === i ? "on" : ""}" aria-label="${i}">${T.botAvatar({ ...L, icon: i === "letter" ? "" : i })}</button>`).join("")}</div>`) +
       field("Colour", "", `<input class="mb-hue" type="range" min="0" max="359" value="${b.hue}" data-in="hue" aria-label="Colour">`) +
-      field("Engine", b.engine === "sf" ? "Stockfish, held to the strength you set." : "Tabula's own network, the way the Tabula line of bots plays.",
-        chips("engine", [["sf", "Stockfish"], ["tabula", "Tabula's network"]])) +
+      field("Engine", b.engine === "sf" ? "Stockfish, held to the strength you set." : NET[1], chips("engine", [["sf", "Stockfish"], ["tabula", NET[0]]])) +
       (b.engine === "sf"
         ? field("Strength", "On Stockfish's Elo scale. All the way right is full strength.", `<input type="range" min="1320" max="3190" step="10" value="${b.elo}" data-in="elo" aria-label="Strength"><span class="val" id="mbElo">${eloTxt}</span>`) +
           field("Style", { normal: "Plays Stockfish's best move.", brilliant: "Hunts for sound sacrifices, like Mr. Brilliant, and avoids trades.", defensive: "Squeezes, like Boa: the safest of the near-best moves.",
                            attacker: "Goes for the king, like Hawk: pieces toward it, open lines, checks.", grinder: "Trades down and grinds endgames, like Glacier.",
                            swindler: "Sets traps when worse, like Fox.", gambiteer: "Plays gambits and open, fast development, like Corsair.", fortress: "Builds walls and plays for the draw, like Bastion." }[b.style],
-            chips("style", [["normal", "Balanced"], ["brilliant", "Sacrificial"], ["defensive", "Defensive"], ["attacker", "Attacking"], ["grinder", "Grinding"], ["swindler", "Swindler"], ["gambiteer", "Gambits"], ["fortress", "Fortress"]])) +
+            chips("style", STYLES)) +
           field("Thinking time", "Seconds per move without a clock. With a clock it manages its own time.", `<input type="range" min="0.1" max="10" step="0.1" value="${b.think}" data-in="think" aria-label="Thinking time"><span class="val" id="mbThink">${(+b.think).toFixed(1)} s</span>`)
-        : field("Strength", "Like one of the Tabula line, weakest to strongest below full strength.", `<input type="range" min="1" max="8" step="1" value="${b.strength}" data-in="strength" aria-label="Strength"><span class="val" id="mbStr">like ${TAB_NAMES[b.strength - 1]}</span>`)) +
+        : field("Strength", NET[2], `<input type="range" min="1" max="${NET[3]}" step="1" value="${b.strength}" data-in="strength" aria-label="Strength"><span class="val" id="mbStr">like ${TAB_NAMES[b.strength - 1]}</span>`)) +
       field("Openings", b.book.length ? `${b.book.length} chosen. It plays these lines move by move while the game follows one of them.` : "None chosen: it finds its own moves from the first one.",
         `<div class="mb-book"><div class="chips"><button data-mb="bookall">All</button><button data-mb="booknone">None</button></div>` +
         `<div class="fams">` + [...book.entries()].map(([f, os]) => `<div class="fam"><b>${esc(f)}</b>${os.map(o => `<button class="chip${b.book.includes(o.name) ? " on" : ""}" data-book="${esc(o.name)}" title="${esc(o.name)}">${esc(o.name.includes(":") ? o.name.split(":")[1].trim() : o.name.includes(",") ? o.name.split(",").slice(1).join(",").trim() : o.name)}</button>`).join("")}</div>`).join("") + `</div></div>`) +

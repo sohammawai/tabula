@@ -1,17 +1,20 @@
-"""Tabula Play as a site of its own: every variant, bots, analysis and games with friends, without the rest of Tabula.
+"""Tabula as a web site: the board with bots, analysis and game review at /, and the Play page (every variant, games with
+friends, the lobby) at /play.
 
     python play_site.py            then open http://127.0.0.1:8080
 
-It needs only what requirements-play.txt lists: no GPU, no engines. Bots and analysis run in each visitor's own browser, so the
-smallest free server is enough. Signing in with Google, to keep games and settings, is there once it has been set up
-(engine/accounts.py). PUT_ONLINE.md has the steps for a free host.
+It needs only what requirements-play.txt lists: no GPU, no engines here. Stockfish, the variants' bots and all analysis run
+in each visitor's own browser, so the smallest free server is enough (engine/site.py). Signing in with Google, to keep games
+and settings, is there once it has been set up (engine/accounts.py). PUT_ONLINE.md has the steps for a free host.
 """
 import os
 
+from engine import site
 from engine.accounts import from_env
 from engine.play_server import site_app
 
-app = site_app(from_env())
+app = site_app(from_env(), board=True)
+site.fetch_later()          # the browsers' Stockfish, if the build did not bring it
 
 if __name__ == "__main__":
     import uvicorn

@@ -1,0 +1,14 @@
+/* The Tabula board on the web site: what looks different from the PC version (static/site/after.js, engine/site.py). */
+
+/* one engine: nothing to choose between, no more power to give */
+html.site :is(#engineSel, #smoothSel, #brillMaxBtn, .group.force, #ovCtl .ovseg, #learnBox:empty, #engineModel:empty, #aboutBox:empty) { display: none; }
+
+/* who the engine is, at the foot of Home */
+.hm-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; padding: 16px 6px 4px; border-top: 1px solid var(--sep); color: var(--muted); font-size: 13px; line-height: 1.5; }
+.hm-foot > span { flex: 1 1 320px; }
+.hm-foot :is(a, button) { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; cursor: pointer; }
+.hm-foot :is(a, button):hover { color: var(--text); text-decoration-color: var(--accent); }
+
+.site-about { display: grid; gap: 12px; max-width: 62ch; color: var(--muted); line-height: 1.6; }
+.site-about p { margin: 0; }
+.site-about a { color: var(--text); text-decoration-color: var(--accent); text-underline-offset: 3px; }

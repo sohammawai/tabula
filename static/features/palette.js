@@ -32,9 +32,9 @@
     if (T.hub) T.hub.list().filter(t => !skip.includes(t.title)).forEach(t => add("Go to", R[t.title] || t.title, () => t.open(), "", `${t.title} ${t.desc || ""}`, typeof t.icon === "string" ? t.icon : ""));
     if (sh.ROOMS) for (const [id, m] of Object.entries(sh.ROOMS)) add("Rooms", m.name, () => sh.room(id, S.roomBoard !== false), "", `room theme look colours ${m.desc}`, `<b class="cmdk-room" style="--a:${m.c[1]};--b:${m.c[2]};--k:${m.c[0]}"></b>`);
     add("Switches", `Engines: ${S.halt ? "turn on" : "turn off"}`, click("haltBtn"), "", "halt stop pause engines", pic(I.engines));
-    if (T.setDeep) add("Switches", `Deep analysis: ${S.deep ? "turn off" : "turn on"}`, () => T.setDeep(!S.deep), "", "stockfish full power speed nps fast every core deep", pic(I.engines));
+    if (T.setDeep && !T.site) add("Switches", `Deep analysis: ${S.deep ? "turn off" : "turn on"}`, () => T.setDeep(!S.deep), "", "stockfish full power speed nps fast every core deep", pic(I.engines));
     add("Switches", `Sound: ${S.sound ? "turn off" : "turn on"}`, () => { S.sound = !S.sound; T.save(); T.emit("settings", "sound"); T.toast(`Sound ${S.sound ? "on" : "off"}`, 1200); }, "", "mute audio volume", pic(I.sound));
-    add("Switches", `Commentary: ${S.booth === "off" ? "turn on" : "turn off"}`, () => { S.booth = S.booth === "off" ? "games" : "off"; T.save(); T.emit("settings", "booth"); }, "", "booth sam riley", pic(I.talk));
+    if (!T.site) add("Switches", `Commentary: ${S.booth === "off" ? "turn on" : "turn off"}`, () => { S.booth = S.booth === "off" ? "games" : "off"; T.save(); T.emit("settings", "booth"); }, "", "booth sam riley", pic(I.talk));
     add("Switches", `Move feedback: ${S.fbStyle === "classic" ? "animated" : "classic"}`, () => { S.fbStyle = S.fbStyle === "classic" ? "rich" : "classic"; T.save(); T.emit("settings", "fbStyle"); T.render(false); }, "", "animation effects labels", pic(I.star));
     if (T.settings && T.settings.MODES) {
       T.settings.MODES.forEach(m => add("Presets", m.name, () => T.settings.useMode(m.id), "", "preset mode " + m.desc, pic(I.settings)));
