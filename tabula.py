@@ -12,6 +12,7 @@ tabula.py -- one entry point for the whole project.
     python tabula.py play           play against the engine in the terminal
     python tabula.py uci            UCI engine for chess GUIs (Arena, CuteChess, ...)
     python tabula.py serve          web app: play, watch, training charts
+    python tabula.py share          the whole web app on a link, behind a password (--open: for everybody)
     python tabula.py export         ONNX export (fast CPU inference / browser)
     python tabula.py bench          speed benchmark on this machine
     python tabula.py status         what has been generated / trained / rated so far
@@ -248,6 +249,17 @@ def cmd_serve(argv):
     import uvicorn
     print(f"open http://{a.host}:{a.port} in your browser")
     uvicorn.run("server:app", host=a.host, port=a.port, log_level="warning")
+
+
+def cmd_share(argv):
+    p = argparse.ArgumentParser(prog="tabula.py share", description="Put the whole of Tabula on a link, behind a password or for everybody (engine/share.py).")
+    p.add_argument("--port", type=int, default=8780)
+    p.add_argument("--open", action="store_true", help="for everybody: visitors need no password, and your own data stays yours")
+    p.add_argument("--no-link", action="store_true", help="only the locked door on this computer, to try it out")
+    p.add_argument("--server", action="store_true", help="on a server of its own (hosting/setup.sh)")
+    a = p.parse_args(argv)
+    from engine.share import main as share
+    share(a.port, link=not a.no_link, open_=a.open, server=a.server)
 
 
 def cmd_export(argv):
@@ -757,7 +769,7 @@ def cmd_rl(argv):
 
 COMMANDS = {
     "setup": cmd_setup, "datagen": cmd_datagen, "train": cmd_train, "rate": cmd_rate,
-    "uci": cmd_uci, "play": cmd_play, "serve": cmd_serve, "export": cmd_export, "bench": cmd_bench,
+    "uci": cmd_uci, "play": cmd_play, "serve": cmd_serve, "share": cmd_share, "export": cmd_export, "bench": cmd_bench,
     "status": cmd_status, "test": cmd_test, "all": cmd_all, "rl": cmd_rl, "refine": cmd_refine,
     "improve": cmd_improve, "gpu": cmd_gpu, "overnight": cmd_overnight, "accel": cmd_accel,
     "lichess": cmd_lichess, "boost": cmd_boost, "lc0": cmd_lc0,

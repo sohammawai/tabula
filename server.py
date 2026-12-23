@@ -1404,11 +1404,16 @@ def api_status():
         gpu = gpu_preference()
     except Exception:
         pass
+    if rating:
+        # (measured on this computer's graphics chip: on another computer it says nothing. The file also holds folder names: not for a page)
+        from engine.inference import inference_preference
+        chip = str((inference_preference() or {}).get("device", "")).upper().startswith("GPU")
+        rating = None if chip and not gpu else {k: v for k, v in rating.items() if k not in ("model", "pgn")}
     return {"model": os.path.basename(path) if path else None,
             "model_time": os.path.getmtime(path) if path else None, "meta": meta,
             "rating": rating, "cpu_count": os.cpu_count(), "gpu": gpu,
-            "lc0": lc0.available(), "lc0_rating": _latest_rating("lc0 search"),
-            "brilliant_rating": _latest_rating("Mr. Brilliant"),
+            "lc0": lc0.available(), "lc0_rating": _latest_rating("lc0 search") if lc0.available() else None,   # (measured with lc0: without it, it says nothing)
+            "brilliant_rating": _latest_rating("Mr. Brilliant") if lc0.available() else None,
             "sf": sf.available(), "sf_name": sf.label()}
 
 

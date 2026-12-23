@@ -29,7 +29,7 @@
   }
   function paint() {
     if (!data) { sheet.body.innerHTML = `<p class="tip">Loading…</p>`; return; }
-    if (data.error) { sheet.body.innerHTML = `<p class="tip">Import is not available: ${esc(data.error)}. If serve.bat was running before this update, close it and start it again.</p>`; return; }
+    if (data.error) { sheet.body.innerHTML = `<p class="tip">Import is not available: ${esc(data.error)}.${/owner/.test(data.error) ? "" : " If serve.bat was running before this update, close it and start it again."}</p>`; return; }
     const st = data.status || {}, sum = data.summary || {}, set = data.settings || {}, busy = st.busy;
     const prog = busy ? `<div class="imp-prog"><i><em style="width:${st.total ? Math.min(100, 100 * st.done / st.total) : 8}%"></em></i><span>${st.stage === "starting" ? "Starting…" : `Fetching from ${esc(SITE[st.stage] || st.stage)}: ${st.done} game${st.done === 1 ? "" : "s"}`}</span></div>` : "";
     const notes = !busy && st.notes && st.notes.length ? `<p class="imp-notes">${st.notes.map(esc).join(" · ")}</p>` : "";

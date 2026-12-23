@@ -892,6 +892,32 @@ another every two moves for the whole game. There is no Tempo: every card is fre
 mines on the board. A spell card is drawn every third turn as well, up to four besides the mines. It is `MineGame` in
 `engine/spells.py`; everything else is as in Spell Chess. Switch in Settings, Play: *Minefield*.
 
+### The whole of Tabula on a link
+
+`Share Tabula.bat` puts what `serve.bat` runs on a link that anybody can open: the board, the engines and bots, analysis, puzzles,
+voices, the modes and the Play page. It starts Tabula if it isn't running, and works for as long as its window is open and the
+computer is on.
+
+- **Visitors** need no password. Their games and settings stay in their own browser, and each has tournaments and commentary of their own.
+  They use this computer's engines, so there is a limit to how much one visitor, and all of them together, can have running: a search
+  ends after a minute and an endless analysis after three.
+- **What stays yours:** imported games, Shadow and Nemesis (both made from your games), your tournaments, the usage meter, your API keys
+  with the AI commentator and the voices that need them, the power level, designing variants, hunting novelties, and everything about
+  the desktop app. Finished games of visitors are not used for training.
+- **You**, away from home: open the link with `/share/owner` at the end and type the password from `data/share/password.txt`. Then the link gives you nearly everything
+  you have at the computer. After five wrong passwords one waits 15 minutes. Change the password in that file and start again: every sign-in ends.
+- **Only at the computer itself:** adding or removing API keys, installing voices or models, the desktop app's options, and quitting.
+- **The Play page** of the link has a lobby and rooms of its own. A friend who comes by the link meets you there, not on the Play page
+  inside Tabula or on the hosted site.
+- **Only for people with the password:** `python tabula.py share` without `--open`.
+- **The link** comes from [Tailscale](https://tailscale.com) Funnel when it is installed and signed in: free, and the address stays the same. Without it
+  Tabula tries Cloudflare's free quick tunnels, which give a new address each time and are sometimes out of order.
+- Settings and games are kept in each browser for each address, so the link begins with the defaults. *Settings, Presets and backup*
+  has *Export settings file* and *Import a file* to carry your setup over.
+
+It is `engine/share.py` (the door) and `engine/visitors.py` (what a visitor may do: whatever isn't named there is refused). Tests:
+`tests/test_share.py`, `tests/test_visitors.py`.
+
 ### Odds games and boards set up by hand
 
 Positions set up by hand can have more material than a normal game allows (twelve pawns, five queens, more than 32
@@ -1091,6 +1117,8 @@ engine/
   usage.py             the usage meter's counts: calls, failures and limits of every online service, by day
   cloudvoice.py        online voices: Microsoft's (edge-tts), Orpheus on Groq, Gemini; the first that works speaks
   cards.py             Spell cards: the card rules (python-chess), Foresight/Spyglass and the bot's choice of card
+  share.py             the whole of Tabula on a link: the door, passing everything on, Tailscale or Cloudflare
+  visitors.py          what somebody without the password may do on that link
   spells.py            Spell Chess between two people: hands, Tempo, traps and whose turn it is, kept by the server
                        the personalities, Tabby, Nemesis and the Novelty hunter
 server.py, static/     web app (features in static/features/; the interface itself: features/shell.js and shell.css)
