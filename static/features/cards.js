@@ -449,7 +449,7 @@
     }
     if (!active() || T.state().game.fen() !== fen) return;          // the game moved on meanwhile
     // Foresight and Spyglass ask the engine while the card is in the air, so the arrow lands with it
-    const look = !countered && (as === "foresight" || as === "spyglass") ? api("/api/cards/peek", { fen, threat: as === "spyglass" }) : null;
+    const look = !countered && (as === "foresight" || as === "spyglass") ? api("/api/cards/peek", glance(fen, as === "spyglass", c)) : null;
     // the card leaves your hand at once and flies from where it was
     const fromEl = document.querySelector(`.scard[data-i="${i}"]`), fr = fromEl && fromEl.getBoundingClientRect();
     const from = fr ? { getBoundingClientRect: () => fr } : null;
@@ -510,7 +510,7 @@
       case "haste": G.haste = c; fx("haste", null, c); logIt(c, id, "will move twice"); break;
       case "hourglass": T.addClock(c, 30000); fx("hourglass", null, c); logIt(c, id, "+30 seconds"); break;
       case "timewarp": G.rules = []; G.haste = null; fx("timewarp", null, c); logIt(c, id, "takes back a move pair"); T.forceTakeback(); break;
-      case "foresight": case "spyglass": await peek(id === "spyglass", look); logIt(c, id, id === "spyglass" ? "looks at the threat" : "looks at the best move"); break;
+      case "foresight": case "spyglass": await foresee(id === "spyglass", look); logIt(c, id, id === "spyglass" ? "looks at the threat" : "looks at the best move"); break;
       case "siphon": {
         const P = c === G.you ? G.me : G.foe, Q = c === G.you ? G.foe : G.me, n = Math.min(2, Q.tempo);
         Q.tempo -= n; P.tempo = Math.min(MAX_TEMPO, P.tempo + n); fx("siphon", null, c); logIt(c, id, `takes ${n} Tempo`); break;
@@ -571,10 +571,15 @@
     G.log = G.log.slice(-40);
   }
 
+  // What the engine has to know: the mines this side knows of (its own, and theirs while Scry shows them), and the moves a card has left it
+  function glance(fen, threat, c) {
+    const of = k => G.mines.filter(m => m.owner === k).map(m => m.sq);
+    return { fen, threat, mines: { [c]: of(c), [other(c)]: scrying(c) ? of(other(c)) : [] }, only: threat ? null : allowedFor(T.state().game, c) };
+  }
   // Foresight and Spyglass: the engine's line as arrows, gold for yours, red for the threat
-  async function peek(threat, look) {
+  async function foresee(threat, look) {
     const fen = T.state().game.fen();
-    const r = await (look || api("/api/cards/peek", { fen, threat }));
+    const r = await (look || api("/api/cards/peek", glance(fen, threat, youColor())));
     if (r.error) { T.toast(r.error, 2400); return; }
     if (r.note) { T.toast(r.note, 2400); return; }
     const mv = (r.moves || [])[0];

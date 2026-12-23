@@ -231,6 +231,33 @@ def spring(b: chess.Board, s: int, shielded: bool = False) -> Tuple[Optional[che
     return left, f"destroys the {name}"
 
 
+def _stepped(b: chess.Board, m: chess.Move, mined: set) -> Optional[chess.Board]:
+    """The board after a move that sets off a mine (these squares hold the other side's), or None when no piece is lost."""
+    lands = [m.to_square]
+    if b.is_castling(m):
+        lands.append(chess.square(5 if chess.square_file(m.to_square) > 4 else 3, chess.square_rank(m.to_square)))
+    if not mined.intersection(lands):
+        return None
+    n, lost = b.copy(stack=False), False
+    n.push(m)
+    for s in lands:
+        left = spring(n, s)[0] if s in mined else None
+        if left is not None:
+            n, lost = left, True
+    return n if lost else None
+
+
+def _plain(b: chess.Board, line: List[chess.Move], laid: Dict[bool, set]) -> List[str]:
+    """The engine's line, up to the first move that would set off a mine."""
+    n, out = b.copy(stack=False), []
+    for m in line:
+        if _stepped(n, m, laid[not n.turn]) is not None:
+            break
+        out.append(m.uci())
+        n.push(m)
+    return out
+
+
 # ---------------------------------------------------------------- applying a board card
 def apply(fen: str, card: str, color, sel: dict) -> dict:
     """The new position after a board card ({fen, note}), or {error}. Rule cards are checked, not applied."""
@@ -354,8 +381,9 @@ class Brain:
         pv = info.get("pv") or []
         return sc, (pv[0] if pv else None)
 
-    def peek(self, fen: str, threat: bool) -> dict:
-        """Foresight (your best move) or Spyglass (what the opponent would play if it were their move)."""
+    def peek(self, fen: str, threat: bool, mines: Optional[dict] = None, only: Optional[List[str]] = None) -> dict:
+        """Foresight (your best move) or Spyglass (what the opponent would play if it were their move). `mines`: {"w": [...], "b": [...]},
+        those the player knows of; `only`: the moves a card has left them."""
         b = chess.Board(fen)
         me = b.turn
         base = None
@@ -370,18 +398,26 @@ class Brain:
             if not any(n.legal_moves):
                 return {"moves": []}
             b = n
+        laid = {c: {_sq(s) for s in (mines or {}).get("w" if c else "b") or [] if s in chess.SQUARE_NAMES} for c in (True, False)}
+        moves = [m for m in b.legal_moves if not only or m.uci() in only] or list(b.legal_moves)
+        # Stockfish has never heard of a mine: a move that sets one off is judged by the board it leaves, the others by Stockfish
+        hot = {m: left for m in moves if (left := _stepped(b, m, laid[not b.turn])) is not None}
+        safe = [m for m in moves if m not in hot]
+        out = []
         with self.lock:
             e = self._eng(b)
             if e is None:
                 return {"error": "no Stockfish"}
-            info = e.analyse(b, chess.engine.Limit(time=0.6), multipv=2)
-        out = []
-        for inf in (info if isinstance(info, list) else [info]):
-            pv = inf.get("pv") or []
-            if pv:
-                out.append({"uci": pv[0].uci(), "san": b.san(pv[0]), "line": [m.uci() for m in pv[:4]],
-                            "cp": inf["score"].pov(me).score(mate_score=MATE)})
-        return {"moves": out, "base": base}
+            info = e.analyse(b, chess.engine.Limit(time=0.6), multipv=2, root_moves=safe if len(safe) < b.legal_moves.count() else None) if safe else []
+            for inf in (info if isinstance(info, list) else [info]):
+                pv = inf.get("pv") or []
+                if pv:
+                    out.append({"uci": pv[0].uci(), "san": b.san(pv[0]), "line": _plain(b, pv[:4], laid), "cp": inf["score"].pov(me).score(mate_score=MATE)})
+            worth = sorted(hot, key=lambda m: -(b.is_capture(m) + b.gives_check(m)))[:8]
+            for m in worth:
+                out.append({"uci": m.uci(), "san": b.san(m).rstrip("+#"), "line": [m.uci()], "cp": self.ev(hot[m], me, 0.05)[0]})
+        out.sort(key=lambda x: -x["cp"] if b.turn == me else x["cp"])
+        return {"moves": out[:2], "base": base}
 
     # ------------------------------------------------------------ the bot's choice
     def decide(self, fen: str, hand: List[str], energy: int, skill: float = 1.0, low_time: bool = False,

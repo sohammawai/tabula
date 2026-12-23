@@ -688,6 +688,8 @@ with three cards and draw one every third turn, up to five. The bot plays cards 
 - **Surge**: a capture or a check gives the side that made it a point of Tempo, so bold play pays for spells.
 - **Traps**: Counterspell and Mine are played face down. The bot's traps stay hidden (you see only how many it has
   set); it hides its mines where your best move would land, and sets its Counterspell when you have Tempo to spare.
+- **Arrows and mines**: Spyglass and Foresight count the mines you know of, your own and those Scry shows you. A move that would only
+  blow up is no threat.
 
 - **Rules**: every board card is checked by python-chess on the server (`engine/cards.py`, `POST /api/cards/targets`
   and `/api/cards/apply`): no pawn on the first or last rank, no check given by a card, your own king never left in
@@ -917,7 +919,9 @@ mines on the board. A spell card is drawn every third turn as well, up to four b
 `engine/spells.py`; everything else is as in Spell Chess. Switch in Settings, Play: *Minefield*.
 
 A mine goes off under any enemy piece that lands on it, also one that Blink, Reinforcements, Rally or Ascend puts there, and under the
-rook in castling. A king kicks it away, a shielded piece survives it, and it doesn't go off under a piece that covers a king.
+rook in castling. A king kicks it away, a shielded piece survives it, and it doesn't go off under a piece that covers a king. The
+browser's engine knows these rules too (`Mined` in `static/online/vengine.js`), so the arrows of Spyglass and Foresight count the
+mines you know of. Change both and compare them: `tests/test_mines.py`.
 
 ### The whole of Tabula on a link
 

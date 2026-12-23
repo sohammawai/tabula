@@ -8,6 +8,7 @@
      pos.san("g1f3")                    how the move is written
      pos.over()                         null, or { winner: "w" | "b" | null, why }
      new VEngine.Search(pos).run({ ms, depth, multipv, onInfo })      the lines, best first, from the mover's side
+     VEngine.start("standard", fen, { w: ["e4"], b: [] })             chess with mines on the board (Spell Chess, Minefield)
 
    Squares are 0..63 (a1 = 0, h8 = 63). A piece is its type (1..8) plus 16 for Black; 9 is the duck. */
 (function (root, make) {
@@ -50,7 +51,7 @@
   let seed = 0x2F6E2B1;
   const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; };
   const Z = n => { const a = new Int32Array(n); for (let i = 0; i < n; i++) a[i] = rnd(); return a; };
-  const Z1 = Z(32 * 64), Z2 = Z(32 * 64), ZT1 = rnd(), ZT2 = rnd(), ZE1 = Z(64), ZE2 = Z(64), ZC1 = Z(64), ZC2 = Z(64), ZP1 = Z(2 * 6 * 20), ZP2 = Z(2 * 6 * 20), ZK1 = Z(8), ZK2 = Z(8);
+  const Z1 = Z(32 * 64), Z2 = Z(32 * 64), ZT1 = rnd(), ZT2 = rnd(), ZE1 = Z(64), ZE2 = Z(64), ZC1 = Z(64), ZC2 = Z(64), ZP1 = Z(2 * 6 * 20), ZP2 = Z(2 * 6 * 20), ZK1 = Z(8), ZK2 = Z(8), ZM1 = Z(128), ZM2 = Z(128);
 
   // ---------------------------------------------------------------- piece values and squares (middlegame, endgame)
   const VALUES = {
@@ -160,7 +161,7 @@
       return this;
     }
     copy() {
-      const p = new Pos(this.vid);
+      const p = new this.constructor(this.vid);
       p.b.set(this.b); p.prom.set(this.prom); p.cr.set(this.cr); p.kings.set(this.kings); p.count.set(this.count); p.hand.set(this.hand); p.gave.set(this.gave);
       for (const k of ["turn", "ep", "half", "full", "duck", "h1", "h2", "mg", "eg", "phase"]) p[k] = this[k];
       p.keys = this.keys.slice(); p.played = this.played.slice();
@@ -550,7 +551,31 @@
     r[any([1, 3, 5, 7])] = "B"; r[any([0, 2, 4, 6])] = "B"; r[any(free())] = "Q"; r[any(free())] = "N"; r[any(free())] = "N"; const [a, b, c] = free(); r[a] = "R"; r[b] = "K"; r[c] = "R"; const w = r.join("");
     return new Pos("chess960").load(`${w.toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${w} w KQkq - 0 1`);
   }
-  function start(vid, fen) { const v = VARS[vid]; if (!v) throw new Error("unknown variant: " + vid); return new Pos(vid).load(fen || v.fen || START); }
+  function start(vid, fen, mines) {
+    const v = VARS[vid]; if (!v) throw new Error("unknown variant: " + vid);
+    return mines && ((mines.w || []).length || (mines.b || []).length) ? new Mined(vid).load(fen || v.fen || START).lay(mines) : new Pos(vid).load(fen || v.fen || START);
+  }
+
+  /* Chess with mines, as far as one player knows of them (Spell Chess and Minefield): a piece that lands on the other side's mine is
+     gone, and the mine with it. A king kicks it away, and it doesn't go off under a piece that covers its king. The referee is
+     engine/spells.py; tests/test_mines.py compares the two. */
+  class Mined extends Pos {
+    constructor(vid) { super(vid); this.mine = new Uint8Array(64); this.ml = new Int32Array(2048); this.mp = 0; this.mf = new Int32Array(1100); }       // mine: 1 White's, 2 Black's, 3 both
+    lay(mines) { for (const c of [0, 1]) for (const s of mines[c ? "b" : "w"] || []) if (!(this.mine[square(s)] & 1 << c)) this.flip(square(s), 1 << c); this.mp = 0; this.keys = [this.h1, this.h2]; return this; }
+    flip(s, bit) { const i = s + (bit === 2 ? 64 : 0); this.mine[s] ^= bit; this.h1 ^= ZM1[i]; this.h2 ^= ZM2[i]; this.ml[this.mp++] = s | bit << 6; }
+    copy() { const p = super.copy(); p.mine.set(this.mine); return p; }
+    make(m) {
+      const us = this.turn, to = TO(m), right = to > FROM(m); this.mf[this.sp / 14] = this.mp; super.make(m);
+      if (KIND(m) === CASTLE) { this.tread(us * 56 + (right ? 6 : 2), us); this.tread(us * 56 + (right ? 5 : 3), us); } else this.tread(to, us);
+    }
+    tread(s, us) {                                         // a piece of this side has just come to stand here
+      const bit = us ? 1 : 2; if (!(this.mine[s] & bit)) return; this.flip(s, bit);
+      const c = this.b[s], prom = this.prom[s]; if ((c & 15) === K) return;
+      this.put(s, 0); if (this.attacked(this.kings[us], us ^ 1)) this.put(s, c, prom); else this.passant(-1);
+    }
+    undo() { const back = this.mf[this.sp / 14 - 1]; while (this.mp > back) { const e = this.ml[--this.mp]; this.mine[e & 63] ^= e >> 6; } super.undo(); }
+    go(m) { super.go(m); this.mp = 0; return this; }
+  }
 
   // ================================================================ the search
   const TTBITS = 19, TTN = 1 << TTBITS, TTM = TTN - 1;
@@ -566,10 +591,11 @@
       this.lmr = Array.from({ length: 32 }, (_, d) => Int8Array.from({ length: 64 }, (_, i) => (d && i ? Math.floor(0.6 + Math.log(d) * Math.log(i) / 2.1) : 0)));
     }
     stop() { if (this.first) { if (this.nodes < 60000) return; } if (this.nodes >= this.cap || (this.nodes & 511) === 0 && Date.now() >= this.end) throw STOP; }
-    /** Deepen until the time, the depth or the number of nodes runs out. Calls onInfo({ depth, lines, nodes, ms }) after each depth. */
-    run({ ms = 1000, depth = 60, nodes = Infinity, multipv = 1, onInfo = null } = {}) {
+    /** Deepen until the time, the depth or the number of nodes runs out. Calls onInfo({ depth, lines, nodes, ms }) after each depth.
+        `only`: the first moves to choose from, as text (a card may have frozen a piece or shielded what could be taken). */
+    run({ ms = 1000, depth = 60, nodes = Infinity, multipv = 1, onInfo = null, only = null } = {}) {
       const p = this.p, t0 = Date.now(); this.end = t0 + ms; this.cap = nodes; this.nodes = 0;
-      const e = p.ended(), first = e ? [] : p.moves(); let res = { depth: 0, lines: [], nodes: 0, ms: 0 };
+      const e = p.ended(), every = e ? [] : p.moves(), barred = only ? every.filter(m => !only.includes(p.uci(m))) : [], first = every.filter(m => !barred.includes(m)); let res = { depth: 0, lines: [], nodes: 0, ms: 0 };
       if (!first.length) return res;
       // Horde: counting wood flatters the wall of pawns (engine against itself, the full army does better). The search is best left
       // alone with that, so only the number shown is put right.
@@ -581,7 +607,7 @@
       for (let d = 1; d <= Math.min(depth, 60); d++) {
         const now = []; this.first = d === 1;
         try {
-          this.skip = [];
+          this.skip = barred.slice();
           for (let k = 0; k < want; k++) {
             const guess = lines[k] ? lines[k].score : 0; let w = d >= 5 && Math.abs(guess) < WIN ? 28 : INF, a = Math.max(-INF, guess - w), z = Math.min(INF, guess + w), s;
             for (;;) {
@@ -949,10 +975,10 @@
   function serve(job, post) {
     try {
       if (job.do === "analyse") {
-        const p = start(job.v, job.fen); for (const u of job.moves || []) p.play(u);
+        const p = start(job.v, job.fen, job.mines); for (const u of job.moves || []) p.play(u);
         const show = r => ({ id: job.id, depth: r.depth, nodes: r.nodes, nps: r.ms ? Math.round(r.nodes / r.ms * 1000) : 0, ms: r.ms, lines: r.lines.map(l => { const t = lineText(p, l, job.long || 14); return { score: t.score, mate: t.mate, moves: t.moves }; }) });
         const o = p.over(); if (o) { post({ id: job.id, over: o, lines: [], done: true, depth: 0, nodes: 0, ms: 0 }); return; }
-        const r = new Search(p).run({ ms: job.ms || 1000, depth: job.depth || 60, multipv: job.lines || 1, onInfo: x => post(show(x)) });
+        const r = new Search(p).run({ ms: job.ms || 1000, depth: job.depth || 60, multipv: job.lines || 1, only: job.only, onInfo: x => post(show(x)) });
         post({ ...show(r), done: true });
       } else if (job.do === "bot") {
         const t0 = Date.now(); let u;
@@ -972,5 +998,5 @@
     return { score: l.score, mate: l.mate, moves, sans };
   }
 
-  return { start, start960, Pos, Search, VARS, botMove, FogMind, fogMove, serve, lineText, LEVELS, MATE, WIN, name, square };
+  return { start, start960, Pos, Mined, Search, VARS, botMove, FogMind, fogMove, serve, lineText, LEVELS, MATE, WIN, name, square };
 });

@@ -3278,7 +3278,7 @@ async def cards_flip(request: Request):
 async def cards_peek(request: Request):
     j = json.loads((await request.body()) or b"{}")
     try:
-        return await asyncio.get_running_loop().run_in_executor(None, lambda: _card_brain().peek(j["fen"], bool(j.get("threat"))))
+        return await asyncio.get_running_loop().run_in_executor(None, lambda: _card_brain().peek(j["fen"], bool(j.get("threat")), j.get("mines"), j.get("only")))
     except Exception as ex:
         return JSONResponse({"error": str(ex)}, status_code=503)
 

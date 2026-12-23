@@ -136,13 +136,17 @@ window.PlaySpells = (() => {
   }
 
   // ------------------------------------------------ Foresight and Spyglass: this browser's engine looks
+  // It counts the mines you know of (your own, and theirs while Scry shows them): a piece that would only blow up is no threat.
+  // And it chooses among the moves a card has left you: a frozen piece is no advice.
   async function seek(threat, s) {
-    const g = X.game(); if (!g.pos) return; const f = g.pos.fen().split(" ");
-    if (threat) { if (s.check) { X.toast("You are in check: that is the threat."); return; } f[1] = other(f[1]); f[3] = "-"; }
-    const fen = f.join(" "), r = await X.Brain.think({ v: "standard", fen, moves: [], ms: 900, lines: 1 }).done, now = st(), l = r && r.lines && r.lines[0];
-    if (!now || X.game() !== g || now.game !== s.game || now.ply !== s.ply || now.turn !== s.turn) return; if (!l || !l.moves.length) { X.toast(threat ? "They have nothing to threaten you with." : "There is no move to show."); return; }
-    const u = l.moves[0]; let san = u; try { san = X.E.start("standard", fen).san(u); } catch (e) { /* the squares will do */ }
-    look = { ply: s.ply, from: u.slice(0, 2), to: u.slice(2, 4), kind: threat ? "threat" : "hint" }; arrow(); X.toast(threat ? `Spyglass: they would like to play ${san}.` : `Foresight: ${san} is your best move.`, 4200);
+    const g = X.game(); if (!g.pos) return; const f = g.pos.fen().split(" "), p = s.spell;
+    const id = threat ? "spyglass" : "foresight", tell = t => (X.S.spellShow ? notice(id, `Your ${nameOf(id)}`, t, true, EL[id], 3600) : X.toast(`${nameOf(id)}: ${t}`, 4200));       // (the answer takes the place of the card's own notice)
+    if (threat) { if (s.check) { tell("You are in check: that is the threat."); return; } f[1] = other(f[1]); f[3] = "-"; }
+    const theirs = p.sees ? p.sees.mines : [], mines = p.mines.length || theirs.length ? { [s.you]: p.mines, [other(s.you)]: theirs } : null, only = !threat && s.legal.length < g.pos.legal().length ? s.legal : null;
+    const fen = f.join(" "), r = await X.Brain.think({ v: "standard", fen, moves: [], ms: 900, lines: 1, mines, only }).done, now = st(), l = r && r.lines && r.lines[0];
+    if (!now || X.game() !== g || now.game !== s.game || now.ply !== s.ply || now.turn !== s.turn) return; if (!l || !l.moves.length) { tell(threat ? "They have nothing to threaten you with." : "There is no move to show."); return; }
+    const u = l.moves[0]; let san = u; try { san = X.E.start("standard", fen, mines).san(u); } catch (e) { /* the squares will do */ }
+    look = { ply: s.ply, from: u.slice(0, 2), to: u.slice(2, 4), kind: threat ? "threat" : "hint" }; arrow(); tell(threat ? `Their best move would be ${san}.` : `${san} is your best move.`);
   }
   function arrow() { const g = X.game(); if (g && g.ply == null && look) g.bd.arrows([look]); }
 

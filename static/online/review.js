@@ -13,13 +13,14 @@ window.PlayReview = (() => {
     name(v) { return this.engines[v] || "Tabula engine"; },
     worker() { return this.idle.pop() || new Worker(this.url); },
     /** Think about a position. onInfo({ depth, nodes, lines: [{ score, mate, moves }], done, over }) with scores for the side to move.
-        Returns { stop(), done: Promise(last info) }. */
+        Returns { stop(), done: Promise(last info) }. With mines on the board, or only some first moves allowed, vengine.js answers:
+        Stockfish has never heard of a mine. */
     think(q, onInfo = () => {}) {
       const id = ++this.n; let last = null, over = false, w = null, finish;
       const done = new Promise(r => (finish = r)), end = x => { if (over) return; over = true; if (w) { w.onmessage = null; if (w._busy) w.terminate(); else if (this.idle.length < 3) this.idle.push(w); else w.terminate(); w = null; } this.asks.delete(id); finish(x || last); };
       const hear = m => { if (over) return; if (m.error) { console.warn("analysis:", m.error); end(null); return; } if (m.lines) last = m; if (m.lines || m.over) onInfo(m); if (m.done) { if (w) w._busy = false; end(m); } };
-      const here = () => { if (over) return; w = this.worker(); w._busy = true; w.onmessage = e => { if (e.data.id === id) hear(e.data); }; w.onerror = () => end(null); w.postMessage({ do: "analyse", id, v: q.v, fen: q.fen, moves: q.moves, ms: q.ms, depth: q.depth, lines: q.lines || 1 }); };
-      if (this.engines[q.v] && !q.here) {
+      const here = () => { if (over) return; w = this.worker(); w._busy = true; w.onmessage = e => { if (e.data.id === id) hear(e.data); }; w.onerror = () => end(null); w.postMessage({ do: "analyse", id, v: q.v, fen: q.fen, moves: q.moves, ms: q.ms, depth: q.depth, lines: q.lines || 1, mines: q.mines, only: q.only }); };
+      if (this.engines[q.v] && !q.here && !q.mines && !q.only) {
         this.asks.set(id, m => { if (m.none) { here(); return; } hear(m); });
         this.socket().then(s => { if (!over) s.send(JSON.stringify({ id, v: q.v, fen: q.fen || null, moves: q.moves, ms: q.ms, lines: q.lines || 1 })); }, here);
       } else here();
