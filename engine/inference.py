@@ -13,6 +13,7 @@ search. All of them take a float32 batch (B, 18, 8, 8) and return
 make_evaluator() picks ONNX Runtime when it is installed and the model's
 .onnx export exists (or can be created), otherwise PyTorch.
 """
+import functools
 import os
 from typing import Optional
 
@@ -185,11 +186,24 @@ GPU_CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
 
 
 def gpu_preference() -> Optional[dict]:
-    """The saved choice when it runs on a graphics chip (PyTorch or OpenVINO), else None."""
+    """The saved choice when it runs on a graphics chip (PyTorch or OpenVINO) that this computer has, else None."""
     cfg = inference_preference()
     if cfg and (cfg["backend"] == "gpu" or str(cfg.get("device", "")).upper().startswith("GPU")):
-        return cfg
+        return cfg if _chip_here(cfg["backend"]) else None
     return None
+
+
+@functools.lru_cache(maxsize=None)
+def _chip_here(backend: str) -> bool:
+    """Whether this computer has a graphics chip for that choice. models/inference.json travels with the project, so on
+    another computer or a server it can speak of a chip that is not there."""
+    if backend == "gpu":
+        return gpu_device() is not None
+    try:
+        import openvino
+        return any(d.startswith("GPU") for d in openvino.Core().available_devices)
+    except Exception:
+        return False
 
 
 def onnx_available() -> bool:

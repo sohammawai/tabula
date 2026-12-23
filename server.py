@@ -137,23 +137,29 @@ class StopOrder(threading.Event):
 class EngineTurn:
     """One engine process, several pages: `async with EngineTurn(holder, stop, endless) as mine`. An analysis that would
     run for ever (the board of another tab) makes way for whoever asks next, so a game in one tab never waits for a board
-    left open in another. A request called off while it waits gives up its place (mine is False)."""
+    left open in another. Everybody else waits in line. A request called off while it waits gives up its place (mine is False)."""
 
     def __init__(self, holder, stop=None, endless=False):
         self.holder, self.stop, self.endless, self.mine = holder, stop, endless, False
 
     async def __aenter__(self):
         h = self.holder
-        while h.lock.locked():
-            other = getattr(h, "running", None)
-            if other is not None and other[1] and other[0] is not None and other[0] is not self.stop:
-                other[0].set()
-            if self.stop is not None and self.stop.is_set():
-                return False
-            await asyncio.sleep(0.01)
-        await h.lock.acquire()
-        h.running, self.mine = (self.stop, self.endless), True
-        return True
+        queue = h.__dict__.setdefault("queue", [])
+        # first come, first served; whoever waits for a move goes before an analysis without an end
+        queue.insert(len(queue) if self.endless else sum(not t.endless for t in queue), self)
+        try:
+            while h.lock.locked() or queue[0] is not self:
+                other = getattr(h, "running", None)
+                if other is not None and other[1] and other[0] is not None and other[0] is not self.stop:
+                    other[0].set()
+                if self.stop is not None and self.stop.is_set():
+                    return False
+                await asyncio.sleep(0.01)
+            await h.lock.acquire()             # (free, and nobody else is first: at once)
+            h.running, self.mine = (self.stop, self.endless), True
+            return True
+        finally:
+            queue.remove(self)
 
     async def __aexit__(self, *exc):
         if self.mine:
@@ -169,6 +175,7 @@ class Lc0Holder:
     def __init__(self):
         self.eng = None
         self.lock = asyncio.Lock()
+        self.starting = asyncio.Lock()
         self.weights_mtime = None
         self.nps = 0.0                 # current NodesPerSecondLimit (0 = unlimited)
 
@@ -191,17 +198,17 @@ class Lc0Holder:
         if not w or not os.path.exists(exe):
             return None
         m = os.path.getmtime(w)
-        if self.eng is not None and m != self.weights_mtime:
-            await self.close()
-        if self.eng is None:
-            backend = os.environ.get("TABULA_LC0_BACKEND", "onnx-dml" if os.name == "nt" else "onnx-cpu")
-            _, self.eng = await chess.engine.popen_uci([exe, f"--weights={w}", f"--backend={backend}"],
-                                                       cwd=os.path.dirname(exe))
-            from engine.brilliant import configure
-            await configure(self.eng)          # WDL, per-PV visit counts, per-move statistics
-            self.weights_mtime = m
-            self.nps = 0.0
-        return self.eng
+        async with self.starting:              # (two players at once: one engine, not one each)
+            if self.eng is not None and m != self.weights_mtime:
+                await self.close()
+            if self.eng is None:
+                backend = os.environ.get("TABULA_LC0_BACKEND", "onnx-dml" if os.name == "nt" else "onnx-cpu")
+                _, eng = await chess.engine.popen_uci([exe, f"--weights={w}", f"--backend={backend}"],
+                                                      cwd=os.path.dirname(exe))
+                from engine.brilliant import configure
+                await configure(eng)           # WDL, per-PV visit counts, per-move statistics
+                self.eng, self.weights_mtime, self.nps = eng, m, 0.0
+            return self.eng
 
     async def set_nps(self, nps: float):
         """Cap lc0's speed (analysis in "smooth" mode leaves the graphics chip some room for the
@@ -270,6 +277,7 @@ class SfHolder:
     def __init__(self):
         self.eng = None
         self.lock = asyncio.Lock()
+        self.starting = asyncio.Lock()
         self.name = None
         self.threads = None
         self.elo = None                # UCI_Elo when a limited-strength bot is playing, else None
@@ -304,14 +312,15 @@ class SfHolder:
         p = self.path()
         if not p:
             return None
-        if self.eng is None:
-            _, self.eng = await chess.engine.popen_uci(p)
-            self.prio = None
-            nm = self.eng.id.get("name", "Stockfish")
-            self.name = " ".join(nm.split()[:2]) if nm.lower().startswith("stockfish") else nm
-            opts = {"UCI_ShowWDL": True}
-            await self.eng.configure({k: v for k, v in opts.items() if k in self.eng.options})
-            self.hash = None
+        async with self.starting:              # (two players at once: one engine, not one each)
+            if self.eng is None:
+                _, eng = await chess.engine.popen_uci(p)
+                nm = eng.id.get("name", "Stockfish")
+                self.name = " ".join(nm.split()[:2]) if nm.lower().startswith("stockfish") else nm
+                opts = {"UCI_ShowWDL": True}
+                await eng.configure({k: v for k, v in opts.items() if k in eng.options})
+                self.prio = self.hash = self.threads = self.elo = None          # (a new engine knows nothing of the old one's settings)
+                self.eng = eng
         if deep:
             # Deep analysis (the analysis board): every core the power level allows and a bigger hash table
             threads, hash_mb = deep_plan(deep)
@@ -324,12 +333,12 @@ class SfHolder:
         if "Hash" in self.eng.options:
             o = self.eng.options["Hash"]
             hash_mb = max(o.min or 1, min(o.max or hash_mb, hash_mb))
-        if hash_mb != getattr(self, "hash", None) and "Hash" in self.eng.options:
-            await self.eng.configure({"Hash": hash_mb})
-            self.hash = hash_mb
-        if threads != self.threads and "Threads" in self.eng.options:
-            await self.eng.configure({"Threads": threads})
-            self.threads = threads
+        new = {k: v for k, v, old in (("Hash", hash_mb, self.hash), ("Threads", threads, self.threads)) if v != old and k in self.eng.options}
+        if new:
+            # An order to the engine ends the search under way, so it waits for its turn: another player may be waiting for a move.
+            async with EngineTurn(self):
+                await self.eng.configure(new)
+                self.hash, self.threads = new.get("Hash", self.hash), new.get("Threads", self.threads)
         # Smooth analysis also runs below normal priority, so the browser (and the bots' own
         # engines) always get the processor first and the page never stutters; bot moves and
         # review go back to normal priority
