@@ -174,7 +174,7 @@
   T.on("game", hide);
   T.on("brilliants", () => { if (!el.hidden) paint(); });       // the collection loads a moment after Home first draws
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && !el.hidden && [...document.querySelectorAll(".sheet-wrap")].every(w => w.hidden)) { hide(); e.stopPropagation(); }
+    if (e.key === "Escape" && !e.defaultPrevented && !el.hidden && [...document.querySelectorAll(".sheet-wrap")].every(w => w.hidden)) { hide(); e.stopPropagation(); }
   });
 
   if (T.hub) T.hub.add({ order: 1, title: "Home", desc: "Play, the brilliant of the day, your progress", open: show,

@@ -989,6 +989,7 @@
       if (cur && cur.purpose === "analyse") { stopSearch(); startAnalysis(); }        // (the new threads and hash from the next search)
       return;
     }
+    if (k === "mpv" && cur && cur.purpose === "analyse" && cur.live) { stopSearch(); startAnalysis(); return; }      // (more lines: now, not at the next position)
     if (["deepCompare", "deepMaia", "deepLook", "deepFx"].includes(k)) { updateComparison(shown()); emit("deep", !!S.deep); }
   });
   // The switch at the top left: every engine on the page off, or back on. Off stops the search that is
@@ -1375,7 +1376,11 @@
     else if (over && viewPly === null) { t = overText().title + " · " + over.reason; cls = "over"; }
     else if (viewPly !== null && mode !== "analysis") t = `Viewing move ${Math.ceil(viewPly / 2)} · press End for the live game`;
     else if (drill) { t = drill.status || `${shown().turn() === "w" ? "White" : "Black"} to move`; cls = "you"; }
-    else if (mode === "analysis") { t = `Analysis · ${shown().turn() === "w" ? "White" : "Black"} to move`; cls = "think"; }
+    else if (mode === "analysis") {
+      const p = shown(), side = p.turn() === "w" ? ["White", "Black"] : ["Black", "White"];
+      const end = thinking || !p.game_over() ? "" : p.in_checkmate() ? `Checkmate, ${side[1]} has won` : p.in_stalemate() ? "Stalemate, a draw" : "A draw";
+      t = `Analysis · ${end || side[0] + " to move"}`; cls = end ? "over" : "think";
+    }
     else if (mode === "watch") { t = `${botName("w")} vs ${botName("b")}`; cls = (cur && cur.note) ? "think hunt" : "think"; if (cur && cur.note) t += ` · ${cur.note}`; }
     else if (thinking && cur && cur.purpose === "move") { t = cur.note || `${botName()} is thinking…`; cls = cur.note ? "think hunt" : "think"; }
     else if (game.turn() === meta.human) { t = "Your move"; cls = "you"; }
@@ -1662,7 +1667,7 @@
     // (the search tree may ask for many more lines than the panel lists)
     const lines = (info.lines && info.lines.length ? info.lines : [{ pv: info.pv, cp: info.cp }]).slice(0, Math.max(1, Math.min(5, +S.mpv || 3)));
     setHTML($("#eLines"), lines.map(l => {
-      const cpw = l.cp * sign; const ev = evalStr({ cp: cpw, mate: null });
+      const cpw = l.cp * sign, far = 100000 - Math.abs(l.cp), ev = evalStr({ cp: cpw, mate: far < 1000 ? Math.sign(cpw) * far : null });      // (a mate in 7 comes as 99993)
       return `<div class="line"><span class="ev ${cpw >= 0 ? "w" : "b"}">${ev}</span><span class="mv">${pvText(info.ply, l.pv, 12)}</span></div>`;
     }).join(""));
     const pos = positionAt(info.ply);
@@ -2210,7 +2215,7 @@
     fxGameOver(o);
     for (const c of ["w", "b"]) botSay(c, o.kind === "draw" || !o.winner ? "draw" : o.winner === c ? "win" : "lose", true);
     setTimeout(() => {
-      if (!over || meta.tour) return;
+      if (!over || meta.tour || reviewing) return;          // (you may have pressed Review already)
       if (S.afterGame === "review" && mode === "play" && hist.length) { showTab("review"); runReview(); }
       else if (S.afterGame !== "board") $("#overSheet").hidden = false;
     }, fxLevel() && over.reason === "Checkmate" ? 1700 : 600);
@@ -2641,10 +2646,10 @@
     const stm = pos.turn() === "w" ? "White" : "Black", opp = stm === "White" ? "Black" : "White";
     const verdict = { win: `${stm} wins`, loss: `${opp} wins`, draw: "Draw", "cursed-win": `${stm} wins (but 50-move rule draws)`,
                       "blessed-loss": `Draw by the 50-move rule`, unknown: "Unknown" }[d.category] || d.category;
-    const dist = d.dtm != null ? ` · mate in ${Math.ceil(Math.abs(d.dtm) / 2)}` : d.dtz != null && d.dtz !== 0 ? ` · ${Math.abs(d.dtz)} moves to zeroing` : "";
+    const dist = d.dtm ? ` · mate in ${Math.ceil(Math.abs(d.dtm) / 2)}` : d.dtz != null && d.dtz !== 0 ? ` · ${Math.abs(d.dtz)} moves to zeroing` : "";
     const moves = (d.moves || []).slice(0, 4).map(mv => {
       const c = { loss: "win", win: "loss", draw: "draw", "blessed-loss": "win", "cursed-win": "loss" }[mv.category] || "draw";    // moves are graded from the other side
-      return `<button class="tb-mv ${c}" data-uci="${mv.uci}"><b>${esc(mv.san)}</b><span>${c === "win" ? "wins" : c === "loss" ? "loses" : "draws"}${mv.dtm != null ? " · M" + Math.ceil(Math.abs(mv.dtm) / 2) : ""}</span></button>`;
+      return `<button class="tb-mv ${c}" data-uci="${mv.uci}"><b>${esc(mv.san)}</b><span>${c === "win" ? "wins" : c === "loss" ? "loses" : "draws"}${mv.dtm == null || c === "draw" ? "" : " · M" + Math.ceil((Math.abs(mv.dtm) + (c === "win" ? 1 : 0)) / 2)}</span></button>`;
     }).join("");
     el.hidden = false;
     setHTML(el, `<div class="tb-head"><b>Endgame tablebase</b><span class="tb-v ${d.category}">${esc(verdict)}${esc(dist)}</span></div><div class="tb-moves">${moves}</div>`);
@@ -4229,12 +4234,15 @@
     if (!mv) { sound("illegal"); render(); return; }
     p.show = trial; p.state = "checking"; p.msg = ""; selected = null;
     sound(mv.captured ? "capture" : "move", false, { mine: true, sq: mv.to, piece: mv.piece }); render(true); renderPractice();
-    const r = await request({ mode: "nodes", nodes: reviewNodes() }, k, { extra: [uciOf(mv)] });
+    // (a move that ends the game needs no engine: another mate than the engine's own is just as good)
+    const ended = trial.in_checkmate() ? 100 : trial.game_over() ? 50 : null;
+    const r = ended == null ? await request({ mode: "nodes", nodes: reviewNodes() }, k, { extra: [uciOf(mv)] }) : null;
     if (practice !== p) return;
+    if (r && typeof r.value !== "number") { p.state = "ask"; p.show = null; p.msg = "The engine isn't running just now. Try again in a moment."; render(true); renderPractice(); return; }
     const mover = hist[k].color, ev = review.ev;
     const bestW = mover === "w" ? ev[k].w : 100 - ev[k].w;
     const playedW = mover === "w" ? ev[k + 1].w : 100 - ev[k + 1].w;
-    const triedW = r ? (1 - r.value) * 50 : playedW;
+    const triedW = ended != null ? ended : r ? (1 - r.value) * 50 : playedW;
     const best = review.moves[k].best, loss = bestW - triedW;
     const fenBefore = fenAt(k);
     if (uciOf(mv) === best || loss <= 3) {
