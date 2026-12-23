@@ -918,6 +918,10 @@ computer is on.
 It is `engine/share.py` (the door) and `engine/visitors.py` (what a visitor may do: whatever isn't named there is refused). Tests:
 `tests/test_share.py`, `tests/test_visitors.py`.
 
+**Always on, without your computer:** `hosting/setup.sh` puts all of it on an Ubuntu server with one command, such as Oracle Cloud's
+free one. The steps are in `PUT_ONLINE.md`, section 3. Several people share one Stockfish, there and here: moves are served in the order they were
+asked for, and an endless analysis gives way to somebody waiting for a move (`tests/test_many_players.py`).
+
 ### Odds games and boards set up by hand
 
 Positions set up by hand can have more material than a normal game allows (twelve pawns, five queens, more than 32

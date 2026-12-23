@@ -1,6 +1,6 @@
 # Play with a friend on another network, for free
 
-There are two ways. Both put only the Play page online. The rest of Tabula, your games, your engines and your keys can't be reached from outside.
+There are two ways to play with a friend online, and a third that puts the whole of Tabula on a server of its own (section 3). To share all of Tabula from your own computer, see "The whole of Tabula on a link" in `README.md`. With the first two, your games, your engines and your keys can't be reached from outside.
 
 | | From your computer | Always-on site |
 |---|---|---|
@@ -120,3 +120,75 @@ python play_site.py
 ```
 
 Then open http://127.0.0.1:8080. To try sign-in there too, add `http://127.0.0.1:8080/play/auth/callback` as a second redirect URI in Google and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before you start it. Accounts are then kept in `data/play/accounts.db`.
+
+## 3. The whole of Tabula, always on, on a free server
+
+Section 2 puts only the Play page online. This puts everything `serve.bat` runs on a server of its own: the board, Stockfish, analysis,
+puzzles, the modes and the Play page. Your computer can be off. It is meant for a small group.
+
+Oracle Cloud has a free server that is large enough: 2 processor cores (Arm) and up to 12 GB of memory. Any other Ubuntu server with
+4 GB of memory works the same way, from step B on.
+
+What to expect: the engines have 2 cores there and not the many of your computer, so they are weaker, and people who analyse at the
+same moment wait for each other. There is no lc0 on it: bots that play with lc0 use Tabula's own search. Boards set up by hand
+with more than 32 pieces are analysed by the neural network, not by Stockfish.
+
+### A. The server
+
+1. Sign up on [signup.oraclecloud.com](https://signup.oraclecloud.com). This is the **cloud** account. An account on Oracle's website (*My Profile*) is something else and has no servers.
+   - **Cloud Account Name**: you sign in with it, so write it down.
+   - **Home region**: near you, and chosen with care. The free server can only be there, and it can't be changed later. In India people report finding a free server sooner in Hyderabad than in Mumbai.
+   - **Card**: Visa, Mastercard or American Express, open for international payments online. Oracle holds about 1 US dollar and gives it back.
+   - Later on, leave **Upgrade** alone: that holds 100 US dollars, and the free server doesn't need it. One free account per person is allowed.
+2. In the Oracle Cloud Console open the menu, then **Compute**, **Instances**, and press **Create instance**. It asks in four pages.
+3. *Basic information*: give it the name `tabula`.
+   - **Change image**: choose **Ubuntu**, then **Canonical Ubuntu 24.04**, the ordinary one and not "Minimal".
+   - **Change shape**: **Virtual machine**, **Ampere**, **VM.Standard.A1.Flex**. Set **2** OCPUs and **8** GB of memory. It must say *Always Free-eligible*.
+4. *Security*: leave it as it is.
+5. *Networking*: **Create new virtual cloud network**, **Create new public subnet**, and switch on **Automatically assign public IPv4 address**.
+   - **Add SSH keys**: choose **Generate a key pair for me** and press **Save private key**. Oracle shows it only now. Keep the file to yourself: whoever has it has the server.
+6. *Storage*: leave it as it is.
+7. Look it over and press **Create**. When the instance is *Running*, copy its **Public IP address**.
+
+If Oracle says **Out of capacity**, it has no free server left at the moment. Try another availability domain on the same page, or again later.
+
+### B. Tabula on it
+
+1. On your computer open PowerShell and connect. Put in the name of your key file and the address:
+
+   ```
+   ssh -i "$HOME\Downloads\ssh-key.key" ubuntu@YOUR-ADDRESS
+   ```
+
+   The first time it asks whether to go on: type `yes`.
+
+2. On the server, one after the other:
+
+   ```
+   curl -fsSLO https://raw.githubusercontent.com/sohammawai/tabula/main/hosting/setup.sh
+   sudo bash setup.sh
+   ```
+
+3. Near the end it shows a Tailscale page. Open it in your own browser and sign in with the Tailscale account you already have, or a new free one.
+   If it then shows a page about **Funnel**, open that too and press **Enable**.
+4. It ends with your address, `https://tabula.SOMETHING.ts.net`. Send that to anyone.
+
+In Tailscale's admin console, under **Machines**, open the menu of `tabula` and choose **Disable key expiry**. Otherwise the server has to be signed in again after some months.
+
+### Looking after it
+
+Connect as in B1, then:
+
+| Command | What it does |
+|---|---|
+| `sudo tabula link` | shows the address |
+| `sudo tabula password` | your own password: open the address with `/share/owner` at the end |
+| `sudo tabula status` | whether it runs, and its memory |
+| `sudo tabula log` | what it has written lately |
+| `sudo tabula update` | brings it up to date with GitHub. It restarts, so not during a game |
+
+- It starts by itself when the server restarts, and again if it ever stops.
+- Nobody needs a password to play. What visitors can and can't do is in `README.md`, "The whole of Tabula on a link".
+- Nothing of yours is copied to it: no games, no API keys, no settings.
+- Oracle may take back a free server that did almost nothing for 7 days: processor, network and memory all under 20 percent. This is why step A4 asks for 8 GB and not 12.
+- Oracle can change what is free, and has before. Everything here can be made again on another server in the same way.
