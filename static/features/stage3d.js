@@ -319,7 +319,6 @@ void main() {
     const info = r.getContext().getExtension("WEBGL_debug_renderer_info");
     const gpu = info ? String(r.getContext().getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
     if (!r.capabilities.isWebGL2 || /[?&]rt=0/.test(location.search) || (/swiftshader|llvmpipe|software|basic render/i.test(gpu) && !/[?&]rt=1/.test(location.search))) { r.dispose(); cv.remove(); document.documentElement.dataset.rt = "off"; return null; }
-    document.documentElement.dataset.rt = "on";
     const uni = {
       uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uTarget: { value: new THREE.Vector3(2.7, 0.5, -3.8) },
       uFov: { value: THREE.MathUtils.degToRad(30) }, uLight: { value: new THREE.Vector3(4, 1.5, -2) },
@@ -336,8 +335,9 @@ void main() {
     }));
     const scene = new THREE.Scene(); scene.add(quad); const ocam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     // build the shader in the background (parallel shader compile), so a slow compiler never freezes the page
-    let ready = false;
-    Promise.resolve(r.compileAsync ? r.compileAsync(scene, ocam) : null).catch(() => {}).then(() => { ready = true; wake(); });
+    // (until then Home keeps the table it draws without 3D: data-rt says when the scene is there, and it fades in)
+    let ready = false; cv.style.opacity = "0"; cv.style.transition = "opacity .5s";
+    Promise.resolve(r.compileAsync ? r.compileAsync(scene, ocam) : null).catch(() => {}).then(() => { ready = true; document.documentElement.dataset.rt = "on"; wake(); });
     function colours() {
       const bg = new THREE.Color(cssVar("--bg") || "#060A18"); bg.convertSRGBToLinear(); uni.uBg.value.copy(bg); uni.uDark.value = dark() ? 1 : 0;
     }
@@ -425,6 +425,7 @@ void main() {
       cam.position.set((wide ? 1.2 : 2.8) + lean.x * 0.8, (wide ? 2.6 : 4.0) + lean.y * 0.3, (wide ? 7.6 : 9.0));
       cam.lookAt(uni.uTarget.value); uni.uCam.value.copy(cam.position); uni.uTime.value = t;
       r.render(scene, ocam);
+      if (cv.style.opacity) cv.style.opacity = "";
       if (!sharp) raf = requestAnimationFrame(frame);
     }
     function wake() { if (!raf && visible(cv) && on()) raf = requestAnimationFrame(frame); }
@@ -551,11 +552,14 @@ void main() {
   }
 
   // ---------------------------------------------------------------- wiring
-  let home = null;
+  let home = null, tried = false;
+  // Home shows its scene only in the crystal room (shell.css), and the first time a graphics driver may need half a minute to
+  // build it, in which the page can't even be reloaded: so it is built when Home is open there, and not before
+  const seen = () => { const d = document.documentElement, h = $("#home"); return (!d.classList.contains("room") || d.dataset.room === "crystal") && !!h && !h.hidden; };
   function start() {
     document.documentElement.dataset.three = on() && gl ? "on" : "off";
-    if (!gl || !on()) { if (home) home.stop(); return; }
-    if (!home) home = homeScene(); else home.wake();
+    if (!gl || !on() || !seen()) { if (home) home.stop(); return; }
+    if (!tried) { tried = true; home = homeScene(); } else if (home) home.wake();
   }
   T.on("brilliant", e => { if (gl && e && e.uci && S.gfxBurst !== false) burst(e.uci); });
   T.on("gameover", e => { if (!gl || !on() || S.gfxKings === false) return; const os = $("#overSheet");
@@ -564,6 +568,8 @@ void main() {
   T.on("settings", k => { if (!k || ["three", "fx", "theme"].includes(k)) { start(); if (home && k === "theme") home.theme(); } });
   T.on("settings", k => { if (home && home.config && (!k || /^(gfx|lamp|px\.|accent|\*)/.test(k))) home.config(); if (home && (k === "px.bg" || k === "*" || k === "skin")) home.theme(); });
   new MutationObserver(() => home && home.theme()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  new MutationObserver(start).observe(document.documentElement, { attributes: true, attributeFilter: ["data-room"] });
+  if ($("#home")) new MutationObserver(() => { if (!tried) start(); }).observe($("#home"), { attributes: true, attributeFilter: ["hidden"] });
   start();
   T.three = { burst, kings, start, ok: gl };
 }

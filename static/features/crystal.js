@@ -130,9 +130,11 @@ void main() {
     const r = makeRenderer(cv);
     const ctx = r.getContext(), dbg = ctx.getExtension("WEBGL_debug_renderer_info");
     const gpuName = dbg ? String(ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
-    // build the shader in the background (parallel shader compile), so a slow compiler never freezes the page
-    let ready = false;
-    Promise.resolve(r.compileAsync ? r.compileAsync(scene, ocam) : null).catch(() => {}).then(() => { ready = true; if (on) wake(); });
+    // build the shader in the background (parallel shader compile), so a slow compiler never freezes the page. The first
+    // time it takes a graphics driver up to half a minute, and a page can't be left or reloaded meanwhile: so it is
+    // built only when the glass pieces are on the board (here) or their pictures are wanted (wantSprites)
+    let ready = false, building = null;
+    const build = () => building || (building = Promise.resolve(r.compileAsync ? r.compileAsync(scene, ocam) : null).catch(() => {}).then(() => { ready = true; if (on) wake(); }));
     const software = /[?&]rt=0/.test(location.search) || (/swiftshader|llvmpipe|software|basic render/i.test(gpuName) && !/[?&]rt=1/.test(location.search));
 
     // ---------------------------------------------------------------- settings
@@ -176,6 +178,7 @@ void main() {
     // one piece per task, so the page stays responsive while a slow (software) renderer works through them
     let spriteJob = 0;
     async function sprites(size, job) {
+      if (building) await building;                          // (the same shader: the driver has it ready by then)
       const c = document.createElement("canvas"), sr = makeRenderer(c, true);
       sr.setPixelRatio(1); sr.setSize(size, size, false);
       if (sr.compileAsync) await sr.compileAsync(scene, ocam).catch(() => {});
@@ -244,6 +247,7 @@ void main() {
       uni.uN.value = list.length;
       list.forEach((p, i) => { uni.uA.value[i].set(p.u, p.v, p.type, p.side); uni.uB.value[i].set(p.alpha, p.scale, p.lift, 0); });
       r.render(scene, ocam);
+      board.classList.add("crystal-on");                     // (the ordinary pieces stay until the glass is really there)
       sharp = settled;
       if (!sharp) raf = requestAnimationFrame(draw);
     }
@@ -251,26 +255,32 @@ void main() {
     function apply() {
       config();
       const want = active();
-      if (want !== on) { on = want; board.classList.toggle("crystal-on", on); cv.style.display = on ? "block" : "none"; if (!on) { cancelAnimationFrame(raf); raf = 0; r.clear(); } }
-      if (on) wake(400);
+      if (want !== on) { on = want; cv.style.display = on ? "block" : "none"; if (!on) { board.classList.remove("crystal-on"); cancelAnimationFrame(raf); raf = 0; r.clear(); } }
+      if (on) { build(); wake(400); }
     }
     new MutationObserver(() => wake(300)).observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
     for (const ev of ["transitionrun", "transitionend", "animationstart", "animationend"]) layer.addEventListener(ev, () => wake(ev.endsWith("end") ? 80 : 900));
     addEventListener("pointermove", () => { if (on && T.lamp && !document.querySelector(".carddraft, #conquest:not([hidden]), .sheet-wrap:not([hidden])")) wake(320); }, { passive: true });
     new ResizeObserver(() => { ratio = 0; wake(200); }).observe(board);
-    // the twelve pictures follow the glass settings too, a moment after the last change (a slider sends many)
-    let spriteTimer = 0;
+    // the twelve pictures are made when the glass set is chosen or a list of the sets is really seen (one is painted in
+    // the closed Settings tab too); from then on they follow the glass settings, a moment after the last change (a slider sends many)
+    let spriteTimer = 0, asked = false;
     const spritesSoon = (ms = 320) => { clearTimeout(spriteTimer); spriteTimer = setTimeout(() => makeSprites().catch(e => console.warn("Prism sprites failed", e)), ms); };
+    const wantSprites = () => { if (!asked) { asked = true; eye.disconnect(); spritesSoon(60); } };
+    const eye = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) wantSprites(); });
+    const lists = () => { if (!asked) document.querySelectorAll(".st-pcs").forEach(e => eye.observe(e)); };
+    T.on("setsShown", lists);
     T.on("settings", k => {
+      if (S.pieces === "prism") wantSprites();
       if (!k || /^(gfx|lamp|pieces|pieceS|three|fx|board|texture|blind|crystal|theme|skin|px\.|\*)/.test(k)) apply();
-      if (!k || k === "*" || /^(board|theme|skin|px\.(\*|[wb][A-Z]|ior|disp|shine|spark|angle|caustic))/.test(k)) spritesSoon();
+      if (asked && (!k || k === "*" || /^(board|theme|skin|px\.(\*|[wb][A-Z]|ior|disp|shine|spark|angle|caustic))/.test(k))) spritesSoon();
     });
     T.on("board", () => { config(); wake(200); });
     reduced.addEventListener && reduced.addEventListener("change", () => wake(100));
 
     // the live layer straight away; the sprites (for everything else) as soon as the page has drawn
     apply();
-    setTimeout(() => makeSprites().catch(e => console.warn("Prism sprites failed", e)), 60);
+    if (S.pieces === "prism") wantSprites(); else lists();
     // one piece as a picture, for checking the modelling: T.crystal.portrait(4, 0, 512)
     async function portrait(t, side, size) {
       const c = document.createElement("canvas"), sr = makeRenderer(c, true); sr.setPixelRatio(1); sr.setSize(size, size, false);

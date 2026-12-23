@@ -68,6 +68,7 @@
     const accs = T.progress ? T.progress.stats().accs.slice(-14).map(a => a.acc) : [], rung = nextRung(), opp = st ? LEVELS[st.meta.level] || L : L, foe = st ? T.playerName(T.other(st.meta.human)) : L.name;
     const line = (opp.bio || opp.desc || "").split(/(?<=[.!?])\s/)[0];
     const G = T.shell ? T.shell.GROUPS : {}, R = T.shell ? T.shell.RENAME : {};
+    const scene = $(".home3d", el);                          // (the crystal room's 3D scene lives in here too: features/stage3d.js)
     el.innerHTML = `<div class="home-inner hm">
       <section class="hm-hero home-hero">
         <div class="hm-copy">
@@ -98,6 +99,7 @@
         <button class="btn" data-h="rung" data-l="${rung.lvl}">Challenge ${esc(LEVELS[rung.lvl].name)}</button>` : ""}</section>
       <section class="hm-all" aria-label="Everything in Tabula">${Object.entries(G).map(([id, g]) => `<div style="--hue:${g.hue}"><h3>${g.name}</h3>${(id === "analyse" ? '<button data-h="analyse">Analysis board</button>' : id === "watch" ? '<button data-h="watch">Watch two bots</button>' : id === "play" ? '<button data-h="choose">New game</button>' : "") + g.tiles.map(t => (tileAt(t) ? `<button data-h="tile" data-t="${esc(t)}">${esc(R[t] || t)}</button>` : "")).join("")}</div>`).join("")}</section>
     </div>`;
+    if (scene) el.prepend(scene);
     if (d) startReplay($("#hbBoard", el), d);
   }
 
