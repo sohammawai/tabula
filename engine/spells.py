@@ -10,6 +10,9 @@ What a card does to the board comes from engine/cards.py, the same rules as the 
 other side last for their next turn, and never leave them without a move. Checkmate ends the game at once: no card saves
 a mated king. Time warp, which takes moves back, is left out here. The names and pictures: static/cardset.js.
 
+A mine goes off under any enemy piece that lands on it, whether a move or a card brought it there (Blink, Reinforcements,
+Rally, Ascend, the rook in castling). A shielded piece survives it, a king kicks it away (cards.spring).
+
 Minefield (MineGame) is the same game with mines without end: both sides start with a Mine and get another every two
 turns, every card is free (there is no Tempo), and there is no limit to the mines on the board.
 
@@ -151,7 +154,7 @@ class SpellGame:
         if at is not None:
             v = b.piece_at(at).symbol().upper()
             self.taken[me][v] = self.taken[me].get(v, 0) + 1
-        san, king, castled = b.san(m), b.piece_type_at(m.from_square) == chess.KING, b.is_castling(m)
+        san, castled = b.san(m), b.is_castling(m)
         for r in self.rules:                                            # a shield goes where its piece goes
             if r["kind"] == "aegis" and r["owner"] == me:
                 if r["sq"] == m.from_square:
@@ -161,10 +164,11 @@ class SpellGame:
         b.push(m)
         self.moves.append(m.uci())
         self.by += me
-        boom = self._mine(m, me, king)
+        boom = self._mines(me)
         b = self.b                                                       # (a mine makes a new position)
         if boom:
-            san = san.rstrip("+#") + ("+" if b.is_check() else "")
+            san = san.rstrip("+#") + ("#" if b.is_checkmate() else "+" if b.is_check() else "")
+            self.haste = None if self.haste == me else self.haste
         self.sans.append(san)
         self._gain(me, (at is not None) + b.is_check())                  # Surge
         if self._judge():
@@ -181,11 +185,16 @@ class SpellGame:
             P.chain = 0
         self._begin(foe)
 
-    def _judge(self) -> bool:
+    def _done(self) -> bool:
+        """Is the game over as the board stands? (Without counting it as a position that has come up once more.)"""
         o = self.b.outcome(claim_draw=False)
         if o is not None:
             why = {chess.Termination.CHECKMATE: "checkmate", chess.Termination.STALEMATE: "stalemate", chess.Termination.INSUFFICIENT_MATERIAL: "not enough material"}
             self.over = {"winner": None if o.winner is None else "w" if o.winner else "b", "why": why.get(o.termination, "drawn")}
+        return self.over is not None
+
+    def _judge(self) -> bool:
+        if self._done():
             return True
         k = self._key()
         self.seen[k] = self.seen.get(k, 0) + 1
@@ -234,28 +243,29 @@ class SpellGame:
         self.b = chess.Board(fen)
         self.jumps[len(self.moves)] = fen
 
-    def _mine(self, m: chess.Move, me: str, king: bool) -> bool:
-        """The piece that has just moved stands on the other side's mine: it is gone. True if it went off."""
-        hit = next((x for x in self.mines if x["sq"] == m.to_square and x["owner"] != me), None)
-        if hit is None:
-            return False
-        self.mines.remove(hit)
-        if king:
-            self._say(hit["owner"], "mine", f"on {_name(m.to_square)} is kicked away by the king", [m.to_square], sprung=True)
-            return False
-        b = self.b
-        left = CR._remove(b, m.to_square)
-        k = left.king(not left.turn)
-        if left.is_attacked_by(left.turn, k):
-            # without this piece its own king would stand in check, on the other side's move
-            self._say(hit["owner"], "mine", f"on {_name(m.to_square)} doesn't go off: the piece covers its king", [m.to_square], sprung=True)
-            return False
-        what = chess.piece_name(b.piece_type_at(m.to_square))
-        self.haste = None if self.haste == me else self.haste
-        self.rules = [r for r in self.rules if r["sq"] != m.to_square]     # (a shield goes with its piece)
-        self._jump(left.fen())
-        self._say(hit["owner"], "mine", f"on {_name(m.to_square)} destroys the {what}", [m.to_square], sprung=True, boom=True)
-        return True
+    def _mines(self, me: str) -> bool:
+        """This side's pieces have just moved, by a move or by a card: the other side's mines under them go off. (A mine is set on
+        an empty square and none lasts under an enemy piece, so one that lies under a piece now has just been stepped on.) True
+        if a piece was destroyed. The page shows it standing there first: `was`."""
+        gone, mine = False, me == "w"
+        under = [x for x in self.mines if x["owner"] != me and self.b.color_at(x["sq"]) == mine]
+        for x in sorted(under, key=lambda x: self.b.piece_type_at(x["sq"]) != chess.KING):       # (castling: the king is there first)
+            sq, was = x["sq"], self.b.fen()
+            self.mines.remove(x)
+            shielded = any(r["kind"] == "aegis" and r["owner"] == me and r["sq"] == sq for r in self.rules)
+            left, what = CR.spring(self.b, sq, shielded)
+            if left is None:
+                more = {"held": True} if shielded else {}
+            else:
+                gone, more = True, {"boom": True, "was": was}
+                self._jump(left.fen())
+                self._tidy()
+            self._say(x["owner"], "mine", f"on {_name(sq)} {what}", [sq], sprung=True, **more)
+        return gone
+
+    def _tidy(self):
+        """A piece has left its square without a move: nothing is frozen or shielded there any more."""
+        self.rules = [r for r in self.rules if r["sq"] is None or self.b.piece_at(r["sq"])]
 
     # ------------------------------------------------ cards
     def _as(self, me: str, card: str) -> str:
@@ -378,6 +388,7 @@ class SpellGame:
         bind = lambda kind, s=None: self.rules.append({"kind": kind, "sq": s, "side": foe, "owner": me})
         if fen:
             self._jump(fen)
+            self._tidy()
             what = note
         elif as_ == "counter":
             P.counter, what = True, "is set, face down"
@@ -428,6 +439,8 @@ class SpellGame:
         else:                                                           # Foresight and Spyglass: the player's own page does the looking
             what = "looks for the best move" if as_ == "foresight" else "looks for the threat"
         self._say(me, card, what, sqs, **more, **({"secret": True} if as_ in TRAPS else {}))
+        if fen and self._mines(me):
+            self._done()                                                 # (without that piece there may be no move left)
         return out
 
     # ------------------------------------------------ what a player sees

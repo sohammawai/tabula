@@ -198,6 +198,8 @@ class Room:
         more = self.game.cast(seat, i, card, sel)
         if self.clock and more.get("seconds"):
             self.clock[seat] += more["seconds"] * 1000.0
+        if self.game.over:                                  # (the card brought a piece onto a mine, and there is no move left)
+            self._end(self.game.over["winner"], self.game.over["why"])
         self.active = time.time()
         return None
 

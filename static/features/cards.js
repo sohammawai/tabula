@@ -288,11 +288,18 @@
       const P = c === G.you ? G.me : G.foe, gain = (mv.captured ? 1 : 0) + (/[+#]/.test(mv.san) ? 1 : 0);
       if (gain && P.tempo < MAX_TEMPO) { P.tempo = Math.min(MAX_TEMPO, P.tempo + gain); if (c === G.you) { surgeNote(gain, mv); quest("surge5"); if (T.cardfx) T.cardfx.tempo("you"); setTimeout(() => tip("surge", "Surge: your capture or check just paid you a point of Tempo."), 300); } }
     }
-    // a mine of the other side's under the square this piece just moved to
-    const boom = mineAt(mv, c);
-    if (boom) return boom;
-    for (const r of G.rules) if (r.kind === "aegis" && r.owner === c && r.sq === mv.from) r.sq = mv.to;
+    // a shield goes where its piece goes (the rook's too, in castling)
+    const home = mv.flags.includes("k") ? ["h", "f"] : mv.flags.includes("q") ? ["a", "d"] : null;
+    for (const r of G.rules) if (r.kind === "aegis" && r.owner === c) { if (r.sq === mv.from) r.sq = mv.to; else if (home && r.sq === home[0] + mv.to[1]) r.sq = home[1] + mv.to[1]; }
     clearPeek();
+    // a mine of the other side's under it: a piece that is destroyed ends the turn, Haste or not
+    const boom = tread(c);
+    if (boom) {
+      if (G.haste === c) G.haste = null;
+      beginTurn(other(c));
+      setTimeout(() => { paint(); marks(); persist(); }, 0);
+      return boom;
+    }
     let next = null;
     if (G.haste === c) {
       G.haste = null;
@@ -315,26 +322,45 @@
     const t = $("#cardTray .ct-tempo"); if (t) { t.classList.remove("surge"); void t.offsetWidth; t.classList.add("surge"); }
     const n = $("#cardTray .ct-note"); if (n) { n.textContent = `+${gain} Tempo (${why})`; clearTimeout(surgeNote.t); surgeNote.t = setTimeout(() => paint(), 1800); }
   }
-  // a piece of side c has landed on a mine of the other side's: it is destroyed, if the position allows it
-  function mineAt(mv, c) {
-    const k = G.mines.findIndex(m => m.sq === mv.to && m.owner !== c);
-    if (k < 0) return null;
-    const m = G.mines[k];
-    G.mines.splice(k, 1);
-    if (G.haste === c) G.haste = null;
-    if (mv.piece === "k") { logIt(m.owner, "mine", `the king stepped on the mine on ${mv.to} and kicked it away`); return null; }
-    const g = new Chess(T.state().game.fen()); g.remove(mv.to);
-    // never a position where the side that just moved is in check while it is not its move
-    const f = g.fen().split(" "); f[1] = c; f[3] = "-";
-    const test = new Chess(); const ok = test.load(f.join(" ")) && !test.in_check();
-    if (!ok) { logIt(m.owner, "mine", `the mine on ${mv.to} failed to go off`); return null; }
-    beginTurn(other(c));
-    fx("mine", mv.to, m.owner); sfx("sabotage");
-    if (m.owner !== G.you) setTimeout(() => taunt("mine", m.owner), 400);
-    logIt(m.owner, "mine", `destroys ${PN[mv.piece] ? "the " + PN[mv.piece] : "the piece"} that stepped on ${mv.to}`);
-    setTimeout(() => { paint(); marks(); persist(); }, 0);
+  // Side c's pieces have just moved, by a move or by a card: the other side's mines under them go off. (A mine is set on an empty
+  // square and the first enemy piece uses it up, so one that lies under a piece now has just been stepped on.) A king kicks it away, a
+  // shield withstands it, and it doesn't go off under a piece that covers a king: that position could not stand. The same rules as
+  // engine/spells.py. Returns the board without the pieces that are gone, { fen, note }, or null.
+  function tread(c, byCard) {
+    const g = new Chess(T.state().game.fen()), on = m => { const p = g.get(m.sq); return p && p.color === c ? p : null; };
+    const inCheck = k => { const f = g.fen().split(" "), t = new Chess(); f[1] = k; f[3] = "-"; return !t.load(f.join(" ")) || t.in_check(); };
+    const whose = c === G.you ? "your" : `${G.name}'s`, gone = [];
+    for (const m of G.mines.filter(m => m.owner !== c && on(m)).sort((a, b) => (on(b).type === "k") - (on(a).type === "k"))) {
+      const p = on(m), n = PN[p.type] || "piece";
+      G.mines.splice(G.mines.indexOf(m), 1);
+      if (p.type === "k") { logIt(m.owner, "mine", `the king stepped on the mine on ${m.sq} and kicked it away`); continue; }
+      if (G.rules.some(r => r.kind === "aegis" && r.owner === c && r.sq === m.sq)) {
+        fx("mine", m.sq, m.owner); sfx("sabotage"); setTimeout(() => fx("aegis", m.sq, c), 160);
+        logIt(m.owner, "mine", `goes off under the ${n} on ${m.sq}, but the shield holds`);
+        T.toast(`Mine on ${m.sq}: the shield saves ${whose} ${n}`, 2400);
+        continue;
+      }
+      g.remove(m.sq);
+      if (inCheck(c) || (byCard && inCheck(other(c)))) { g.put(p, m.sq); logIt(m.owner, "mine", `the mine on ${m.sq} doesn't go off: the ${n} covers a king`); continue; }
+      G.rules = G.rules.filter(r => r.sq !== m.sq);
+      fx("mine", m.sq, m.owner); sfx("sabotage");
+      if (m.owner !== G.you && !gone.length) setTimeout(() => taunt("mine", m.owner), 400);
+      logIt(m.owner, "mine", `destroys the ${n} that landed on ${m.sq}`);
+      gone.push(`Mine on ${m.sq}: ${whose} ${n} is destroyed`);
+    }
+    if (!gone.length) return null;
     const out = g.fen().split(" "); out[3] = "-";
-    return { fen: out.join(" "), note: `Mine on ${mv.to}: ${m.owner === G.you ? G.name + "'s" : "your"} ${PN[mv.piece] || "piece"} is destroyed` };
+    return { fen: out.join(" "), note: gone.join(". ") };
+  }
+  // the same after a card has put pieces somewhere: they land, and then the mine goes off
+  async function landed(c) {
+    const st = T.state(), fen = st.game.fen();
+    if (!active() || !G.mines.some(m => m.owner !== c && (st.game.get(m.sq) || {}).color === c)) return;
+    await wait(S.cardsAnim === false ? 0 : 320);
+    if (!active() || T.state().game.fen() !== fen) return;
+    const boom = tread(c, true);
+    marks();
+    if (boom) T.rebase(boom.fen, boom.note);
   }
 
   // ---------------------------------------------------------------- talking to the rules engine
@@ -517,6 +543,8 @@
           logIt(c, id, note.replace(/^[^:]+:\s*/, ""));
           await wait(S.cardsAnim === false ? 0 : 160);
           T.rebase(fen, `${who === "You" ? "Your" : G.name + "'s"} ${CARD[id].name}: ${note.replace(/^[^:]+:\s*/, "")}`);
+          G.rules = G.rules.filter(r => !r.sq || T.state().game.get(r.sq));          // (nothing is frozen or shielded where nothing stands)
+          await landed(c);
         }
     }
     T.sound(id === "sabotage" ? "capture" : "notify");
@@ -610,7 +638,10 @@
     G.ult[c].used = true;
     const who = c === G.you ? "You" : G.name;
     if (c === G.you) quest("ult2"); else taunt("ult", c);
+    casting = c === G.you;                                       // (no move of yours while it lands)
+    try {
     await ultBanner(h, c === G.you);
+    if (!active()) return;
     switch (h) {
       case "wintermere":
         (sel.sqs || []).forEach(sq => { G.rules.push({ kind: "frost", sq, side: other(c), owner: c }); fx("frost", sq, c); });
@@ -634,9 +665,10 @@
       case "mason":
         P.tempo = Math.min(MAX_TEMPO, P.tempo + 2);
         logIt(c, "ult:" + h, (sel.note || "a pawn returns").replace(/^[^:]+:\s*/, "") + ", +2 Tempo");
-        if (sel.fen) { fx("reinforce", null, c); T.rebase(sel.fen, `${who === "You" ? "Your" : G.name + "'s"} Rebuild: ${(sel.note || "").replace(/^[^:]+:\s*/, "")}`); }
+        if (sel.fen) { fx("reinforce", null, c); T.rebase(sel.fen, `${who === "You" ? "Your" : G.name + "'s"} Rebuild: ${(sel.note || "").replace(/^[^:]+:\s*/, "")}`); await landed(c); }
         break;
     }
+    } finally { casting = false; }
     T.sound("notify");
     paint(); marks(); persist();
   }
@@ -1166,7 +1198,7 @@
         <li>The card flies to the board and takes effect.</li><li>Make your move. (A greyed card can't be played now: point at it to see why.)</li></ol></section>
       <section><h4>The cards</h4>${byKind.map(([h, ids]) => `<h5>${h}</h5><ul class="gd-cards">${ids.filter(id => CARD[id]).map(row).join("")}</ul>`).join("")}
         <p class="gd-small">Commons are the most frequent, legendaries the rarest. "Next turn" always means the very next move of the other side; the rule then ends.</p></section>
-      <section><h4>Traps</h4><p>Counterspell and Mine are played face down. You see that the bot set a trap ("1 trap" beside its cards), never what or where. A Counterspell cancels the next card its owner's opponent plays, and that Tempo is lost. A Mine destroys the first enemy piece (not the king) that moves onto its square. Your own mines are marked on the board for you.</p></section>
+      <section><h4>Traps</h4><p>Counterspell and Mine are played face down. You see that the bot set a trap ("1 trap" beside its cards), never what or where. A Counterspell cancels the next card its owner's opponent plays, and that Tempo is lost. A Mine destroys the first enemy piece that lands on its square, whether it walks there or a card puts it there. A king kicks the mine away, and a shielded piece survives it. Your own mines are marked on the board for you.</p></section>
       <section><h4>Heroes</h4><p>Each side has a hero (pick yours in the Play tab). A hero has a <b>passive</b> that always works, and an <b>ultimate</b> you can use once a game. The ring around the hero above your Tempo fills as it charges: +1 each of your turns, +1 each capture. When it glows, click it on your turn. An ultimate is not a card: it costs no Tempo, can't be countered, and you can still play a card that turn.</p>
         <ul class="gd-cards">${HERO_IDS.map(h => `<li><b style="color:${HEROES[h].color}">${esc(HEROES[h].name)}</b> ${esc(HEROES[h].passive)} <em>${esc(HEROES[h].ult)}:</em> ${esc(HEROES[h].ultText)}</li>`).join("")}</ul></section>
       <section><h4>Your deck and collection</h4><p>Every card game earns shards: 30 for a win, 15 for a draw, 8 for a loss. In Deck and collection, spend them on the newer cards (Channel, Recall, Phalanx, Blizzard, Siphon, Scry, Silence, Rally, Ascend, Banish) and on more heroes, and build your deck of ten cards (two of a card at most, one of a legendary). You draw from your deck, shuffled. With Draft on, you pick each card of your starting hand from three.</p></section>

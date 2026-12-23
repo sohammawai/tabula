@@ -668,7 +668,7 @@ with three cards and draw one every third turn, up to five. The bot plays cards 
 | Card | Tempo | What it does |
 | --- | --- | --- |
 | Frost lock | 2 | An enemy piece can't move on their next turn |
-| Aegis | 2 | One of your pieces can't be captured on their next turn (the shield follows it if it moves) |
+| Aegis | 2 | One of your pieces can't be captured on their next turn (the shield follows it if it moves), and no mine can hurt it |
 | Foresight | 1 | A gold arrow on your best move, and the line after it |
 | Spyglass | 1 | A red arrow on what they would play if it were their move, and what it would cost you |
 | Hourglass | 1 | +30 seconds on your clock (only with a clock) |
@@ -681,7 +681,7 @@ with three cards and draw one every third turn, up to five. The bot plays cards 
 | Knighting | 4 | A pawn on the far half of the board becomes a knight |
 | Sabotage | 5 | One enemy pawn is removed |
 | Counterspell | 2 | Set face down: the next card your opponent plays fizzles (its Tempo is spent) |
-| Mine | 2 | Hidden on an empty square: the first enemy piece (not the king) to move onto it is destroyed |
+| Mine | 2 | Hidden on an empty square: the first enemy piece to land on it, by a move or a card, is destroyed (a king or a shielded piece survives it) |
 | Mirror | 3 | Cast a copy of the last card your opponent played |
 
 - **Draft**: before a game you pick each card of your hand from three (or deal the rest at random).
@@ -915,6 +915,9 @@ A second variant with spell cards on the Play page, with a friend or through the
 another every two moves for the whole game. There is no Tempo: every card is free, one a turn, and there is no limit to the
 mines on the board. A spell card is drawn every third turn as well, up to four besides the mines. It is `MineGame` in
 `engine/spells.py`; everything else is as in Spell Chess. Switch in Settings, Play: *Minefield*.
+
+A mine goes off under any enemy piece that lands on it, also one that Blink, Reinforcements, Rally or Ascend puts there, and under the
+rook in castling. A king kicks it away, a shielded piece survives it, and it doesn't go off under a piece that covers a king.
 
 ### The whole of Tabula on a link
 

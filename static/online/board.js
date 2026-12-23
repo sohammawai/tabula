@@ -3,6 +3,7 @@
 
      const bd = new PlayBoard.Board(element, { demo })
      bd.show(view, { animate })          view: { rows, last, check, turn, duck } (rows from the 8th rank down, "wN", "" or "?")
+                                         blast: the square of an explosion, wait: how long after the glide begins (1 = one glide)
      bd.allow(mode, legal, side)         mode "move" | "pre" (premoves) | "none"; legal as text ("e2e4", "N@f3", "e7e8q")
      bd.on.move = uci => ...             a move was chosen (Duck Chess: without the duck, then bd.placeDuck)
      bd.arrows([{ from, to, kind }])     kind: best, alt, hint, threat; from "N@" for a drop
@@ -74,7 +75,7 @@ window.PlayBoard = (() => {
     code(s) { const m = this.men.get(s); return m ? m.c : ""; }
 
     // ------------------------------------------------ a position; the pieces glide from the one before
-    show(view, { animate = true, blast = null } = {}) {
+    show(view, { animate = true, blast = null, wait = 0.8 } = {}) {
       const want = new Map(), last = view.last || null, ms = animate && !still() && this.view ? this.speed : 0;
       view.rows.forEach((row, y) => row.forEach((c, x) => { if (c && c !== "?") want.set(FILES[x] + (8 - y), c); }));
       if (view.duck) want.set(view.duck, "duck");
@@ -96,7 +97,7 @@ window.PlayBoard = (() => {
         const near = blast && Math.max(Math.abs(s.charCodeAt(0) - blast.charCodeAt(0)), Math.abs(+s[1] - +blast[1])) <= 1, t = m.el.style.transform;
         m.el.classList.add("off");
         m.el.animate(near ? [{ opacity: 1, transform: t + " scale(1)" }, { opacity: 1, transform: t + " scale(1.25)", offset: 0.35 }, { opacity: 0, transform: t + " scale(1.9) rotate(18deg)" }] : [{ opacity: 1, transform: t + " scale(1)" }, { opacity: 0, transform: t + " scale(.7)" }],
-          { duration: near ? 420 : ms * 0.9, delay: near ? ms * 0.8 : 0, easing: "ease-in", fill: "both" }).finished.then(() => m.el.remove(), () => m.el.remove());
+          { duration: near ? 420 : ms * 0.9, delay: near ? ms * wait : 0, easing: "ease-in", fill: "both" }).finished.then(() => m.el.remove(), () => m.el.remove());
       }
       for (const [from, s, c, m] of moving) {
         let e = m && m.el; const same = m && m.c === c;

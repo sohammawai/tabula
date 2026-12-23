@@ -213,6 +213,24 @@ def _drop(b: chess.Board, s: int, me: bool) -> chess.Board:
     return _clean(n)
 
 
+def spring(b: chess.Board, s: int, shielded: bool = False) -> Tuple[Optional[chess.Board], str]:
+    """A piece has just landed on the other side's mine on this square, by a move or by a card: the position without it (None
+    when it stays), and what happened. The mine is used up either way. A king kicks it away and a shield withstands it. It
+    doesn't go off under a piece that covers a king, where the position without that piece could not stand."""
+    p = b.piece_at(s)
+    name = chess.piece_name(p.piece_type)
+    if p.piece_type == chess.KING:
+        return None, "is kicked away by the king"
+    if shielded:
+        return None, f"goes off, but the shield saves the {name}"
+    left = _remove(b, s)
+    if left.is_attacked_by(not p.color, left.king(p.color)):
+        return None, f"doesn't go off: the {name} covers its king"
+    if left.turn == p.color and left.is_attacked_by(p.color, left.king(not p.color)):
+        return None, f"doesn't go off: the {name} covers the other king"          # (a card can't give check)
+    return left, f"destroys the {name}"
+
+
 # ---------------------------------------------------------------- applying a board card
 def apply(fen: str, card: str, color, sel: dict) -> dict:
     """The new position after a board card ({fen, note}), or {error}. Rule cards are checked, not applied."""

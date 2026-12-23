@@ -69,10 +69,11 @@
       spell: () => [659, 880, 1319].forEach((f, k) => tone(f, 0.5, "sine", 0.16, k * 0.07, 1.02)), ice: () => { [1568, 2093, 2637].forEach((f, k) => tone(f, 0.45, "sine", 0.1, k * 0.05, 0.97)); wood(2400, 0.08, 1.2); }, fizzle: () => { tone(620, 0.5, "triangle", 0.22, 0, 0.35); tone(300, 0.4, "sine", 0.18, 0.08, 0.5); },
       no: () => tone(180, 0.09, "sine", 0.25, 0, 0.8), win: () => [392, 523, 659, 784].forEach((f, k) => { tone(f, 0.9 - k * 0.1, "triangle", 0.24, k * 0.1); tone(f * 2, 0.6, "sine", 0.07, k * 0.1); }), lose: () => [392, 349, 294].forEach((f, k) => tone(f, 0.75, "triangle", 0.22, k * 0.17)), draw: () => [440, 523].forEach((f, k) => tone(f, 0.65, "sine", 0.22, k * 0.12)) }[kind] || (() => {}))();
   }
+  function quake(bd, wait) { bd.host.classList.remove("shake"); void bd.host.offsetWidth; if (!S.calm && +S.fx) setTimeout(() => bd.host.classList.add("shake"), wait); }
   /** The sound (and the light) of a move that has just been played. */
   function played(san, view, bd) {
     const to = view.last && view.last[1], at = to && bd.view ? bd.spot(to) : null, wait = bd.speed / 1000 * 0.85, take = /x/.test(san);
-    if (screen && screen.v === "atomic" && take) { snd("boom"); if (at) fx.blast(at[0], at[1], at[2], wait); bd.host.classList.remove("shake"); void bd.host.offsetWidth; if (!S.calm && +S.fx) setTimeout(() => bd.host.classList.add("shake"), wait * 1000); }
+    if (screen && screen.v === "atomic" && take) { snd("boom"); if (at) fx.blast(at[0], at[1], at[2], wait); quake(bd, wait * 1000); }
     else if (/=/.test(san)) { snd("promote"); if (at) { fx.glow(at[0], at[1], "rgba(255,226,150,.9)", at[2] * 1.2, wait); fx.sparks(at[0], at[1], ["#FFE9A6", "#F3C969"], 24, 260, wait); } }
     else if (/[+#]/.test(san)) { snd("check"); if (at && take) fx.sparks(at[0], at[1], "#FFC46B", 10, 170, wait); }
     else if (take) { snd("capture"); if (at) fx.sparks(at[0], at[1], ["#FFD79A", "#E8B26A"], 9, 160, wait); }
@@ -244,7 +245,7 @@
       const a = st.chat[st.chat.length - 1], b = old.chat[old.chat.length - 1]; if (a && (!b || a.n !== b.n) && a.seat && a.seat !== st.you) { snd("chat"); if (G.tab !== "chat") { G.unread = true; toast(`${a.who}: ${a.text}`); side(false); } }
       if (st.offer && (!old.offer || old.offer.kind !== st.offer.kind) && st.offer.by !== st.you) snd("chat");
     }
-    if (st.result && (first ? !st.ply || true : !old.result || fresh)) { if (!first) setTimeout(() => G && G.st === st && result(st), st.variant === "atomic" ? 900 : 550); }
+    if (st.result && (first ? !st.ply || true : !old.result || fresh)) { if (!first) setTimeout(() => G && G.st === st && result(st), st.variant === "atomic" || (st.spell && SP.stepped()) ? 900 : 550); }
     if (st.spell && !G.ana) SP.after(st);
     if (st.think) bot(st); if (G.pre && mineTo(st)) { const u = G.pre; G.pre = null; G.bd.setPre(null); const ok = st.legal.includes(u) ? u : st.legal.includes(u + "q") ? u + "q" : null; if (ok) setTimeout(() => G && G.st === st && userMove(ok), 40); }
     dress();
@@ -265,13 +266,15 @@
   }
   function liveView() { return G.views[G.st.ply] || G.st; }
   const extra = v => ({ ...v, hill: G.v === "koth", race: G.v === "racing", marks: CARDS[G.v] && G.st.spell && G.ply == null ? SP.marks(G.st, !G.pending) : null });
-  function paint(animate, forward) {
-    const st = G.st, bd = G.bd, at = G.ply == null ? st.ply : G.ply, v = extra(G.views[at] || liveView()), san = st.sans[at - 1] || "";
-    bd.endDuck(); bd.label(null); bd.arrows([]); bd.show(v, { animate, blast: forward && G.v === "atomic" && /x/.test(san) && v.last ? v.last[1] : null });
-    const me = st.you === "both" ? st.turn : st.you; if (G.ply != null || st.result || !["w", "b"].includes(me)) bd.allow("none"); else if (mineTo(st)) bd.allow("move", st.legal, me); else if (S.premove && st.ready && st.you !== "both" && G.v !== "duck") bd.allow("pre", [], me); else bd.allow("none");
+  function paint(animate, forward, boom) {                 // boom: the square of a mine that goes off now
+    const st = G.st, bd = G.bd, at = G.ply == null ? st.ply : G.ply, land = st.spell && G.ply == null ? SP.stepped() : null, v = extra(land || G.views[at] || liveView()), san = st.sans[at - 1] || "";
+    bd.endDuck(); bd.label(null); bd.arrows([]); bd.show(v, { animate, blast: boom || (forward && G.v === "atomic" && /x/.test(san) && v.last ? v.last[1] : null), wait: boom ? 0 : 0.8 });
+    const me = st.you === "both" ? st.turn : st.you; if (land || G.ply != null || st.result || !["w", "b"].includes(me)) bd.allow("none"); else if (mineTo(st)) bd.allow("move", st.legal, me); else if (S.premove && st.ready && st.you !== "both" && G.v !== "duck") bd.allow("pre", [], me); else bd.allow("none");
   }
-  function live() { G.ply = null; paint(true); moves(); }
-  function browse(k) { const n = G.st.ply, at = G.ply == null ? n : G.ply; let to = k === "first" ? 0 : k === "last" ? n : at + k; to = Math.max(0, Math.min(n, to)); while (to > 0 && to < n && !G.views[to]) to += k === 1 || k === "last" ? 1 : -1; if (to === at) return; const fwd = to === at + 1; G.ply = to === n ? null : to; paint(true, fwd); if (fwd) played(G.st.sans[to - 1] === "?" ? "" : G.st.sans[to - 1], G.views[to] || liveView(), G.bd); moves(); }
+  function live() { clearTimeout(G.later); G.ply = null; paint(true); moves(); }
+  /** A mine has just gone off: the board without the piece it took (`sq`), or only without the mine. */
+  function sprung(sq) { if (!G || !G.st || G.ana || G.ply != null) return; if (sq && !G.pending) paint(true, false, sq); else { G.bd.view = extra(G.bd.view); G.bd.lights(); } if (sq) quake(G.bd, 0); }
+  function browse(k) { const n = G.st.ply, at = G.ply == null ? n : G.ply; let to = k === "first" ? 0 : k === "last" ? n : at + k; to = Math.max(0, Math.min(n, to)); while (to > 0 && to < n && !G.views[to]) to += k === 1 || k === "last" ? 1 : -1; if (to === at) return; const fwd = to === at + 1, mine = fwd && G.st.spell ? SP.took(G.st, to) : null; G.ply = to === n ? null : to; clearTimeout(G.later); if (mine) { const g = G; G.bd.arrows([]); G.bd.show({ ...mine.view, marks: [] }); G.bd.allow("none"); G.later = setTimeout(() => { if (G !== g || (G.ply == null ? G.st.ply : G.ply) !== to) return; const p = G.bd.spot(mine.sq); paint(true, false, mine.sq); snd("boom"); fx.blast(p[0], p[1], p[2] * 0.7, 0); }, 260); } else paint(true, fwd); if (fwd) played(G.st.sans[to - 1] === "?" ? "" : G.st.sans[to - 1], G.views[to] || liveView(), G.bd); moves(); }
   function why(kind, s) { if (kind === "stuck" && CARDS[G.v] && G.st.spell && G.st.spell.rules.some(r => r.sq === s && r.kind === "frost" && r.side === G.st.you)) { snd("no"); toast("This piece is frozen for this turn.", 1500); return; } if (kind === "duck") { snd("no"); toast("The duck needs another empty square.", 1600); return; } const st = G.st; if (kind === "stuck" && mineTo(st)) { snd("no"); if (st.check) toast("Your king is in check.", 1500); else if (G.v === "giveaway" && st.legal.length && G.pos && G.pos.b[E.square(st.legal[0].slice(2, 4))]) toast("You must capture.", 1500); } }
 
   function userMove(u) {
@@ -335,7 +338,7 @@
 
   function gameClick(e) {
     if (!G || !G.st || G.ana) return; const st = G.st; if (st.spell && SP.click(e)) return; const a = e.target.closest("[data-act]"), t = e.target.closest("[data-tab]"), m = e.target.closest("[data-ply]"), q = e.target.closest("[data-say]");
-    if (t) { G.tab = t.dataset.tab; side(false); return; } if (q) { send({ type: "chat", text: q.dataset.say }); return; } if (m) { const k = +m.dataset.ply; if (G.views[k]) { G.ply = k === st.ply ? null : k; paint(true); moves(); } return; } if (!a) return; const k = a.dataset.act;
+    if (t) { G.tab = t.dataset.tab; side(false); return; } if (q) { send({ type: "chat", text: q.dataset.say }); return; } if (m) { const k = +m.dataset.ply; if (G.views[k]) { clearTimeout(G.later); G.ply = k === st.ply ? null : k; paint(true); moves(); } return; } if (!a) return; const k = a.dataset.act;
     if (k === "flip") { G.bd.turnTo(!G.bd.flipped); side(false); } else if (k === "undoduck") { const s = G.bd.stage; if (s) { G.bd.endDuck(); s.stop(); } } else if (k === "decline" || k === "rematch") send({ type: k }); else if (k === "takeback") send({ type: k }); else if (k === "review") review(); else if (k === "hint") hint(a); else if (k === "resign") { if (!S.askResign) send({ type: k }); else ask("Resign this game?", "", "Resign", "Play on").then(y => y && send({ type: k })); } else if (k === "draw") draw(a);
   }
   $("#app").addEventListener("pointerdown", e => { const d = e.target.closest(".seat.me [data-drop]"); if (!d || d.disabled || !G || G.ana || G.ply != null) return; e.preventDefault(); if (d.classList.contains("sel")) { G.bd.clear(); d.classList.remove("sel"); return; } G.bd.take(d.dataset.drop, e, d); });
@@ -450,7 +453,7 @@
   let HALL_ON = false;
   const hall = () => { HALL_ON = true; HALL.init({ S, L, E, GU, TCS, ACC, esc, sheet, ask, toast, copy, snd, go, keepRoom, closeAll: () => $$(".veil").forEach(v => (v._close ? v._close() : v.remove())), info: () => INFO, link: async what => { INFO.link = await (await fetch(`/play/link/${what}`, { method: "POST" })).json(); } }); };
 
-  SP.init({ S, esc, toast, snd, fx, E, Brain, send: o => send(o), game: () => G, live: () => { if (G && G.ply != null) live(); }, redraw: () => { if (G && G.st && !G.ana) side(false); } });
+  SP.init({ S, esc, toast, snd, fx, E, Brain, send: o => send(o), game: () => G, live: () => { if (G && G.ply != null) live(); }, redraw: () => { if (G && G.st && !G.ana) side(false); }, sprung });
 
   // ================================================================ begin
   (async () => { dress(); mute(); try { const r = await fetch("/play/info"); if (r.ok) INFO = await r.json(); } catch (e) { /* the pages below say so */ } if (INFO.where === "host") { const h = document.createElement("script"); h.src = "/static/presence.js?v=1"; document.head.append(h); } Brain.engines = INFO.engines || {}; $("#home").hidden = INFO.where !== "host" && !INFO.board; account(); hall(); route(); })();

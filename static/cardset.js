@@ -32,7 +32,7 @@ window.TabulaCards = (() => {
   };
   const CARD = {
     frost:     { name: "Frost lock", cost: 2, rarity: "common", need: "enemy", short: "An enemy piece can't move next turn.", text: "Freeze an enemy piece. It can't move on their next turn." },
-    aegis:     { name: "Aegis", cost: 2, rarity: "common", need: "own", short: "Your piece can't be captured next turn.", text: "Shield one of your pieces. It can't be captured on their next turn." },
+    aegis:     { name: "Aegis", cost: 2, rarity: "common", need: "own", short: "Your piece can't be captured next turn.", text: "Shield one of your pieces. It can't be captured on their next turn, and no mine can hurt it." },
     foresight: { name: "Foresight", cost: 1, rarity: "common", need: null, short: "See your best move.", text: "See your best move." },
     spyglass:  { name: "Spyglass", cost: 1, rarity: "common", need: null, short: "See what they threaten.", text: "See what your opponent threatens." },
     hourglass: { name: "Hourglass", cost: 1, rarity: "common", need: null, short: "Add 30 seconds to your clock.", text: "Add 30 seconds to your clock." },
@@ -44,13 +44,13 @@ window.TabulaCards = (() => {
     reinforce: { name: "Reinforcements", cost: 3, rarity: "rare", need: "square", short: "A lost pawn comes back.", text: "A pawn you lost returns on your second rank." },
     knighting: { name: "Knighting", cost: 4, rarity: "legendary", need: "own", short: "An advanced pawn becomes a knight.", text: "A pawn on the far half of the board becomes a knight." },
     counter:   { name: "Counterspell", cost: 2, rarity: "rare", need: null, trap: true, short: "Set it: their next card fizzles.", text: "Set face down. The next card your opponent plays fizzles, and their Tempo is spent." },
-    mine:      { name: "Mine", cost: 2, rarity: "common", need: "empty", trap: true, short: "Hide a mine on an empty square.", text: "Hide a mine on an empty square. The first enemy piece (not the king) that moves onto it is destroyed." },
+    mine:      { name: "Mine", cost: 2, rarity: "common", need: "empty", trap: true, short: "Hide a mine on an empty square.", text: "Hide a mine on an empty square. The first enemy piece that lands on it is destroyed. A king or a shielded piece survives it." },
     mirror:    { name: "Mirror", cost: 3, rarity: "rare", need: null, short: "Cast their last card yourself.", text: "Cast a copy of the last card your opponent played, at this card's cost." },
     sabotage:  { name: "Sabotage", cost: 5, rarity: "legendary", need: "enemy", short: "Remove one enemy pawn.", text: "Remove one enemy pawn." },
     // the expansion: unlocked with shards (Card duel, Collection)
     channel:   { name: "Channel", cost: 0, rarity: "common", need: null, short: "Gain 2 Tempo.", text: "Gain 2 Tempo. Your card for this turn." },
     recall:    { name: "Recall", cost: 2, rarity: "rare", need: null, short: "Draw two cards.", text: "Draw two cards (up to a hand of five)." },
-    phalanx:   { name: "Phalanx", cost: 3, rarity: "rare", need: null, short: "Shield every piece next to your king.", text: "Every piece next to your king is shielded on their next turn: none of them can be captured." },
+    phalanx:   { name: "Phalanx", cost: 3, rarity: "rare", need: null, short: "Shield every piece next to your king.", text: "Every piece next to your king is shielded on their next turn: none of them can be captured, and no mine can hurt them." },
     blizzard:  { name: "Blizzard", cost: 4, rarity: "legendary", need: "area", short: "Freeze every enemy piece in a 3×3 area.", text: "Pick a square: every enemy piece (not the king) in the 3×3 area around it is frozen on their next turn." },
     // the third set
     siphon:    { name: "Siphon", cost: 1, rarity: "common", need: null, short: "Steal 2 of their Tempo.", text: "Take up to 2 Tempo from your opponent." },

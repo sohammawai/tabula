@@ -226,6 +226,100 @@ def test_mine():
     assert g.sans[-1] == "Ra8"
 
 
+def lay(g, *mines):
+    """Mines on the board as if they had been set earlier: "w e4" is one of White's on e4."""
+    for m in mines:
+        g.mines.append({"owner": m[0], "sq": chess.parse_square(m[2:])})
+
+
+def left(g):
+    return sorted(f"{x['owner']} {chess.square_name(x['sq'])}" for x in g.mines)
+
+
+def test_blink_onto_a_mine():
+    """A piece that teleports onto a mine is destroyed like one that walks there."""
+    g = game(w=["blink", "frost"])
+    lay(g, "b e4", "b c3")
+    cast(g, "blink", from_="b1", to="e4")
+    assert g.b.piece_at(chess.E4) is None and g.b.piece_at(chess.B1) is None and left(g) == ["b c3"]
+    assert g.turn() == "w" and g.sides["w"].played and g.over is None and g.jumps[0] == g.b.fen()           # (still White's turn: a move is due)
+    card, mine = g.events[-2:]
+    assert (card["id"], card["c"], card["sqs"]) == ("blink", "w", ["b1", "e4"])
+    assert (mine["id"], mine["c"], mine["sqs"], mine["what"]) == ("mine", "b", ["e4"], "on e4 destroys the knight") and mine["sprung"] and mine["boom"]
+    assert chess.Board(mine["was"]).piece_at(chess.E4).symbol() == "N"                                      # (the page shows it land first)
+    for pov in ("w", "b", "spectator"):
+        assert g.view(pov)["spell"]["events"][-1] == mine and g.view(pov)["rows"][4][4] == ""
+    g.push("e2e4"); assert g.b.piece_at(chess.E4).symbol() == "P" and g.turn() == "b"
+    # one's own mine is no danger, and stays where it is
+    g = game(w=["blink"]); lay(g, "w e4"); cast(g, "blink", from_="b1", to="e4")
+    assert g.b.piece_at(chess.E4).symbol() == "N" and left(g) == ["w e4"]
+    # the other side's mine is not given away before the card is played
+    g = game(w=["blink"]); lay(g, "b e4")
+    assert "e4" in aim(g, "blink", "b1") and "e4" not in json.dumps(g.view("w")["spell"])
+
+
+def test_other_cards_that_bring_a_piece_onto_a_mine():
+    g = game("4k3/pppppppp/8/8/8/8/PPPPP3/4K3 w - - 0 1", w=["reinforce"]); lay(g, "b g2")
+    cast(g, "reinforce", sq="g2")
+    assert g.b.piece_at(chess.G2) is None and not g.mines and g.events[-1]["what"] == "on g2 destroys the pawn"
+    g = game(w=["rally"]); lay(g, "b a3", "b d3", "w e3", "b h4")
+    cast(g, "rally")
+    assert g.b.pieces(chess.PAWN, True) == chess.SquareSet(chess.BB_RANK_3) - chess.SquareSet([chess.A3, chess.D3]) and left(g) == ["b h4", "w e3"]
+    booms = [e for e in g.events if e.get("boom")]
+    assert len(booms) == 2 and chess.Board(booms[0]["was"]).pieces(chess.PAWN, True) == chess.SquareSet(chess.BB_RANK_3)
+    g = game("8/P7/4k3/8/8/8/8/4K3 w - - 0 1", w=["ascend"]); lay(g, "b a8"); cast(g, "ascend", sq="a7")
+    assert g.b.piece_at(chess.A8) is None and g.events[-1]["what"] == "on a8 destroys the queen" and g.over["why"] == "not enough material"
+
+
+def test_castling_onto_a_mine():
+    g = game("4k3/8/8/8/8/8/P7/4K2R w K - 0 1"); lay(g, "b f1"); g.push("e1g1")
+    assert g.b.piece_at(chess.F1) is None and g.b.piece_at(chess.G1).symbol() == "K" and not g.mines and g.sans == ["O-O"] and g.events[-1]["what"] == "on f1 destroys the rook"
+    g = game("4k3/8/8/8/8/8/P7/R3K3 w Q - 0 1", w=["aegis"]); lay(g, "b c1", "b d1"); cast(g, "aegis", sq="a1"); g.push("e1c1")
+    assert g.b.piece_at(chess.C1).symbol() == "K" and g.b.piece_at(chess.D1).symbol() == "R" and not g.mines
+    assert [e["what"] for e in g.events[-2:]] == ["on c1 is kicked away by the king", "on d1 goes off, but the shield saves the rook"]
+
+
+def test_a_shield_withstands_a_mine():
+    """Aegis, then a step onto a mine: the piece lives, the mine is used up, and the shield still holds on their turn."""
+    g = game("4k3/8/8/3p4/8/2N5/8/4K3 w - - 0 1", w=["aegis"]); lay(g, "b e4")
+    cast(g, "aegis", sq="c3"); g.push("c3e4")
+    e = g.events[-1]
+    assert g.b.piece_at(chess.E4).symbol() == "N" and not g.mines and e["sprung"] and e["held"] and "boom" not in e and e["what"] == "on e4 goes off, but the shield saves the knight"
+    assert "d5e4" not in g.legal() and g.sans == ["Ne4"]
+    # for that one turn: the next mine takes it
+    g.push("e8e7"); lay(g, "b g5"); g.push("e4g5")
+    assert g.b.piece_at(chess.G5) is None and g.events[-1]["boom"]
+    # the shield has to be on the piece that steps there
+    g = game("4k3/8/8/3p4/8/2N5/3P4/4K3 w - - 0 1", w=["aegis"]); lay(g, "b e4"); cast(g, "aegis", sq="d2"); g.push("c3e4")
+    assert g.b.piece_at(chess.E4) is None
+    # Phalanx shields every piece beside the king
+    g = game("4k3/8/8/8/8/8/3BP3/4K3 w - - 0 1", w=["phalanx"]); lay(g, "b g5"); cast(g, "phalanx"); g.push("d2g5")
+    assert g.b.piece_at(chess.G5).symbol() == "B"
+
+
+def test_mines_that_do_not_go_off():
+    # a piece that covers its king stays, after a card as after a move
+    g = game("4k3/8/8/8/8/8/4r3/K1N5 b - - 0 1"); g.push("e2e1"); g.sides["w"].hand, g.sides["w"].tempo = ["blink"], 6
+    lay(g, "b d1"); g.b = chess.Board("4k3/8/8/8/8/8/8/K1N1r3 w - - 0 1")
+    cast(g, "blink", from_="c1", to="d1")
+    assert g.b.piece_at(chess.D1).symbol() == "N" and not g.mines and g.events[-1]["what"] == "on d1 doesn't go off: the knight covers its king"
+    # a card can't give check, and neither can the mine it sets off: it is still the same side's turn
+    g = game("4k3/8/8/8/4N3/8/8/K3R3 w - - 0 1", w=["blink"]); lay(g, "b e3"); cast(g, "blink", from_="e4", to="e3")
+    assert g.b.piece_at(chess.E3).symbol() == "N" and not g.b.was_into_check() and g.events[-1]["what"] == "on e3 doesn't go off: the knight covers the other king"
+    # after a move the other king may well be in check from the piece behind
+    g = game("4k3/8/8/8/4N3/8/8/K3R3 w - - 0 1"); lay(g, "b g5"); g.push("e4g5")
+    assert g.b.is_check() and g.sans == ["Ng5+"] and g.b.piece_at(chess.G5) is None
+
+
+def test_a_mine_that_leaves_no_move_ends_the_game():
+    r = ONL.create("friend", "spell", [180, 2], "w", "Ann"); r.join(None, "Ben")
+    g = r.game; g.b = chess.Board("7k/8/8/8/8/8/5q2/1N5K w - - 0 1"); g.sides["w"].hand, g.sides["w"].tempo = ["blink"], 6; lay(g, "b e4")
+    r.card("w", 0, "blink", {"from": "b1", "to": "e4"})
+    assert r.result == {"winner": None, "why": "stalemate"} and r.snapshot("b")["result"] and r.running is None
+    with pytest.raises(ValueError, match="over"):
+        r.move("w", "h1h2")
+
+
 def test_counterspell_and_mirror():
     g = game(w=["sabotage", "scry"], b=["counter", "mirror"])
     g.push("e2e4"); cast(g, "counter")
@@ -331,11 +425,17 @@ def test_random_games(seed, kind):
                         assert before == (P.hand, P.tempo, g.b.fen())
                         continue
                     break
-                assert g.turn() == me and g.legal()
+                assert g.turn() == me and not g.b.was_into_check()
+                assert all(g.b.color_at(x["sq"]) in (None, x["owner"] == "w") for x in g.mines)                 # (no mine lasts under an enemy piece)
+                assert all(r["sq"] is None or g.b.piece_at(r["sq"]) for r in g.rules)
+                if g.over:                                                                                      # (a mine under the card's piece left no move)
+                    assert any(e.get("boom") and e["ply"] == len(g.moves) for e in g.events)
+                    break
             assert g.legal()
             g.push(rng.choice(g.legal()))
             assert g.b.king(True) is not None and g.b.king(False) is not None and not g.b.was_into_check()
             assert not g.b.pawns & (chess.BB_RANK_1 | chess.BB_RANK_8)
+            assert all(g.b.color_at(x["sq"]) in (None, x["owner"] == "w") for x in g.mines)
             for P in g.sides.values():
                 assert 0 <= P.tempo <= 6 and len(P.hand) - (P.hand.count("mine") if g.FREE else 0) <= g.HOLD
             assert len(g.by) == len(g.moves) == len(g.sans)
