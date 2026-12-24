@@ -617,10 +617,11 @@ def attach(app: FastAPI, acc: Accounts) -> None:
 def record(room, colour: str) -> dict:
     """A finished game as its player will find it again."""
     w = room.result["winner"]
+    more = {"cards": room.game.record()} if room.game.kind == "spell" else {}            # (what the review of a card game needs: both hands, every card and every move)
     return {"id": f"{room.code}-{int(room.created)}-{room.games}", "played": int(time.time()), "variant": room.variant, "mode": room.mode,
             "result": "local" if room.mode == "local" else "draw" if w is None else "win" if w == colour else "loss",
             "data": {"you": "both" if room.mode == "local" else colour, "winner": w, "why": room.result["why"], "level": room.level if room.mode == "bot" else None, "tc": room.tc,
-                     "start": room.game.start_fen, "moves": list(room.game.moves), "players": {c: s["name"] for c, s in room.seats.items()}}}
+                     "start": room.game.start_fen, "moves": list(room.game.moves), "players": {c: s["name"] for c, s in room.seats.items()}, **more}}
 
 
 class Keeper:
@@ -649,8 +650,6 @@ class Keeper:
 
     def look(self, room) -> None:
         """Called whenever a room has changed."""
-        if room.game.kind == "spell":                        # (the cards change the board between moves: the review can't replay that)
-            return
         kept = room.__dict__.setdefault("kept", {})          # (game number, player) -> the game's id
         if room.result is None:
             for k in [k for k in kept if k[0] == room.games]:

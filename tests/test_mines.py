@@ -160,7 +160,7 @@ def test_the_arrows_against_a_bot_count_mines():
         assert first()["uci"] in ("d1d8", "e1e8") and first(mines={"w": [], "b": ["d8"]})["uci"] == "e1e8"
         assert first(only=["a1a2", "d1d2"])["uci"] in ("a1a2", "d1d2")
         # what they threaten: the fork, until its square is mined
-        fork = "6k1/5pp1/7p/8/1n6/8/5PPP/R3R1K1 w - - 0 1"
+        fork = "8/5ppk/7p/8/1n6/8/5PPP/R3R1K1 w - - 0 1"         # (the king on h7: no check with which a rook gets away)
         assert first(fen=fork, threat=True)["uci"] == "b4c2"
         assert first(fen=fork, threat=True, mines={"w": ["c2"], "b": []})["uci"] != "b4c2"
         # a queen is worth a knight

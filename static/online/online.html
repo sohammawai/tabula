@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0A0E1A">
-<meta name="description" content="Twenty ways to play chess: against a bot, with a friend by a link, or two on one screen.">
+<meta name="description" content="Twenty-one ways to play chess: against a bot, with a friend by a link, or two on one screen.">
 <title>Tabula Play</title>
 <link rel="icon" href="/play/f/icon.svg?v={v}" type="image/svg+xml">
 <link rel="manifest" href="/play/f/app.webmanifest?v={v}">
 <link rel="stylesheet" href="/play/f/online.css?v={v}">
+<link rel="stylesheet" href="/play/f/cards.css?v={v}">
 <script>/* the room before the first paint (online.js, ROOMS) */ try { const s = JSON.parse(localStorage.getItem("tabula.play.settings") || "{}"), a = JSON.parse(localStorage.getItem("tabula.settings.v3") || "null"), r = s.room && s.room !== "auto" ? s.room : a && a.skin === "hall" ? (a.theme === "light" ? "daylight" : a.room) : ""; if (r) document.documentElement.dataset.room = r; } catch (e) { /* private window */ }</script>
 </head>
 <body>
@@ -30,9 +31,14 @@
 <script src="/play/f/pieces.js?v={v}"></script>
 <script src="/play/f/vengine.js?v={v}"></script>
 <script src="/play/f/cardset.js?v={v}"></script>
+<script src="/play/f/cardplay.js?v={v}"></script>
+<script src="/play/f/cardgame.js?v={v}"></script>
+<script src="/play/f/decks.js?v={v}"></script>
 <script src="/play/f/guide.js?v={v}"></script>
 <script src="/play/f/board.js?v={v}"></script>
 <script src="/play/f/review.js?v={v}"></script>
+<script src="/play/f/cardreview.js?v={v}"></script>
+<script src="/play/f/arts.js?v={v}"></script>
 <script src="/play/f/solo.js?v={v}"></script>
 <script src="/play/f/account.js?v={v}"></script>
 <script src="/play/f/hall.js?v={v}"></script>

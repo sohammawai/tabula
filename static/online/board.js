@@ -126,10 +126,10 @@ window.PlayBoard = (() => {
 
     // ------------------------------------------------ lit squares, dots, arrows, a label in a corner
     lights() {
-      const v = this.view, h = this._hl; h.innerHTML = ""; if (!v) return;
+      const v = this.view, h = this._hl; h.innerHTML = ""; this._top.querySelectorAll(".tag").forEach(e => e.remove()); if (!v) return;
       if (v.hill) for (const s of ["d4", "e4", "d5", "e5"]) this.cell("hill", s);
       if (v.race) for (const f of FILES) this.cell("finish", f + "8");
-      for (const [s, kind, icon] of v.marks || []) this.cell("spelled " + kind, s).innerHTML = icon || "";       // (Spell Chess: frozen, shielded, mined)
+      for (const [s, kind, icon, sign] of v.marks || []) { this.cell("spelled " + kind, s).innerHTML = icon || ""; if (sign) this.cell("tag", s, this._top).innerHTML = sign; }       // (games with cards: frozen, shielded, mined, carrying a ritual; `sign` lies above the piece)
       if (this.look.last && v.last) for (const s of new Set(v.last)) if (s) this.cell("last" + (this.badge && this.badge.sq === s ? " " + this.badge.kind : ""), s);
       for (const [s, col] of this.mine.filter(a => !a[2]).map(a => [a[0], a[3]])) this.cell("mark " + col, s);
       if (v.check && this.look.danger) { const k = [...this.men].find(([, m]) => m.c === v.turn + "K"); if (k) this.cell("check", k[0]); }
@@ -187,6 +187,10 @@ window.PlayBoard = (() => {
     placeDuck(move, free, done, stop) { this.clear(); this.stage = { move, free: new Set(free), done, stop }; this.host.classList.add("ducking"); this.lights(); this.dots(); }
     /** Spell Chess: choose one of `free` for a card. done(square), or stop() when the choice is dropped. */
     aimAt(free, first, done, stop, colour) { this.clear(); this.stage = { spell: true, free: new Set(free), first, done, stop }; this.host.style.setProperty("--el", colour || "#5FE1FF"); this.host.classList.add("ducking", "aiming"); this.lights(); this.dots(); }
+    /** The square under a card that is being dragged onto the board, or null. */
+    /** The square where the analysis would play a card: [square, the card's picture, its colour], or null. */
+    plan(s, icon, el) { const o = this._top.querySelector(".cell.plan"); if (o) o.remove(); if (s) { const c = this.cell("plan", s, this._top); c.innerHTML = icon || ""; c.style.setProperty("--el", el || "#5FE1FF"); } }
+    under(s) { const o = this._top.querySelector(".cell.under"); if (o) o.remove(); if (s) this.cell("under", s, this._top); }
     endDuck() { if (!this.stage) return; this.stage = null; this.host.classList.remove("ducking", "aiming"); const g = this._top.querySelector(".ghost"); if (g) g.remove(); this.lights(); this.dots(); }
 
     listen() {

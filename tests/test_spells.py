@@ -117,9 +117,10 @@ def test_shields_follow_and_castle():
     g = game("4k3/8/8/3p4/8/2N5/8/4K2R w K - 0 1", w=["aegis"])
     cast(g, "aegis", sq="c3")
     g.push("c3e4")
-    assert "d5e4" not in g.legal()
+    assert "d5e4" in g.legal() and g.view("b")["spell"]["rules"] == [] and g.view("w")["spell"]["rules"]          # (nobody tells Black)
     with pytest.raises(ValueError, match="shielded"):
         g.push("d5e4")
+    assert "d5e4" not in g.legal() and [r["sq"] for r in g.view("b")["spell"]["rules"]] == ["e4"]                 # (run into it: now it is known)
     g = game("4k3/8/8/8/8/3b4/8/4K2R w K - 0 1", w=["aegis"])
     cast(g, "aegis", sq="h1")
     g.push("e1f2")                                                      # (castling goes through the bishop's line)
@@ -136,6 +137,8 @@ def test_shield_and_en_passant():
     g = game("4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1", w=["aegis"])
     cast(g, "aegis", sq="e2")
     g.push("e2e4")
+    with pytest.raises(ValueError, match="shielded"):
+        g.push("d4e3")
     assert "d4e3" not in g.legal()
 
 
@@ -323,10 +326,12 @@ def test_a_mine_that_leaves_no_move_ends_the_game():
 def test_counterspell_and_mirror():
     g = game(w=["sabotage", "scry"], b=["counter", "mirror"])
     g.push("e2e4"); cast(g, "counter")
-    assert [e["what"] for e in g.view("w")["spell"]["events"]] == ["is set, face down"] and g.view("w")["spell"]["events"][0]["id"] == "trap"
+    assert g.view("w")["spell"]["events"] == [{"n": 1, "c": "b", "id": "card", "what": "", "sqs": [], "ply": 1}] and g.view("b")["spell"]["events"][0]["id"] == "counter"
     g.push("e7e5")
     cast(g, "sabotage", sq="a7")
     assert g.b.piece_at(chess.A7) and g.sides["w"].tempo == 1 and g.events[-1]["fizzled"] and not g.sides["b"].counter
+    heard = g.view("b")["spell"]["events"][-1]
+    assert heard["fizzled"] and heard["id"] == "card" and g.view("w")["spell"]["events"][-1]["id"] == "sabotage"           # (that it was cancelled, not what it was)
     g.push("d2d4")
     with pytest.raises(ValueError, match="copy"):
         cast(g, "mirror")                                               # the card that fizzled can't be copied
@@ -362,7 +367,9 @@ def test_what_the_other_side_is_told():
     for pov in ("b", "spectator"):
         t = json.dumps({k: v for k, v in g.view(pov)["spell"].items() if k != "hand"})
         assert "e5" not in t and '"mine"' not in t and "frost" not in t
-        assert g.view(pov)["spell"]["sides"]["w"] == {"tempo": 4, "cards": 1, "traps": 1, "played": True, "draw": 2}
+        assert g.view(pov)["spell"]["sides"]["w"] == {"tempo": None, "cards": 1, "traps": None, "played": True, "draw": 2}
+        assert [e["id"] for e in g.view(pov)["spell"]["events"]] == ["card"]
+    assert g.view("w")["spell"]["sides"]["w"]["tempo"] == 4 and g.view("w")["spell"]["sides"]["w"]["traps"] == 1 and g.view("w")["spell"]["sides"]["b"]["tempo"] is None
     assert [c["id"] for c in g.view("b")["spell"]["hand"]] == ["swap", "scry"] and g.view("spectator")["spell"]["hand"] == []
     assert g.view("w")["spell"]["mines"] == ["e5"]
 
@@ -378,9 +385,8 @@ def test_mate_and_the_room():
     r.ask_rematch("w"); assert r.ask_rematch("b") and r.game.moves == [] and r.result is None
     with pytest.raises(ValueError, match="take-backs"):
         r.ask("w", "takeback")
-    for mode in ("bot", "local"):
-        with pytest.raises(ValueError):
-            ONL.create(mode, "spell", None, "w", "Ann")
+    with pytest.raises(ValueError, match="two screens"):
+        ONL.create("local", "spell", None, "w", "Ann")
     s = ONL.create("friend", "standard", None, "w", "Ann"); s.join(None, "Ben")
     with pytest.raises(ValueError, match="no cards"):
         s.card("w", 0, "frost", {})
@@ -432,7 +438,12 @@ def test_random_games(seed, kind):
                     assert any(e.get("boom") and e["ply"] == len(g.moves) for e in g.events)
                     break
             assert g.legal()
-            g.push(rng.choice(g.legal()))
+            while True:
+                n = len(g.legal())
+                try:
+                    g.push(rng.choice(g.legal())); break
+                except ValueError as x:                                  # (a shield: tried once, it is known, and there is another move)
+                    assert "shielded" in str(x) and 0 < len(g.legal()) < n
             assert g.b.king(True) is not None and g.b.king(False) is not None and not g.b.was_into_check()
             assert not g.b.pawns & (chess.BB_RANK_1 | chess.BB_RANK_8)
             assert all(g.b.color_at(x["sq"]) in (None, x["owner"] == "w") for x in g.mines)
@@ -442,7 +453,9 @@ def test_random_games(seed, kind):
             for r in g.rules:
                 assert r["sq"] is None or g.b.piece_at(r["sq"])
             seen = g.view("w")["spell"]
-            assert all(e["id"] == "trap" or e["c"] == "w" or not g.events[-1].get("secret") or not e.get("secret") for e in seen["events"])
+            assert g.over or all(e["c"] == "w" or e.get("sprung") or (e["id"] == "card" and not e["what"] and not e["sqs"]) for e in seen["events"])
+            assert g.over or (seen["sides"]["b"]["tempo"] is None and seen["sides"]["b"]["traps"] is None) or g.sides["w"].scry
+            assert g.over or all(r["side"] == "b" or r["kind"] != "aegis" or r in [{"kind": "aegis", "sq": chess.square_name(x["sq"]), "side": "w"} for x in g.rules if x.get("met")] for r in seen["rules"])
         # the page rebuilds every position from the moves and the jumps
         b = chess.Board(); jumps = dict(g.view("w")["jumps"])
         for k in range(len(g.moves) + 1):
@@ -471,14 +484,14 @@ def test_minefield():
     for sq, w, b in (("a6", "b2b3", "e7e6"), ("b6", "c2c3", "d7d6"), ("c6", "d2d3", "c7c5"), ("d5", "e2e3", "b7b6")):
         cast(g, "mine", sq=sq); g.push(w); g.push(b)
     assert g.b.piece_at(chess.B6) is None                       # (b7-b6 stepped on one)
-    assert len(g.view("w")["spell"]["mines"]) == 3 and g.view("b")["spell"]["mines"] == [] and g.view("b")["spell"]["sides"]["w"]["traps"] == 3
+    assert len(g.view("w")["spell"]["mines"]) == 3 and g.view("b")["spell"]["mines"] == [] and g.view("b")["spell"]["sides"]["w"]["traps"] is None and g.view("w")["spell"]["sides"]["w"]["traps"] == 3
     assert g.why_not("w", "banish") is None and all(c["cost"] == 0 for c in g.view("w")["spell"]["hand"])
     had = P.tempo; cast(g, "banish", sq="b8"); assert P.tempo == had and g.b.piece_at(chess.B8) is None
     assert g.why_not("w", "mine") == "One card a turn."
     g.push("c1b2"); g.push("d6d5"); assert g.b.piece_at(chess.D5) is None and g.events[-1]["boom"]
-    # only for two people, no take-backs, a rematch is the same game
+    # not on one screen, no take-backs against a person, a rematch is the same game
     with pytest.raises(ValueError):
-        ONL.Room("bot", "mines", None, "w", "A")
+        ONL.Room("local", "mines", None, "w", "A")
     room = ONL.Room("friend", "mines", [300, 3], "w", "A")
     assert type(room.game) is SP.MineGame and room.game.vid == "mines"
     with pytest.raises(ValueError, match="take-backs"):
@@ -507,7 +520,8 @@ def test_over_the_wire_from_the_lobby(site):  # noqa: F811
                     pass
             await wb.send(json.dumps({"type": "cast", "i": 0, "id": "mine", "sel": {"sq": "e5"}}))          # (not their turn, not their card)
             await wa.send(json.dumps({"type": "cast", "i": 0, "id": "mine", "sel": {"sq": "e5"}}))
-            s = await _until(wb, lambda m: m["spell"]["sides"]["w"]["traps"] == 1)
+            s = await _until(wb, lambda m: m["spell"]["events"])
+            assert [e["id"] for e in s["spell"]["events"]] == ["card"] and s["spell"]["sides"]["w"]["traps"] is None
             assert s["spell"]["mines"] == [] and "mine" not in json.dumps(s["spell"]["events"]) and s["spell"]["sees"] is None
             assert (await _until(wa, lambda m: m["spell"]["mines"]))["spell"]["mines"] == ["e5"]
             await wa.send(json.dumps({"type": "move", "uci": "e2e4"}))

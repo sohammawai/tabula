@@ -22,7 +22,8 @@ ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MAX_ROOMS = 60                 # (a public site raises it: engine/play_server.py)
 ROOMS: Dict[str, "Room"] = {}
 MODES = ("bot", "local", "friend")
-VARIANTS = {*VR.V, *SP.GAMES}   # Spell Chess and Minefield have rules of their own (engine/spells.py)
+VARIANTS = {*VR.V, *SP.GAMES}   # the games with cards have rules of their own (engine/spells.py)
+PICK_MS, AWAY_MS, BOT_MS = 30000, 60000, 12000          # Draft Chess: the time for a pick, for one who has lost the connection, and for a bot
 other = lambda c: "b" if c == "w" else "w"
 
 
@@ -42,8 +43,8 @@ class Room:
             raise ValueError("unknown variant")
         if mode not in MODES:
             raise ValueError("unknown kind of game")
-        if variant in SP.GAMES and mode != "friend":
-            raise ValueError("On this page, games with spell cards are for two people, each on their own screen.")
+        if variant in SP.GAMES and mode == "local":
+            raise ValueError("Games with spell cards need two screens: on one, both players would see all the cards.")
         self.code = _code()
         self.mode, self.variant = mode, variant
         self.level = max(1, min(8, int(level)))
@@ -67,9 +68,12 @@ class Room:
 
     def _new_game(self):
         self.game = SP.GAMES[self.variant](self.tc is not None) if self.variant in SP.GAMES else VR.Game(self.variant)
+        if self.variant in SP.GAMES and self.mode == "bot":
+            self.game.past = []         # (moves can be taken back)
         self.result = None
         self.clock = {"w": self.tc[0] * 1000.0, "b": self.tc[0] * 1000.0} if self.tc else None
         self.running, self.since = None, None
+        self.pick_from = None           # Draft Chess: since when this pick has been waited for
         self.offer = None               # {"kind": "draw" | "takeback", "by": seat}
         self.rematch = set()
         self.games += 1
@@ -113,7 +117,11 @@ class Room:
         return any(v["seat"] in (c, "both") for v in self.conns.values())
 
     def bot_turn(self) -> bool:
-        return self.mode == "bot" and not self.result and self.seats[self.game.turn()]["kind"] == "bot"
+        return self.mode == "bot" and not self.result and not self.choosing() and self.seats[self.game.turn()]["kind"] == "bot"
+
+    def choosing(self) -> list:
+        """Who still has to choose their cards (a game with decks begins when both have)."""
+        return sorted(getattr(self.game, "waits", ()))
 
     # ------------------------------------------------ the clock
     def left(self, c: str) -> float:
@@ -124,8 +132,23 @@ class Room:
             t -= _now_ms() - self.since
         return t
 
+    def pick_left(self) -> Optional[float]:
+        """Draft Chess: the time left for this pick (ms), or None when nobody has to pick now."""
+        if self.variant != "draft" or self.result or not self.choosing() or not self.ready() or not self.conns:
+            self.pick_from = None                           # (the time runs only while somebody is at the table)
+            return None
+        if self.pick_from is None:
+            self.pick_from = _now_ms()
+        c = self.choosing()[0]
+        return (BOT_MS if self.seats[c]["kind"] == "bot" else PICK_MS if self.online(c) else AWAY_MS) - (_now_ms() - self.pick_from)
+
     def flag(self) -> bool:
-        """True if the side to move has run out of time (the game is then over)."""
+        """True if the side to move has run out of time (the game is then over), or a pick was made for a side that let its time run out."""
+        late = self.pick_left()
+        if late is not None and late < 0:
+            self.game.pick(self.choosing()[0], self.game.suggest())
+            self.pick_from = _now_ms()
+            return True
         if self.result or not self.clock or not self.running:
             return False
         c = self.running
@@ -183,16 +206,48 @@ class Room:
             self._end(self.game.over["winner"], self.game.over["why"])
         self.active = time.time()
 
-    def card(self, seat: str, i, card, sel=None, first=None, aim=False) -> Optional[dict]:
-        """Spell Chess: where a card can be played (`aim`: the answer is for this player alone), or playing it."""
-        if self.game.kind != "spell" or seat not in ("w", "b"):
-            raise ValueError("There are no cards here.")
+    def _at_cards(self, seat: str, what: str = "SpellGame") -> bool:
+        """May this seat do something with its cards now? False when its time has just run out."""
+        if self.game.kind != "spell" or seat not in ("w", "b") or not isinstance(self.game, getattr(SP, what)):
+            raise ValueError("There are no cards here." if what == "SpellGame" else "That isn't part of this game.")
         if self.result:
             raise ValueError("The game is over.")
         if not self.ready():
             raise ValueError("Your friend isn't here yet.")
-        if self.flag():
+        return not self.flag()
+
+    def call(self, seat: str):
+        """Hidden Hand: calling the other side's card a Bluff."""
+        if self._at_cards(seat, "HiddenGame"):
+            self.game.call(seat)
+            self.offer, self.active = None, time.time()
+
+    def sacrifice(self, seat: str, sq, card):
+        """Sacrifice Chess: a piece for a card."""
+        if self._at_cards(seat, "AltarGame"):
+            self.game.offer(seat, sq, card)
+            self.offer, self.active = None, time.time()
+
+    def pick(self, seat: str, card, bot: bool = False):
+        """Draft Chess: a card from the table. `bot`: this player's page has picked for the bot."""
+        if self.variant != "draft" or seat not in ("w", "b"):
+            raise ValueError("There is nothing to pick here.")
+        if self.result:
+            raise ValueError("The game is over.")
+        if not self.ready():
+            raise ValueError("Your friend isn't here yet.")
+        if bot:
+            seat = other(seat)
+            if self.seats[seat]["kind"] != "bot":
+                raise ValueError("It is the other side's pick.")
+        self.game.pick(seat, card)
+        self.pick_from, self.active = None, time.time()
+
+    def card(self, seat: str, i, card, sel=None, first=None, aim=False) -> Optional[dict]:
+        """A game with cards: where a card can be played (`aim`: the answer is for this player alone), or playing it."""
+        if not self._at_cards(seat):
             return None
+        n = len(self.game.story)
         if aim:
             return self.game.aim(seat, i, card, first)
         more = self.game.cast(seat, i, card, sel)
@@ -200,8 +255,59 @@ class Room:
             self.clock[seat] += more["seconds"] * 1000.0
         if self.game.over:                                  # (the card brought a piece onto a mine, and there is no move left)
             self._end(self.game.over["winner"], self.game.over["why"])
+        if len(self.game.story) > n:
+            self.offer = None                               # (a card answers an offer like a move does)
         self.active = time.time()
         return None
+
+    def choose(self, seat: str, cards, bots=None):
+        """What this player begins with: six cards, or in Curse Chess the first curse and its square; `cards` None: they want to choose
+        again. It can be done while the friend is still on the way. `bots`: what this player's page has picked for the bot (without
+        it, something at random)."""
+        if self.variant not in SP.CHOOSES or self.variant == "draft" or seat not in ("w", "b"):
+            raise ValueError("There is no deck to choose here.")
+        if self.result:
+            raise ValueError("The game is over.")
+        if cards is None:
+            self.game.unchoose(seat)
+        else:
+            self.game.choose(seat, cards)
+            foe = other(seat)
+            if self.seats[foe]["kind"] == "bot":
+                try:
+                    self.game.choose(foe, bots)
+                except ValueError:
+                    self.game.choose(foe, [random.choice(list(SP.CURSES)), chess.square_name(random.randrange(16, 48))] if self.variant == "curse"
+                                     else random.sample([c for c in self.game.POOL if c != "hourglass"], SP.SIZE))
+        self.active = time.time()
+
+    def bot(self, seat: str, m: dict) -> bool:
+        """The bot's move or card, chosen by the player's own browser. `at` is the turn it thought about: an answer that comes too
+        late is not taken."""
+        if not (self.bot_here and self.bot_turn() and seat in ("w", "b")):
+            return False
+        g, me = self.game, self.game.turn()
+        if g.kind == "spell":
+            if m.get("at") != self.at():
+                return False
+            if m.get("call"):
+                self.call(me)
+                return True
+            if m.get("offer") is not None:
+                self.sacrifice(me, m["offer"], m.get("card"))
+                return True
+            if m.get("card") is not None:
+                hand = g.sides[me].hand
+                self.card(me, hand.index(m["card"]) if m["card"] in hand else None, m["card"], m.get("sel"))
+                return True
+        elif int(m.get("ply", -1)) != len(g.moves):
+            return False
+        self.move(me, str(m.get("uci", ""))[:12])
+        return True
+
+    def at(self) -> str:
+        """Changes with everything that happens in a game with cards."""
+        return f"{self.games}:{len(self.game.moves)}:{len(self.game.story)}"
 
     def forfeit(self, seat: str):
         """The owner has removed this player (engine/hall.py): a game that was going on is lost."""
@@ -211,14 +317,19 @@ class Room:
     def resign(self, seat: str):
         c = self.game.turn() if seat == "both" else seat
         if not self.result and c in ("w", "b"):
+            if self.choosing():                             # (nothing has been played: nobody loses)
+                self.pick_from = None
+                self.result, self.offer = {"winner": None, "why": "called off before it began"}, None
+                self.game.lifted = True
+                return
             self._end(other(c), f"{'White' if c == 'w' else 'Black'} resigned")
 
     def ask(self, seat: str, kind: str, agree: bool = False):
         """A draw or a takeback. Against a bot the page asks its engine first (`agree`); on one screen both are at once."""
         if seat == "spectator" or kind not in ("draw", "takeback"):
             return
-        if kind == "takeback" and self.game.kind == "spell":
-            raise ValueError("There are no take-backs with spell cards.")
+        if kind == "takeback" and self.game.kind == "spell" and self.mode != "bot":
+            raise ValueError("There are no take-backs with spell cards: they would show what was hidden.")
         if kind == "takeback" and not self._can_take_back(seat):
             raise ValueError("There is nothing to take back.")
         if kind == "draw" and self.result:
@@ -237,6 +348,8 @@ class Room:
         n = len(self.game.moves)
         if self.result and (self.mode == "friend" or not self.game.over):
             return False
+        if self.game.kind == "spell":
+            return self.game.can_go_back(seat)
         return n > 0 and (seat in ("both", "w") or n > 1)
 
     def _grant(self, kind: str, by: str):
@@ -250,7 +363,8 @@ class Room:
                 self.score[self.person(c)] -= 0.5 if w is None else 1.0 if w == c else 0.0
         self.result = None
         # back to the asker's own move: one ply when the other side is to move, otherwise two
-        self.game.back(1 if by == "both" or self.game.turn() != by else 2)
+        n = 1 if by == "both" or self.game.turn() != by else 2
+        self.game.back(n, by) if self.game.kind == "spell" else self.game.back(n)
         if self.clock:
             self.running = self.game.turn() if len(self.game.moves) >= 2 else None
             self.since = _now_ms()
@@ -294,11 +408,25 @@ class Room:
                "clock": ({"w": max(0, round(self.left("w"))), "b": max(0, round(self.left("b"))), "running": self.running, "inc": self.tc[1], "base": self.tc[0]} if self.clock else None),
                "offer": self.offer, "rematch": sorted(self.rematch), "legal": legal, "chat": self.chat[-40:],
                "taken": self.game.taken if not fogged else {pov: self.game.taken.get(pov, {})}}
+        pick = self.pick_left()
+        if pick is not None:
+            out["pick"] = max(0, round(pick))
         if self.bot_turn() and self.bot_here and seat in ("w", "b"):
             # this browser plays the bot: everything but what the bot itself may not know
             most = max(60.0, min(6000.0, self.left(self.game.turn()) / 25.0)) if self.clock and self.running else None
-            out["think"] = {"level": self.level, "most": most, "view": self.game.bot_view() if fogged else None}
+            cards = self.game.kind == "spell"
+            out["think"] = {"level": self.level, "most": most, "view": self.game.bot_view() if fogged or cards else None, **({"at": self.at()} if cards else {})}
+        if self.mode == "bot" and self.game.kind == "spell" and seat in ("w", "b"):
+            out["undo"] = self._can_take_back(seat)
+            if mine and not self.result and not self.choosing():
+                out["view"] = self.game.bot_view()          # (for a hint: what this player knows, in the form the page's engine reads)
         return out
+
+    def story(self) -> dict:
+        """Everything that happened in a finished game with cards, for the analysis. While it is played this stays a secret."""
+        if self.game.kind != "spell" or not (self.result or self.game.over):
+            raise ValueError("The cards are shown when the game is over.")
+        return {"type": "story", "game": self.games, "result": self.result, **self.game.record()}
 
 
 def _code() -> str:

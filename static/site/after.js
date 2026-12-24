@@ -13,9 +13,10 @@
   const page = (order, title, desc, q, icon) => T.hub.add({ order, title, desc, icon: ico(icon), page: true, open: () => T.playPage(q), hidden: () => S.playOn === false });
   page(1.2, "Play a friend", "Send a link and play, on any two devices", "?friend", '<path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L11.6 6.7"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.5-1.5"/>');
   page(1.4, "Public lobby", "Play whoever is online now", "?lobby", '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5S9.4 5.9 12 3.5z"/>');
+  page(2.1, "Spellbook", "Bring six spells of your own choice", "?friend&v=deck", '<path d="M12 6.5C10.2 5 7.6 4.5 4 4.5v13c3.6 0 6.2.5 8 2 1.8-1.5 4.4-2 8-2v-13c-3.6 0-6.2.5-8 2z"/><path d="M12 6.5v13"/><path d="m16 8.3.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7z"/>');
   page(2.2, "Spell Chess", "Chess with a hand of spells, against a friend", "?friend&v=spell", '<path d="M13 3 5 13.5h6L10 21l9-11.5h-6.5z"/>');
   sh.GROUPS.play.tiles = ["Play a friend", "Public lobby", "Bot ladder", "Your bots"];
-  sh.GROUPS.modes.tiles = ["Play variants", "Spell Chess"];
+  sh.GROUPS.modes.tiles = ["Play variants", "Spellbook", "Spell Chess"];
   sh.GROUPS.watch.tiles = [];
   sh.RENAME["Play variants"] = "Chess variants";
 

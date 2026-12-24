@@ -45,7 +45,7 @@ TOOLS = os.path.join(os.path.dirname(HERE), "tools", "cloudflared")
 GUEST_PORT = int(os.environ.get("TABULA_PUBLIC_PORT", "8765"))
 
 # the only files the page has (nothing else can be asked for by name)
-FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "hall.js", "spells.js", "icon.svg", "app.webmanifest")}
+FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "cards.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "hall.js", "spells.js", "arts.js", "cardplay.js", "cardgame.js", "decks.js", "cardreview.js", "icon.svg", "app.webmanifest")}
 FILES["pieces.js"] = os.path.join(STATIC, "pieces.js")
 FILES["cardset.js"] = os.path.join(STATIC, "cardset.js")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
@@ -335,10 +335,20 @@ async def _room_socket(ws: WebSocket, code: str, where: str):
                         continue
                 elif kind == "cast":
                     room.card(seat, m.get("i"), m.get("id"), m.get("sel"))
-                elif kind == "bot":                              # this browser's engine has chosen the bot's move
-                    if not (room.bot_here and room.bot_turn() and seat in ("w", "b") and int(m.get("ply", -1)) == len(room.game.moves)):
+                elif kind == "deck":                             # the six cards a player has chosen (or the first curse), or None to choose again
+                    room.choose(seat, m.get("cards"), m.get("bot"))
+                elif kind == "pick":                             # Draft Chess: one card from the table
+                    room.pick(seat, m.get("card"), bool(m.get("bot")))
+                elif kind == "call":                             # Hidden Hand: "that was a Bluff!"
+                    room.call(seat)
+                elif kind == "offer":                            # Sacrifice Chess: a piece for a card
+                    room.sacrifice(seat, m.get("sq"), m.get("card"))
+                elif kind == "story":                            # a finished game with all its cards, for this player's analysis
+                    await ws.send_json(room.story())
+                    continue
+                elif kind == "bot":                              # this browser's engine has chosen the bot's move or card
+                    if not room.bot(seat, m):
                         continue
-                    room.move(room.game.turn(), str(m.get("uci", ""))[:12])
                 elif kind == "resign":
                     room.resign(seat)
                 elif kind in ("draw", "takeback"):
@@ -466,7 +476,13 @@ def _pages(app: FastAPI, where: str):
     @app.get("/play/info")
     def play_info(request: Request):
         return {"where": where, "variants": VRT.catalog(), "engines": ENGINES.have() if where == "host" else {}, "link": _link() if where == "host" else None, "account": _account(where, request),
-                "claim": where == "site" and KEEP is not None and bool(KEEP.acc.owners), "board": where == "site" and BOARD}
+                "claim": where == "site" and KEEP is not None and bool(KEEP.acc.owners), "board": where == "site" and BOARD, "fish": _fish() if where == "site" and BOARD else None}
+
+
+def _fish():
+    """Where the web site keeps Stockfish for the visitor's own browser (engine/site.py): the analysis of ordinary chess uses it."""
+    from engine import site as SITE
+    return {k: f"/stockfish/{n}?v={SITE.FISH_VERSION}" for k, n in zip(("js", "wasm"), SITE.FISH_FILES)} if SITE.ready() else None
 
 
 def _account(where: str, request: Request):
@@ -494,7 +510,7 @@ def _rooms(app: FastAPI, where: str):
         except (ValueError, TypeError, IndexError) as e:
             return JSONResponse({"error": str(e) or "That game could not be started."}, status_code=400)
         if q.mode == "bot":
-            r.bot_here = where != "host" or ENGINES.of(q.variant) is None
+            r.bot_here = where != "host" or r.game.kind == "spell" or ENGINES.of(q.variant) is None              # (only the page's own bot knows the cards)
         if where == "host" and q.mode == "friend":
             await _open_guest()
         return {"code": r.code, "token": r.host_token}

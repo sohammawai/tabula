@@ -9,6 +9,11 @@
      pos.over()                         null, or { winner: "w" | "b" | null, why }
      new VEngine.Search(pos).run({ ms, depth, multipv, onInfo })      the lines, best first, from the mover's side
      VEngine.start("standard", fen, { w: ["e4"], b: [] })             chess with mines on the board (Spell Chess, Minefield)
+     VEngine.start("standard", fen, { curses, hexes, hints })         chess with curses: Cursed below (Curse Chess)
+     VEngine.start("standard", fen, { rites })                        chess with pieces that carry a ritual: Bound below (Ritual Chess)
+     run({ twice: true })                                             two moves in a row (Haste): the lines begin with the best pair
+     run({ twice: 3 })                                                three more after the first one (Sacrifice Chess)
+     run({ bind: { frozen: ["d8"], shield: ["e5"], calm: true } })    what a card forbids in the move after this one
 
    Squares are 0..63 (a1 = 0, h8 = 63). A piece is its type (1..8) plus 16 for Black; 9 is the duck. */
 (function (root, make) {
@@ -52,6 +57,7 @@
   const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; };
   const Z = n => { const a = new Int32Array(n); for (let i = 0; i < n; i++) a[i] = rnd(); return a; };
   const Z1 = Z(32 * 64), Z2 = Z(32 * 64), ZT1 = rnd(), ZT2 = rnd(), ZE1 = Z(64), ZE2 = Z(64), ZC1 = Z(64), ZC2 = Z(64), ZP1 = Z(2 * 6 * 20), ZP2 = Z(2 * 6 * 20), ZK1 = Z(8), ZK2 = Z(8), ZM1 = Z(128), ZM2 = Z(128);
+  const ZH1 = Z(1024 * 64), ZH2 = Z(1024 * 64), ZL1 = Z(20 * 64), ZL2 = Z(20 * 64), ZR1 = Z(4 * 64), ZR2 = Z(4 * 64);
 
   // ---------------------------------------------------------------- piece values and squares (middlegame, endgame)
   const VALUES = {
@@ -263,11 +269,16 @@
     }
 
     // ------------------------------------------------ making and taking back
-    make(m) {
-      const st = this.st, q = this.sp, b = this.b, v = this.v, us = this.turn, x = us * BL;
+    /** Put the state aside, as make() does for a move and a card does before it changes the board: undo() brings it back (and gives the
+        turn to the other side, so after a card it has to be given back). */
+    save() {
+      const st = this.st, q = this.sp;
       st[q] = this.ep; st[q + 1] = this.half; st[q + 2] = this.lp; st[q + 3] = this.h1; st[q + 4] = this.h2; st[q + 5] = this.mg; st[q + 6] = this.eg; st[q + 7] = this.phase;
       st[q + 8] = (this.cr[0] + 1) | (this.cr[1] + 1) << 7 | (this.cr[2] + 1) << 14 | (this.cr[3] + 1) << 21; st[q + 9] = this.duck; st[q + 10] = this.gave[0] | this.gave[1] << 8;
       st[q + 11] = -1; st[q + 12] = this.kings[0] + 1 | this.kings[1] + 1 << 8; st[q + 13] = this.full; this.sp = q + 14;
+    }
+    make(m) {
+      const st = this.st, q = this.sp, b = this.b, v = this.v, us = this.turn, x = us * BL; this.save();
       const from = FROM(m), to = TO(m), kind = KIND(m), piece = PIECE(m);
       this.passant(-1); this.half++;
       let eps = -1;
@@ -338,6 +349,10 @@
       for (let i = 0; i < n; i++) { this.make(out[i]); const bad = this.illegal(us); this.undo(); if (!bad) r.push(out[i]); }
       return r;
     }
+    /** Is there a legal move at all? */
+    any() { const out = ANY, n = this.gen(out, 0, false), us = this.turn; for (let i = 0; i < n; i++) { this.make(out[i]); const bad = this.illegal(us); this.undo(); if (!bad) return true; } return false; }
+    /** Every move the rules of chess allow (a curse may leave fewer: moves()). */
+    every() { return this.moves(); }
     uci(m) {
       const k = KIND(m), to = TO(m);
       if (k === DROP) return LETTER[PIECE(m)] + "@" + name(to);
@@ -405,7 +420,7 @@
         const t = this.b[from] & 15, cap = !!this.b[to] || k === PASSANT;
         if (t === P) s = (cap ? FILES[from & 7] + "x" : this.v.side && to >> 3 === from >> 3 ? FILES[from & 7] : "") + name(to) + (PIECE(m) ? "=" + LETTER[PIECE(m)] : "");
         else {
-          const twins = this.moves().filter(o => TO(o) === to && FROM(o) !== from && KIND(o) !== DROP && KIND(o) !== CASTLE && this.b[FROM(o)] === this.b[from]).map(FROM);
+          const twins = this.every().filter(o => TO(o) === to && FROM(o) !== from && KIND(o) !== DROP && KIND(o) !== CASTLE && this.b[FROM(o)] === this.b[from]).map(FROM);
           const mark = !twins.length ? "" : !twins.some(q => (q & 7) === (from & 7)) ? FILES[from & 7] : !twins.some(q => q >> 3 === from >> 3) ? String((from >> 3) + 1) : name(from);
           s = LETTER[t] + mark + (cap ? "x" : "") + name(to);
         }
@@ -542,7 +557,7 @@
       return ((this.turn ? -s : s) | 0) + 30;
     }
   }
-  const WF = new Int8Array(10), BF = new Int8Array(10), WR = new Int8Array(10), BR = new Int8Array(10), PL = new Uint8Array(64);
+  const ANY = new Int32Array(1024), WF = new Int8Array(10), BF = new Int8Array(10), WR = new Int8Array(10), BR = new Int8Array(10), PL = new Uint8Array(64);
   const PASSED = [0, 4, 9, 20, 44, 88, 150, 0], HANDS = [0, 118, 265, 255, 335, 600];
 
   /** A Chess960 start: bishops on opposite colours, the king between the rooks, the same for both sides. */
@@ -553,6 +568,8 @@
   }
   function start(vid, fen, mines) {
     const v = VARS[vid]; if (!v) throw new Error("unknown variant: " + vid);
+    if (mines && (mines.curses || mines.hexes)) return new Cursed(vid).load(fen || v.fen || START).lay(mines);
+    if (mines && mines.rites) return new Bound(vid).load(fen || v.fen || START).tie(mines.rites);
     return mines && ((mines.w || []).length || (mines.b || []).length) ? new Mined(vid).load(fen || v.fen || START).lay(mines) : new Pos(vid).load(fen || v.fen || START);
   }
 
@@ -564,8 +581,9 @@
     lay(mines) { for (const c of [0, 1]) for (const s of mines[c ? "b" : "w"] || []) if (!(this.mine[square(s)] & 1 << c)) this.flip(square(s), 1 << c); this.mp = 0; this.keys = [this.h1, this.h2]; return this; }
     flip(s, bit) { const i = s + (bit === 2 ? 64 : 0); this.mine[s] ^= bit; this.h1 ^= ZM1[i]; this.h2 ^= ZM2[i]; this.ml[this.mp++] = s | bit << 6; }
     copy() { const p = super.copy(); p.mine.set(this.mine); return p; }
+    save() { this.mf[this.sp / 14] = this.mp; super.save(); }
     make(m) {
-      const us = this.turn, to = TO(m), right = to > FROM(m); this.mf[this.sp / 14] = this.mp; super.make(m);
+      const us = this.turn, to = TO(m), right = to > FROM(m); super.make(m);
       if (KIND(m) === CASTLE) { this.tread(us * 56 + (right ? 6 : 2), us); this.tread(us * 56 + (right ? 5 : 3), us); } else this.tread(to, us);
     }
     tread(s, us) {                                         // a piece of this side has just come to stand here
@@ -575,6 +593,112 @@
     }
     undo() { const back = this.mf[this.sp / 14 - 1]; while (this.mp > back) { const e = this.ml[--this.mp]; this.mine[e & 63] ^= e >> 6; } super.undo(); }
     go(m) { super.go(m); this.mp = 0; return this; }
+  }
+
+  // ---------------------------------------------------------------- Curse Chess
+  const STONE = 1, DOOM = 2, TOAD = 3, SHAME = 4, RAGE = 5, CURSES = ["", "stone", "doom", "toad", "shame", "rage"], LASTS = [0, 3, 3, 6, 6, 5];
+  // what a curse is likely to cost each kind of piece, in centipawns: for a square that only may be cursed
+  const HARM = [[], [0, 12, 65, 65, 85, 185, 0], [0, 45, 130, 130, 190, 230, 0], [0, 0, 110, 115, 200, 380, 0], [0, 12, 38, 38, 42, 80, 0], [0, 8, 40, 40, 55, 110, 0]];
+  /* Chess with curses (CurseGame in engine/spells.py; tests/test_more_games.py compares the two). The first piece of the other side that
+     lands on a cursed square is struck: STONE can't move for three of its side's turns (until another own piece steps next to it), DOOM
+     crumbles after three (unless it captures or gives check first), TOAD is a pawn for six turns or until it captures, SHAME can't capture for six
+     (until it is back on its own first two ranks), RAGE must capture whenever it can (for five turns, or until it has).
+       curses [{ sq, kind, owner }]            the ones that are known; owner: 0 White, 1 Black
+       hexes  [{ sq, kind, side, left, was }]  the pieces that are struck
+       hints  { side, squares: [[...], ...], kinds }   for the side that doesn't know: every list holds the squares one curse may lie on */
+  class Cursed extends Pos {
+    // x: 0..63 the struck piece on a square (kind | turns left, or what a toad was, << 3 | its side << 6 | a toad's turns << 7), then White's curses, Black's, and the hints (bits)
+    constructor(vid) { super(vid); this.x = new Uint16Array(256); this.xl = new Int32Array(4096); this.xp = 0; this.xf = new Int32Array(1100); this.hn = new Int8Array(2); this.risk = null; this.fate = null; this.tmp = new Int32Array(1024); this.open = false; }
+    lay({ curses = [], hexes = [], hints = null }) {
+      const at = q => (typeof q === "number" ? q : square(q)), side = c => (typeof c === "number" ? c : c === "b" ? 1 : 0);
+      for (const c of curses) this.set(64 + side(c.owner) * 64 + at(c.sq), CURSES.indexOf(c.kind));
+      for (const h of hexes) { const k = CURSES.indexOf(h.kind); this.set(at(h.sq), k | (k === TOAD ? LETTER.indexOf(h.was) | h.left << 4 : h.left) << 3 | side(h.side) << 6); }
+      if (hints && hints.squares.length) {
+        const kinds = (hints.kinds && hints.kinds.length ? hints.kinds : CURSES.slice(1)).map(k => CURSES.indexOf(k)), mean = HARM[1].map((_, t) => kinds.reduce((a, k) => a + HARM[k][t], 0) / kinds.length);
+        this.risk = { side: side(hints.side), cost: hints.squares.slice(0, 2).map(l => mean.map(v => Math.round(v / Math.max(1, l.length)))) }; hints.squares.slice(0, 2).forEach((l, i) => { for (const q of l) this.set(192 + at(q), this.x[192 + at(q)] | 1 << i); });
+      }
+      this.xp = 0; this.keys = [this.h1, this.h2]; return this;
+    }
+    set(i, v) {
+      const o = this.x[i], s = i & 63, k = i >> 6; if (o === v) return; this.xl[this.xp++] = i | o << 8;
+      if (k) { const z = k === 3 ? 16 : (k - 1) * 8; if (o) { this.h1 ^= ZL1[(z + o) * 64 + s]; this.h2 ^= ZL2[(z + o) * 64 + s]; } if (v) { this.h1 ^= ZL1[(z + v) * 64 + s]; this.h2 ^= ZL2[(z + v) * 64 + s]; } }
+      else { if (o) { this.h1 ^= ZH1[o * 64 + s]; this.h2 ^= ZH2[o * 64 + s]; this.hn[o >> 6 & 1]--; } if (v) { this.h1 ^= ZH1[v * 64 + s]; this.h2 ^= ZH2[v * 64 + s]; this.hn[v >> 6 & 1]++; } }
+      this.x[i] = v;
+    }
+    copy() { const p = super.copy(); p.x.set(this.x); p.hn.set(this.hn); p.risk = this.risk; return p; }
+    save() { this.xf[this.sp / 14] = this.xp; super.save(); }
+    undo() { super.undo(); const to = this.xf[this.sp / 14]; while (this.xp > to) { const e = this.xl[--this.xp], i = e & 255, o = e >> 8, now = this.x[i]; if (i < 64) { if (now) this.hn[now >> 6 & 1]--; if (o) this.hn[o >> 6 & 1]++; } this.x[i] = o; } }
+    go(m) { super.go(m); this.xp = 0; return this; }
+    make(m) {
+      const us = this.turn, to = TO(m), k = KIND(m), at = k === PASSANT ? to + (us ? 8 : -8) : to, took = k !== CASTLE && !!this.b[at] && at !== FROM(m); super.make(m);
+      if (this.hn[0] | this.hn[1]) this.carry(us, m, took ? at : -1); if (k !== CASTLE) this.strike(us, to);
+    }
+    tell(kind, s, what) { if (this.fate) this.fate.push([CURSES[kind], name(s), what]); }
+    /** A piece of this side has moved: its curse goes with it or is broken, and the others of its side have one turn less. */
+    carry(us, m, at) {
+      const x = this.x, from = FROM(m), to = TO(m), side = us * BL; if (at >= 0) this.set(at, 0); const h = KIND(m) === CASTLE ? 0 : x[from];
+      if (h) {
+        const k = h & 7, took = at >= 0, free = k === DOOM ? took || this.check(us ^ 1) : k === RAGE ? took : k === TOAD ? took || !!PIECE(m) : k === SHAME && (us ? 7 - (to >> 3) : to >> 3) < 2; this.set(from, 0);
+        if (free) { if (k === TOAD && !PIECE(m)) { this.put(to, h >> 3 & 7 | side); this.passant(-1); } this.tell(k, to, "broken"); } else this.set(to, h);
+      }
+      if (!this.hn[us]) return;
+      if (KIND(m) !== CASTLE) for (const s of KING[to]) if ((x[s] & 7) === STONE && (x[s] >> 6 & 1) === us) { this.set(s, 0); this.tell(STONE, s, "broken"); }
+      for (let s = 0; s < 64; s++) {
+        const o = x[s], k = o & 7; if (!o || (o >> 6 & 1) !== us) continue;
+        if (k === TOAD) { if (o >> 7 > 1) this.set(s, o - 128); else { this.set(s, 0); this.put(s, o >> 3 & 7 | side); this.passant(-1); this.tell(k, s, "over"); } continue; } const left = Math.max(0, (o >> 3 & 7) - 1); if (left) { this.set(s, k | left << 3 | us << 6); continue; }
+        if (k !== DOOM) { this.set(s, 0); this.tell(k, s, "over"); continue; }
+        const c = this.b[s], prom = this.prom[s]; this.put(s, 0); if (this.attacked(this.kings[us], us ^ 1)) { this.put(s, c, prom); this.set(s, DOOM | us << 6); } else { this.set(s, 0); this.passant(-1); this.tell(DOOM, s, "dust"); }        // (it waits while the piece covers its king)
+      }
+    }
+    /** What lies on the square a piece of this side has gone to? A piece that is struck already doesn't wake it. */
+    strike(us, s) {
+      const x = this.x, c = this.b[s], t = c & 15; if (!c || c >> 4 !== us || x[s]) return; const i = 128 - us * 64 + s, k = x[i];
+      if (this.risk && x[192 + s] && us === this.risk.side) { for (let j = 0; j < 2; j++) if (x[192 + s] & 1 << j) { const v = this.risk.cost[j][t] * (us ? -1 : 1); this.mg -= v; this.eg -= v; } this.set(192 + s, 0); }
+      if (!k) return; this.set(i, 0); if (t === K || (k === TOAD && t === P)) { this.tell(k, s, "wasted"); return; }
+      if (k === TOAD) { this.put(s, P | us * BL); this.passant(-1); this.set(s, TOAD | t << 3 | us << 6 | LASTS[TOAD] << 7); } else this.set(s, k | LASTS[k] << 3 | us << 6); this.tell(k, s, "struck");
+    }
+    fine(m, us) { Pos.prototype.make.call(this, m); const bad = this.illegal(us); Pos.prototype.undo.call(this); return !bad; }
+    /** The piece moves, less what the curses forbid: all in their place, but a curse never leaves a side without a move. */
+    gen(out, n, caps) {
+      const end = super.gen(out, n, caps), us = this.turn, x = this.x, b = this.b; if (!this.hn[us] || this.open) return end;
+      const takes = m => KIND(m) === PASSANT || (KIND(m) !== CASTLE && !!b[TO(m)]), tmp = this.tmp; let k = n; for (let i = n; i < end; i++) tmp[i - n] = out[i];
+      for (let i = 0; i < end - n; i++) { const m = tmp[i]; if ((x[FROM(m)] & 7) === RAGE && takes(m) && this.fine(m, us)) out[k++] = m; } if (k > n) return k;
+      for (let i = 0; i < end - n; i++) { const m = tmp[i], h = x[FROM(m)] & 7; if (h !== STONE && !(h === SHAME && takes(m))) out[k++] = m; } if (caps || k === end) return k;
+      for (let i = n; i < k; i++) if (this.fine(out[i], us)) return k;
+      for (let i = n; i < end; i++) out[i] = tmp[i - n]; return end;
+    }
+    every() { this.open = true; const r = this.moves(); this.open = false; return r; }
+    /** Is there a capture that a raging piece has to make? */
+    must() { const x = this.x, us = this.turn; let any = false; for (let s = 0; s < 64 && !any; s++) any = (x[s] & 7) === RAGE && (x[s] >> 6 & 1) === us; if (!any) return false; const out = CAPS, n = this.gen(out, 0, true); return n > 0 && (x[FROM(out[0])] & 7) === RAGE; }
+    evaluate() {
+      const s = super.evaluate(), x = this.x, val = this.t.val; if (!(this.hn[0] | this.hn[1])) return s; let w = 0;
+      for (let q = 0; q < 64; q++) {
+        const h = x[q]; if (!h) continue; const k = h & 7, n = h >> 3 & 7, v = val[this.b[q] & 15];
+        w += (h >> 6 & 1 ? 1 : -1) * (k === STONE ? (12 + v * 0.05) * n : k === DOOM ? v * DUST[n] : k === TOAD ? (val[P] - val[n]) * BACK[h >> 7] : k === SHAME ? (6 + v * 0.02) * n : (5 + v * 0.015) * n);
+      }
+      return s + ((this.turn ? -w : w) | 0);
+    }
+    /** What is laid and who is struck, as text. */
+    marks() { const curses = [], hexes = []; for (let s = 0; s < 64; s++) { const h = this.x[s]; if (h) hexes.push({ sq: name(s), kind: CURSES[h & 7], side: h >> 6 & 1, left: (h & 7) === TOAD ? h >> 7 : h >> 3 & 7, ...((h & 7) === TOAD ? { was: LETTER[h >> 3 & 7] } : {}) }); for (const c of [0, 1]) if (this.x[64 + c * 64 + s]) curses.push({ sq: name(s), kind: CURSES[this.x[64 + c * 64 + s]], owner: c }); } return { curses, hexes }; }
+  }
+  const CAPS = new Int32Array(1024), DUST = [0.92, 0.7, 0.5, 0.36];                                // (how likely a doomed piece is lost, by the turns it has left)
+  const BACK = [0, 0.85, 0.76, 0.67, 0.58, 0.5, 0.42, 0.35];          // (how much of what a toad was still counts, by the turns until it is that again)
+
+  /* Chess in which some pieces carry a ritual (RitualGame in engine/spells.py): it goes where the piece goes and is broken when the piece is
+     taken. rites: [{ sq, side, value, slow }], the value in centipawns for the side it belongs to; slow: it is still being charged, and doesn't
+     get on while its bearer stands on its side's first two ranks. At most four. */
+  class Bound extends Pos {
+    constructor(vid) { super(vid); this.rs = new Int8Array(4).fill(-1); this.rv = new Int16Array(4); this.rh = new Int16Array(4); this.ro = new Int8Array(4); this.rl = new Int32Array(4096); this.rp = 0; this.rf = new Int32Array(1100); }
+    tie(rites) { rites.slice(0, 4).forEach((r, i) => this.carry(i, r.side, r.value, typeof r.sq === "number" ? r.sq : square(r.sq), r.slow)); this.rp = 0; this.keys = [this.h1, this.h2]; return this; }
+    carry(i, side, value, s, slow) { const v = (side ? -1 : 1) * Math.round(value); this.ro[i] = side; this.rv[i] = v; this.rh[i] = slow ? Math.round(v * 0.35) : 0; this.mg += v; this.eg += v; this.shift(i, s); }
+    shift(i, s) { const o = this.rs[i], home = q => q >= 0 && (this.ro[i] ? q > 47 : q < 16); if (home(s) !== home(o)) { const v = home(s) ? -this.rh[i] : this.rh[i]; this.mg += v; this.eg += v; } this.rl[this.rp++] = i | o + 1 << 3; if (o >= 0) { this.h1 ^= ZR1[i * 64 + o]; this.h2 ^= ZR2[i * 64 + o]; } if (s >= 0) { this.h1 ^= ZR1[i * 64 + s]; this.h2 ^= ZR2[i * 64 + s]; } else if (o >= 0) { this.mg -= this.rv[i]; this.eg -= this.rv[i]; } this.rs[i] = s; }
+    copy() { const p = super.copy(); p.rs.set(this.rs); p.rv.set(this.rv); p.rh.set(this.rh); p.ro.set(this.ro); return p; }
+    save() { this.rf[this.sp / 14] = this.rp; super.save(); }
+    undo() { super.undo(); const to = this.rf[this.sp / 14]; while (this.rp > to) { const e = this.rl[--this.rp]; this.rs[e & 7] = (e >> 3) - 1; } }
+    go(m) { super.go(m); this.rp = 0; return this; }
+    make(m) { const us = this.turn, from = FROM(m), to = TO(m), k = KIND(m), at = k === PASSANT ? to + (us ? 8 : -8) : k === CASTLE ? -1 : to; super.make(m); for (let i = 0; i < 4; i++) { const s = this.rs[i]; if (s < 0) continue; if (s === from) this.shift(i, to); else if (s === at) this.shift(i, -1); } }
+    /** A card has moved pieces (from: to), or taken them away (from: -1). */
+    follow(go) { for (let i = 0; i < 4; i++) { const s = this.rs[i]; if (s >= 0 && go[s] !== undefined) this.shift(i, go[s]); } }
   }
 
   // ================================================================ the search
@@ -592,9 +716,13 @@
     }
     stop() { if (this.first) { if (this.nodes < 60000) return; } if (this.nodes >= this.cap || (this.nodes & 511) === 0 && Date.now() >= this.end) throw STOP; }
     /** Deepen until the time, the depth or the number of nodes runs out. Calls onInfo({ depth, lines, nodes, ms }) after each depth.
-        `only`: the first moves to choose from, as text (a card may have frozen a piece or shielded what could be taken). */
-    run({ ms = 1000, depth = 60, nodes = Infinity, multipv = 1, onInfo = null, only = null } = {}) {
+        `only`: the first moves to choose from, as text (a card may have frozen a piece or shielded what could be taken).
+        `twice`: the side to move has two moves (or a number: that many after the first one), until one gives check. `bind`: what the move after the first one may not
+        do, as squares: a `frozen` piece can't move, a `shield`ed one can't be taken, and with `calm` nothing can be. */
+    run({ ms = 1000, depth = 60, nodes = Infinity, multipv = 1, onInfo = null, only = null, twice = false, bind = null } = {}) {
       const p = this.p, t0 = Date.now(); this.end = t0 + ms; this.cap = nodes; this.nodes = 0;
+      const marks = l => { const a = new Uint8Array(64); for (const q of l || []) a[typeof q === "number" ? q : square(q)] = 1; return a; };
+      this.more = twice === true ? 1 : +twice || 0; this.twice = this.more > 0; this.two = new Map(); this.root = 0; this.rootBest = 0; this.bind = bind ? { from: marks(bind.frozen), at: marks(bind.shield), calm: !!bind.calm } : null;
       const e = p.ended(), every = e ? [] : p.moves(), barred = only ? every.filter(m => !only.includes(p.uci(m))) : [], first = every.filter(m => !barred.includes(m)); let res = { depth: 0, lines: [], nodes: 0, ms: 0 };
       if (!first.length) return res;
       // Horde: counting wood flatters the wall of pawns (engine against itself, the full army does better). The search is best left
@@ -636,11 +764,12 @@
       return res;
     }
     info(depth, lines, t0) {
-      return { depth, nodes: this.nodes, ms: Date.now() - t0, lines: lines.map(l => ({ score: l.score + (Math.abs(l.score) > WIN ? 0 : this.bias), mate: Math.abs(l.score) > WIN ? Math.sign(l.score) * Math.ceil((MATE - Math.abs(l.score)) / 2) : null, moves: this.longer(l.pv, 10) })) };
+      return { depth, nodes: this.nodes, ms: Date.now() - t0, lines: lines.map(l => ({ score: l.score + (Math.abs(l.score) > WIN ? 0 : this.bias), mate: Math.abs(l.score) > WIN ? Math.sign(l.score) * Math.ceil((MATE - Math.abs(l.score)) / 2) : null, ...this.told(l.pv) })) };
     }
+    told(pv) { const moves = this.longer(pv, 10); return { moves, ...(moves.own ? { two: true, own: moves.own } : {}) }; }
     /** A line as long as the search remembers it (a cut in the search shortens it; the table still knows how it goes on). */
     longer(pv, most) {
-      const p = this.p.copy(), out = [];
+      const p = this.p.copy(), out = []; out.own = 0;       // (own: how many of the first moves are followed by another one of the same side)
       for (let k = 0; k < Math.max(pv.length, most); k++) {
         let m = pv[k]; const known = () => { const i = p.h1 & TTM; return this.tk[i] === p.h2 && this.tl[i] === p.h1 ? this.tm[i] : 0; };
         if (m === undefined) m = known();
@@ -651,7 +780,7 @@
           if (d < 0) { const q = known(); if ((q & 0xFFFFF) === u) d = DUCKTO(q); }
           p.make(u); const old = p.duck; if (d < 0 || p.b[d]) { d = -1; if (king || !k) for (let q = 63; q >= 0 && d < 0; q--) if (!p.b[q] && q !== old) d = q; } p.undo(); if (d < 0) break; m = u | d + 1 << 20;
         }
-        out.push(m); p.go(m); if (p.times() > 2) break;
+        const lost = p.mine && KIND(m) !== CASTLE; out.push(m); p.go(m); if (k === out.own && k < this.more && !(lost && !p.b[TO(m)]) && !p.check(p.turn) && p.any()) { p.pass(); if (p.any()) out.own++; else p.pass(); } if (p.times() > 2) break;
       }
       return out;
     }
@@ -696,13 +825,16 @@
       } else this.repeated(0);
       const us = p.turn, danger = v.free ? p.kings[us] >= 0 && p.attacked(p.kings[us], us ^ 1) : p.check(us);
       if (danger) d++;
+      const struck = !!p.hn && p.hn[us] > 0; if (d <= 0 && struck && p.must()) d = 1;
       if (d <= 0) return this.quiet(a, z, ply, 0);
-      const pvn = z - a > 1, i = p.h1 & TTM; let tm = 0, hit = this.tk[i] === p.h2 && this.tl[i] === p.h1;
+      const extra = this.more - ply, held = ply && ply <= Math.max(1, this.more) ? this.bind : null, odd = held || (!ply && (this.twice || this.bind));      // (a card decides here: nothing the table knows holds)
+      const more = ply && extra > 0 ? extra : 0, h1 = more ? p.h1 ^ ZM1[more] : p.h1, h2 = more ? p.h2 ^ ZM2[more] : p.h2;      // (with moves still to come in the same turn, a position is another one)
+      const pvn = z - a > 1, i = h1 & TTM; let tm = odd && !ply ? this.rootBest : 0, hit = !odd && this.tk[i] === h2 && this.tl[i] === h1;
       if (hit) {
         tm = this.tm[i]; let s = this.ts[i]; if (s > WIN) s -= ply; else if (s < -WIN) s += ply;
         if (ply && !pvn && this.td[i] >= d && p.half < 90) { const f = this.tf[i]; if (f === 0 || (f === 1 && s >= z) || (f === 2 && s <= a)) return s; }
       }
-      let ev = -INF; const quietNode = !danger && !v.anti;
+      let ev = -INF; const quietNode = !danger && !v.anti && !held && !struck && !more;                      // (with a piece frozen, how the board looks says little: no shortcuts)
       if (quietNode && !pvn && ply) {
         ev = p.evaluate();
         if (d <= 6 && ev - 85 * d >= z && Math.abs(z) < WIN) return ev;                  // so far ahead that a shallow look won't change it
@@ -712,12 +844,13 @@
           if (s >= z) return s > WIN ? z : s;
         }
       }
-      if (!hit && d >= 5) d--;                              // nothing known here yet: a little shallower
-      const base = ply * 600, n = p.gen(this.buf, base, false), mb = this.buf; let best = -INF, bm = 0, seen = 0, a0 = a;
+      if (!hit && !odd && d >= 5) d--;                      // nothing known here yet: a little shallower
+      const base = ply * 600, n = p.gen(this.buf, base, false), mb = this.buf; let best = -INF, bm = 0, seen = 0, a0 = a, kept = 0;
       for (let j = base; j < n; j++) this.score(mb[j], ply, tm, j);
       for (let j = base; j < n; j++) {
         const m = this.pick(base, j, n), k = KIND(m), to = TO(m), o = p.b[to], c = p.b[FROM(m)];
         if (!ply && this.skip.includes(m)) continue;
+        if (held && this.barred(m, held)) { kept++; continue; }
         const cap = (o && o !== DUCK) || k === PASSANT;
         if (v.free && o && (o & 15) === K) { this.pv[ply * MAXPLY] = m; this.pl[ply] = 1; return MATE - ply - 1; }       // the king can be taken
         const slot = (k === DROP ? PIECE(m) | us * BL : c) * 64 + to;
@@ -726,8 +859,9 @@
         p.make(m); if (p.illegal(us)) { p.undo(); continue; }
         seen++; this.last[ply] = slot;
         const chk = !v.free && !v.anti && p.check(us ^ 1);
-        let s;
-        if (seen === 1) s = -this.node(-z, -a, d - 1, ply + 1, false);
+        let s; if (!ply) this.root = m;
+        if (extra > 0 && !chk && this.again(m, ply)) s = this.second(a, z, d - 1, seen === 1, ply);
+        else if (seen === 1) s = -this.node(-z, -a, d - 1, ply + 1, false);
         else {
           let r = 0;
           if (d >= 3 && seen > 3 && !cap && (!PIECE(m) || k === DROP) && !danger) { r = this.lmr[Math.min(31, d)][Math.min(63, seen)]; if (chk) r--; if (pvn) r--; if (this.hist[slot] > 3000) r--; r = Math.max(0, Math.min(d - 2, r)); }
@@ -747,15 +881,35 @@
         }
       }
       if (!seen) {
+        if (kept) { this.bind = null; try { return this.node(a0, z, d, ply, cut); } finally { this.bind = held; } }      // (a card never leaves a side without a move)
         if (!ply && this.skip.length) return -INF;
         if (best > -INF) return best;
         if (v.anti || v.duck) return MATE - ply;             // no moves left wins
         return p.check(us) ? -MATE + ply : 0;
       }
-      if (!ply && this.skip.length) return best;
+      if (odd || (!ply && this.skip.length)) return best;
       let s = best; if (s > WIN) s += ply; else if (s < -WIN) s -= ply;
-      this.tk[i] = p.h2; this.tl[i] = p.h1; this.tm[i] = bm || tm; this.ts[i] = s; this.td[i] = Math.min(100, d); this.tf[i] = best >= z ? 1 : best > a0 ? 0 : 2;
+      this.tk[i] = h2; this.tl[i] = h1; this.tm[i] = bm || tm; this.ts[i] = s; this.td[i] = Math.min(100, d); this.tf[i] = best >= z ? 1 : best > a0 ? 0 : 2;
       return best;
+    }
+    /** A first look at the position as it stands: only the captures, for the side to move. */
+    glance() { this.end = this.cap = Infinity; this.nodes = 0; this.first = this.twice = false; this.more = 0; this.bind = null; return this.quiet(-INF, INF, 0, 0); }
+    /** Does a card forbid this move, the one after the first? A shield goes where its piece goes. */
+    barred(m, x) {
+      const p = this.p, k = KIND(m), to = TO(m); if (x.from[FROM(m)]) return true;
+      if (k === CASTLE || (k !== PASSANT && !p.b[to])) return false; if (x.calm) return true;
+      const at = k === PASSANT ? to + (p.turn ? 8 : -8) : to, r = this.root; if (this.twice) return !!x.at[at];
+      if (KIND(r) === CASTLE) { const us = p.turn ^ 1; if (at === us * 56 + (TO(r) > FROM(r) ? 5 : 3)) return !!x.at[TO(r)]; }
+      return !!x.at[at === TO(r) ? FROM(r) : at];
+    }
+    /** After one of several moves in a row: is the other side still able to move (or the game is over), and is there a next one? */
+    again(m, ply) {
+      let ok = ply ? undefined : this.two.get(m); if (ok === undefined) { const p = this.p; ok = !(p.mine && KIND(m) !== CASTLE && !p.b[TO(m)]) && p.any(); if (ok) { p.pass(); ok = p.any(); p.unpass(); } if (!ply) this.two.set(m, ok); }
+      return ok;
+    }
+    second(a, z, d, first, ply) {
+      const p = this.p; this.nulls.add(p.sp); p.pass(); let s = first ? this.node(a, z, d, ply + 1, false) : this.node(a, a + 1, d, ply + 1, true);
+      if (!first && s > a && s < z) s = this.node(a, z, d, ply + 1, false); this.nulls.delete(p.sp - 14); p.unpass(); return s;
     }
     pieces(c) { const b = this.p.b; let k = 0; for (let s = 0; s < 64; s++) { const o = b[s]; if (o && o !== DUCK && o >> 4 === c && (o & 15) !== P && (o & 15) !== K && ++k > 1) return true; } return this.v.drops && k > 0; }
 
@@ -764,7 +918,7 @@
       const p = this.p, v = this.v; if (q) { this.nodes++; this.stop(); } this.pl[ply] = 0;
       if (q) { const e = p.ended(); if (e) return e === 2 ? 0 : e > 0 ? MATE - ply : -MATE + ply; }
       if (ply >= MAXPLY - 4 || q > 24) return p.evaluate();
-      const us = p.turn, base = ply * 600, val = p.t.val, mb = this.buf; let best, n;
+      const us = p.turn, base = ply * 600, val = p.t.val, mb = this.buf, held = ply && ply <= Math.max(1, this.more) ? this.bind : null; let best, n;
       if (v.anti) {                                         // a forced capture is no choice: follow it to the end
         n = p.gen(mb, base, false); if (n === base) return MATE - ply;
         const m0 = mb[base]; if (!(p.b[TO(m0)] || KIND(m0) === PASSANT) || q > 10) return p.evaluate();
@@ -777,7 +931,7 @@
       const still = best;
       for (let j = base; j < n; j++) {
         if (v.anti ? j - base >= (q < 3 ? 6 : 3) : q > 4 && j - base >= (q > 8 ? 1 : 3)) break;            // (long chains: only the best of them)
-        const m = this.pick(base, j, n), o = p.b[TO(m)];
+        const m = this.pick(base, j, n), o = p.b[TO(m)]; if (held && this.barred(m, held)) continue;
         if (v.free && o && (o & 15) === K) return MATE - ply - 1;
         if (!v.anti) {
           if (v.atomic) { const g = this.blast(m); if (g <= 0 || still + g + 120 <= a) continue; }
@@ -993,10 +1147,10 @@
     const q = p.copy(), moves = [], sans = [];
     for (const m of l.moves.slice(0, most)) {
       const u = q.uci(m); let ok = q.read(q.v.duck && DUCKTO(m) < 0 ? u + "," + (q.duckSquares(u)[0] || "") : u); if (ok === null) break;
-      sans.push(q.san(ok)); moves.push(q.uci(ok)); q.go(ok); if (q.ended()) break;
+      sans.push(q.san(ok)); moves.push(q.uci(ok)); q.go(ok); if (moves.length <= (l.own || 0)) q.pass(); if (q.ended()) break;
     }
-    return { score: l.score, mate: l.mate, moves, sans };
+    return { score: l.score, mate: l.mate, moves, sans, ...(l.two ? { two: true, own: l.own } : {}) };
   }
 
-  return { start, start960, Pos, Mined, Search, VARS, botMove, FogMind, fogMove, serve, lineText, LEVELS, MATE, WIN, name, square };
+  return { start, start960, between, Pos, Mined, Cursed, Bound, CURSES, HARM, Search, VARS, botMove, FogMind, fogMove, serve, lineText, LEVELS, MATE, WIN, name, square };
 });

@@ -1,6 +1,6 @@
 /* The spell cards: names, costs, words, pictures and colours. Shared by the card duel (features/cards.js) and Spell Chess
    against a person on the Play page (online/spells.js; its costs are checked against engine/spells.py by the tests). */
-window.TabulaCards = (() => {
+(typeof window === "undefined" ? globalThis : window).TabulaCards = (() => {
   "use strict";
   const ICON = {
     frost: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/><path d="M9.5 3.6 12 5.6l2.5-2M9.5 20.4 12 18.4l2.5 2M3.2 10.1l3-.6-1.1-3M20.8 13.9l-3 .6 1.1 3M3.2 13.9l3 .6-1.1 3M20.8 10.1l-3-.6 1.1-3"/>',
@@ -28,6 +28,14 @@ window.TabulaCards = (() => {
     rally: '<path d="M5 20V9l3-3 3 3v11M13 20v-8l3-3 3 3v8"/><path d="M3 21h18M8 3v1.5M16 6v1.5"/>',
     banish: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5" stroke-dasharray="2 2.2"/><path d="M12 12 7 7M12 12l5-5"/>',
     ascend: '<path d="M12 21V9M7.5 13.5 12 9l4.5 4.5"/><path d="M5 6.5 8 3l4 3 4-3 3 3.5"/><circle cx="12" cy="21" r=".8"/>',
+    bluff: '<path d="M4 6c5-1.5 11-1.5 16 0 0 7-3 13-8 13S4 13 4 6z"/><path d="M8 10.8c1-1 2-1 3 0M13 10.8c1-1 2-1 3 0M9 14.6c2 1.6 4 1.6 6 0"/>',
+    call: '<path d="M4 5.5h16v10h-9l-4.5 4v-4H4z"/><path d="M12 8v3.4M12 13.2v.2"/>',
+    altar: '<path d="M12 2.5c3 2.6 4.5 4.8 4.5 7.2a4.5 4.5 0 0 1-9 0c0-1.6.8-2.8 1.8-3.7.2 1.3.8 2 1.7 2.3-.2-2 0-4 1-5.8z"/><path d="M5 17.5h14M7.5 21v-3.5M16.5 21v-3.5M4.5 21h15"/>',
+    stone: '<path d="M4 18.5 6.5 9.5 12 5l6 3.5 2 10z"/><path d="m9 9.5 3 3-2 3.5M14.5 8.5l1 4.5"/>',
+    doom: '<path d="M12 3.5a7.5 7.5 0 0 0-5 13.1V19h10v-2.4a7.5 7.5 0 0 0-5-13.1z"/><circle cx="9.2" cy="11" r="1.5"/><circle cx="14.8" cy="11" r="1.5"/><path d="M10.5 19v2M13.5 19v2M12 13.8v1.4"/>',
+    toad: '<path d="M4 13.5C4 10 7.5 8.2 12 8.2s8 1.8 8 5.3-3.5 5.5-8 5.5-8-2-8-5.5z"/><circle cx="7.5" cy="6.8" r="2.2"/><circle cx="16.5" cy="6.8" r="2.2"/><path d="M7.5 14c2.8 1.8 6.2 1.8 9 0"/>',
+    shame: '<circle cx="12" cy="12" r="8.5"/><path d="M15.8 8.2 10 14M8.8 12.2l3 3M8.2 15.8 10 14"/><path d="m6 6 12 12"/>',
+    rage: '<path d="M12 21a7 7 0 0 1-7-7c0-3 2-5 3-8 2 1 3 2.5 3.2 4.2C12.5 9 13.5 6.5 13 3c3.5 2 6 6 6 10.5A7.2 7.2 0 0 1 12 21z"/><path d="m8.8 13.2 2 1M15.2 13.2l-2 1M10 17.5c1.3-.8 2.7-.8 4 0"/>',
     sabotage: '<circle cx="10.5" cy="14" r="6.5"/><path d="M15 9.5 17.5 7M17.5 7c1-1 2.6-.6 3 .5M20.8 3.2l.4 1.6M22.5 5.3l-1.4.6M19.2 4.6l.8.9"/><path d="M7.5 12.2a3.5 3.5 0 0 1 3-2.2"/>',
   };
   const CARD = {
@@ -60,10 +68,48 @@ window.TabulaCards = (() => {
     ascend:    { name: "Ascend", cost: 5, rarity: "legendary", need: "own", short: "A pawn on your 7th rank becomes a queen.", text: "A pawn on your 7th rank steps up and becomes a queen (the square ahead must be empty, and it can't give check)." },
     banish:    { name: "Banish", cost: 6, rarity: "legendary", need: "enemy", short: "Remove an enemy knight or bishop.", text: "Remove one enemy knight or bishop from the board." },
   };
+  /* The newer games on the Play page, with cards of their own (none of these are in the card duel) and their numbers. The referee has the
+     same numbers (engine/spells.py); tests/test_more_games.py compares them. */
+  const PLUS = {
+    bluff: { name: "Bluff", rarity: "rare", need: null, short: "Does nothing. Only you know that.", text: "Does nothing, but they are told that you played a card. If they don't call it, you gain 2 Tempo on your next turn." },
+    stone: { name: "Stone", rarity: "common", need: "curse", short: "The piece can't move for three turns.", text: "The piece turns to stone and can't move for three turns.", cure: "It breaks free as soon as another piece of its side steps next to it." },
+    doom:  { name: "Doom", rarity: "legendary", need: "curse", short: "The piece crumbles after three turns.", text: "The piece crumbles to dust after three turns.", cure: "It is saved if it takes something or gives check before that." },
+    toad:  { name: "Toad", rarity: "legendary", need: "curse", short: "The piece is a pawn for six turns.", text: "A knight, bishop, rook or queen turns into a pawn for six turns. A pawn has nothing to fear.", cure: "It turns back at once when it takes something." },
+    shame: { name: "Shame", rarity: "common", need: "curse", short: "The piece can't capture for six turns.", text: "The piece can't capture anything for six turns.", cure: "It is free again when it goes back to its own first two ranks." },
+    rage:  { name: "Rage", rarity: "rare", need: "curse", short: "The piece must capture whenever it can.", text: "For five turns the piece must capture whenever it can, and then nothing else may move.", cure: "Its first capture sets it free." },
+  };
+  const GAMES = {
+    draft: { pool: 16, shape: [[3, 5], [6, 7], [10, 4]], order: "bwwbbwwbbwwb", seconds: 30 },           // (shape: how many cards cost at most so much)
+    hidden: { rest: 3, pays: 2, call: 3 },
+    altar: { opens: 6, small: 6, off: 6, behind: 3, most: 4 },
+    ritual: { most: 2, broken: 5, rank: 3, pawn: 1, turns: { aegis: 2, frost: 2, ceasefire: 2, ascend: 2, blizzard: 2, sabotage: 3, knighting: 3, reinforce: 3, rally: 3, timewarp: 3, swap: 4, blink: 5, banish: 5, haste: 6 } },
+    curse: { most: 2, stay: 3, lasts: { stone: 3, doom: 3, toad: 6, shame: 6, rage: 5 }, rest: { stone: 4, doom: 6, toad: 7, shame: 4, rage: 4 } },
+  };
   // each card's element: the colour of its art, its burst and its sound
   const EL = { frost: "#8FD8FF", blizzard: "#B8E8FF", aegis: "#FFD27A", phalanx: "#FFC85A", foresight: "#C9A8FF", spyglass: "#FF8A8A",
     hourglass: "#F2D38C", swap: "#7FE0C2", haste: "#FFB347", ceasefire: "#F4F1E8", blink: "#9D8CFF", timewarp: "#7EC8FF",
     reinforce: "#9BE37D", knighting: "#FFD966", counter: "#FF9F6B", mine: "#FF7A4D", mirror: "#C6D4FF", sabotage: "#FF5F5F",
-    channel: "#6BF0E0", recall: "#A6E3FF", siphon: "#FF8FB1", scry: "#C9A8FF", silence: "#AEB8D0", rally: "#B6F08A", ascend: "#FFE08A", banish: "#9D7BFF" };
-  return { ICON, CARD, EL };
+    channel: "#6BF0E0", recall: "#A6E3FF", siphon: "#FF8FB1", scry: "#C9A8FF", silence: "#AEB8D0", rally: "#B6F08A", ascend: "#FFE08A", banish: "#9D7BFF",
+    bluff: "#E6A6FF", call: "#FFD36B", altar: "#FF9A4D", stone: "#D2C8B4", doom: "#B877FF", toad: "#9BDB5A", shame: "#9DB2E6", rage: "#FF6A55" };
+  /* Spellbook (the Play page): six cards of your own choice. What each of them costs there was measured by letting bots play thousands of
+     games (tests/duel.js). The referee has the same numbers (DECK_COST in engine/spells.py). */
+  const DECK = {
+    size: 6, rest: 5, max: 10, begin: [2, 3], turn: 2, channel: 3, siphon: 3, silence: 2, recall: 1,
+    cost: { channel: 0, recall: 0, phalanx: 0, silence: 1, hourglass: 1, spyglass: 1, scry: 1, foresight: 2, aegis: 4, frost: 4, siphon: 4, ascend: 3, ceasefire: 5,
+      counter: 5, sabotage: 5, knighting: 4, blizzard: 5, reinforce: 6, rally: 6, banish: 7, swap: 8, mine: 8, blink: 9, timewarp: 9, haste: 10, mirror: 0 },
+    // where a card does something else here, or more than in Spell Chess
+    text: {
+      channel: { short: "Gain 3 Tempo.", text: "Gain 3 Tempo. Your card for this turn." },
+      siphon: { short: "Steal 3 of their Tempo.", text: "Take up to 3 Tempo from your opponent." },
+      recall: { short: "Your last card is ready again. Gain 1 Tempo.", text: "The card you played before this one is ready again at once, and you gain 1 Tempo." },
+      mirror: { short: "Cast their last card, at its price.", text: "Cast a copy of the last card your opponent played, for what that card costs. While you hold a Mirror, you see which card it is." },
+      ascend: { short: "Crown a pawn on the 6th or 7th rank.", text: "A pawn of yours on the 6th or 7th rank becomes a queen where it stands. It can't give check." },
+      timewarp: { short: "Undo your move and their reply.", text: "The board goes back to how it stood before your last move. Cards and Tempo stay as they are." },
+      scry: { short: "See their cards, Tempo and traps.", text: "See your opponent's deck, Tempo, set Counterspell and mines, until your next turn." },
+      silence: { short: "No card for them, two turns long.", text: "Your opponent can't play a card on their next two turns." },
+      knighting: { short: "Turn a pawn on the 4th rank into a knight.", text: "A pawn of yours on the 4th rank or further becomes a knight where it stands. It can't give check." },
+      hourglass: { short: "Add 30 seconds to your clock.", text: "Add 30 seconds to your clock. Only in a game with a clock." },
+    },
+  };
+  return { ICON, CARD, EL, DECK, PLUS, GAMES };
 })();

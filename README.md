@@ -886,9 +886,9 @@ each visitor's own browser, so the server only hands out files. The smallest fre
 
 - **On the site:** the bots from Pip to Echo, the Stockfish line from Minnow to full strength, Mr. Brilliant, your own bots and the
   ladder; analysis, hints, game review and the Spotter; puzzles, the trainer and the coach; Watch; the position editor and
-  positions from a picture; every set, board and room, sounds and music. *Play a friend*, *Public lobby*, *Spell Chess* and *Chess variants* lead to the Play page.
+  positions from a picture; every set, board and room, sounds and music. *Play a friend*, *Public lobby*, the games with cards and *Chess variants* lead to the Play page.
 - **Only on the PC:** Tabula's own network and lc0 with the bots Tabula and Maestro, the personalities (Boa, Hawk, Tabby and the others), Shadow, Nemesis and the
-  Novelty hunter, *Move for a rating*, *Why this move*, pressure and future sight, tournaments, the Three-check trainer, Spell Chess against a bot, Conquest, the Variant
+  Novelty hunter, *Move for a rating*, *Why this move*, pressure and future sight, tournaments, the Three-check trainer, the card duel with heroes and quests, Conquest, the Variant
   lab, commentary and voices, and importing your online games.
 - **Strength:** the browser's Stockfish has one core and a smaller network, so it sees less than the PC's in the same time. It is still far
   stronger than any human player. The bots held to a rating were set by matches against the PC's Stockfish at the same rating
@@ -911,21 +911,134 @@ sees who is online, invites anyone to a game, watches or ends games, removes peo
 the lobby. Switches for players in Settings, Play: *Public lobby* and *Invitations from the owner*. `PUT_ONLINE.md` has the setup.
 Tests: `tests/test_hall.py`.
 
-### Spell Chess against a person
+### Spellbook: six cards of your own choice
 
-On the Play page, inside Tabula and on the site: choose *Spell Chess*, then *With a friend* for a link, or *Public lobby*.
-Both players hold cards with the same rules as against a bot, and the server is the referee (`engine/spells.py`,
-`static/online/spells.js`), so a hand, a mine or a Counterspell is never sent to the other side before it shows. Three things
-differ: no heroes, decks or draft, no Time warp card, and no take-backs. These games are not saved to an account and have no review,
-because cards change the board between moves. Switches in Settings, Play: *Spell Chess* and the notice for each card played.
-Tests: `tests/test_spells.py`.
+On the Play page, inside Tabula and on the site: against a bot, with a friend by a link, or through the public lobby. Before the game
+each player chooses six different cards out of all 26, and neither sees the other's. The game and the clocks begin when both have
+chosen. All six cards are in the hand from the first move, so nothing is drawn and nothing is left to luck.
+
+- **Tempo** comes with the moves: 2 for every move, 1 more for a capture or a check, 1 more for a card on three turns in a row. White
+  starts with 2, Black with 3, and nobody can hold more than 10.
+- **One card a turn**, before the move. A card that was played rests for five of your own turns; a number on it counts them down.
+- **What a card costs** depends on what it is worth:
+
+| Tempo | Cards |
+| --- | --- |
+| 0 | Channel, Recall, Phalanx |
+| 1 | Silence, Hourglass, Spyglass, Scry |
+| 2 | Foresight |
+| 3 | Ascend |
+| 4 | Aegis, Frost lock, Siphon, Knighting |
+| 5 | Ceasefire, Counterspell, Sabotage, Blizzard |
+| 6 | Reinforcements, Rally |
+| 7 | Banish |
+| 8 | Swap, Mine |
+| 9 | Blink, Time warp |
+| 10 | Haste |
+| as much as the card it copies | Mirror |
+
+- **Some cards do a little more here** than in Spell Chess: Channel gives 3 Tempo and Siphon takes up to 3. Recall makes your last card ready
+  again at once and gives 1 Tempo. Silence lasts two turns. Knighting works from your 4th rank, and Ascend turns a pawn on your 6th or 7th rank
+  into a queen where it stands. Scry shows their deck, their Tempo and their traps until your next turn.
+- **The builder** (`static/online/decks.js`) shows every card with its cost, the average cost of the deck and what the deck lacks. *Auto deck* puts together
+  another complete deck with every press: one of twelve plans, one or two big cards, something cheap, something to attack and something
+  to defend with. There are six ready decks, and you can save your own.
+
+**How the costs were found** (`tests/duel.js`): bots played thousands of games with random decks, and for each card the program worked out how often a
+deck with it wins. A card that won too often got dearer, one that won too seldom got cheaper. In the last round, 717 games at the costs above, 20 of
+the 22 cards bots can use lay between 45 and 55%, and Blizzard (44.6%) and Counterspell (43.2%) just below, with about 3 points of chance either way. The
+five turns of rest were measured too, 1,500 games each: with a rest of only one turn 12 of the 22 stayed in that range and Silence won 79%.
+Decks from the *Auto deck* button won 59% of 863 games against random decks. Bots don't
+play Foresight, Spyglass, Scry and Hourglass, so those four are priced by reasoning. The referee and the page have the same table
+(`DECK_COST` in `engine/spells.py`, `DECK` in `static/cardset.js`), and a test compares them.
+
+Switch in Settings, Cards: *Spellbook*. Tests: `tests/test_decks.py`, `node tests/decks.test.js`.
+
+### Five more games with cards
+
+All of them against a bot, with a friend by a link, through the public lobby and on the analysis board, each with its own switch in Settings,
+Cards. The numbers are in `GAMES` in `static/cardset.js` and in `engine/spells.py`.
+
+**Draft Chess.** Sixteen open cards lie between you, cheap ones and dear ones. You take turns: one, two, two, and so on, until each has six. A card
+that one takes is gone for the other, and both see every pick. There are 30 seconds for a pick. After that the rules of Spellbook apply.
+Picking well matters: the bot's picks won 66% of 700 games against random ones.
+
+**Hidden Hand.** Spellbook with a seventh card for both: the Bluff. It costs nothing and does nothing, but the other side is told that you played a
+card. After a card that leaves no trace on the board they may call it, if they have 3 Tempo. Was it a Bluff, 3 Tempo go from you to them. Was
+it real, they pay you 3, and still don't learn which card it was. A Bluff that nobody calls brings 2 Tempo.
+
+**Sacrifice Chess.** Once a game, from your sixth turn on, you may give up a piece of your own before your move, and one of your cards comes back
+stronger, even one that rests:
+
+| You give | The card |
+| --- | --- |
+| a pawn | costs 6 Tempo less |
+| a knight or a bishop | is free, and works twice if it costs 6 or less |
+| a rook | is free and works three times, a dearer one twice |
+| the queen | is free and works four times, a dearer one three times |
+
+Haste works twice at most, Counterspell once. In the turn of the offering your moves can't capture. While you are in check the altar waits.
+Three points behind or more, the card works once more.
+
+**Ritual Chess.** Six rituals of your own choice out of 14, and no Tempo. Before your move you tie a ritual to one of your pieces on your third rank or
+further. It charges for two to six of your turns, on a pawn one more, and only while the piece stays there. You release it at the start of any
+later turn. The other side sees that the piece glows and for how long, not which ritual it is. If they take the piece, the ritual is broken. Two
+can charge at a time, and what was released or broken rests for five turns.
+
+| Turns | Rituals |
+| --- | --- |
+| 2 | Aegis, Frost lock, Ceasefire, Ascend, Blizzard |
+| 3 | Sabotage, Knighting, Reinforcements, Rally, Time warp |
+| 4 | Swap |
+| 5 | Banish, Blink |
+| 6 | Haste |
+
+**Curse Chess.** You both have the same five curses and hide them on empty squares of the ranks 3 to 6: one before the game, more of them before your
+moves, two at a time. The first enemy piece that lands there is struck. The other side only knows on which file a curse lies. Every curse has a
+way out, a king breaks any of them, and a piece carries only one:
+
+| Curse | What it does | What breaks it |
+| --- | --- | --- |
+| Stone | can't move for 3 turns | another own piece steps next to it |
+| Doom | crumbles after 3 turns | it captures or gives check |
+| Toad | is a pawn for 6 turns | it captures |
+| Shame | can't capture for 6 turns | it goes back to its own first two ranks |
+| Rage | must capture whenever it can, for 5 turns | its first capture |
+
+**How they were balanced:** the same way as Spellbook, with `node tests/duel.js --kind ritual` (or `curse`, `hidden`, `altar`, `draft`): the turns of
+the rituals and the length of the curses were changed until each lay close to 50%. In the last round of Ritual Chess (700 games) all 14 lay between 42 and 55%; the five curses
+lay between 44 and 56% (134 games). Tests: `tests/test_more_games.py`.
+
+### What the other side sees of your cards
+
+The same in every game with cards: the other player is told that you played a card, but not which one. Your Tempo, your traps and
+how many there are, and a shield they have not run into yet, are never sent to them. They see what changes on the board and have to
+work out the rest. When the game is over, every card is turned face up.
+
+### Spell Chess on the Play page
+
+Choose *Spell Chess*, then a bot, *With a friend* for a link, or *Public lobby*. The server is the referee (`engine/spells.py`,
+`static/online/spells.js`). It differs from the card duel in Modes: no heroes, decks or draft, and no Time warp card. Moves can be taken
+back against a bot only, because between two people it would show what was hidden. Switches in Settings, Cards: *Spell Chess*, and how
+each card is shown. Tests: `tests/test_spells.py`.
+
+### Bots and analysis for the games with cards
+
+The rules of all these games exist a second time in the browser (`static/online/cardplay.js`, `static/online/cardgame.js`), for the bots and the
+analysis. A bot thinks about a card and the move after it together, and with Haste about both moves; it knows only what a player in its
+place would know. `tests/test_decks.py` and `tests/test_more_games.py` play random games in both and compare every position. Change both.
+
+Every finished game on the Play page can be reviewed, in every variant: each move gets its label and a badge on the board, with the best
+move, the accuracy of both sides and a graph. In the games with cards every card is judged too, and what the best card would have been
+(`static/online/review.js`, `static/online/cardreview.js`). *Analysis* opens a free board for any variant; for the games with cards you
+also choose the hands. Games with cards are saved to an account like all the others.
 
 ### Minefield: a new mine every two moves
 
-A second variant with spell cards on the Play page, with a friend or through the public lobby. Both players start with a Mine and get
+Another variant with spell cards on the Play page: against a bot, with a friend or through the public lobby. Both players start with a Mine and get
 another every two moves for the whole game. There is no Tempo: every card is free, one a turn, and there is no limit to the
 mines on the board. A spell card is drawn every third turn as well, up to four besides the mines. It is `MineGame` in
-`engine/spells.py`; everything else is as in Spell Chess. Switch in Settings, Play: *Minefield*.
+`engine/spells.py`; everything else is as in Spell Chess. Switch in Settings, Cards: *Minefield*.
 
 A mine goes off under any enemy piece that lands on it, also one that Blink, Reinforcements, Rally or Ascend puts there, and under the
 rook in castling. A king kicks it away, a shielded piece survives it, and it doesn't go off under a piece that covers a king. The
@@ -1164,7 +1277,7 @@ engine/
   cards.py             Spell cards: the card rules (python-chess), Foresight/Spyglass and the bot's choice of card
   share.py             the whole of Tabula on a link: the door, passing everything on, Tailscale or Cloudflare
   visitors.py          what somebody without the password may do on that link
-  spells.py            Spell Chess between two people: hands, Tempo, traps and whose turn it is, kept by the server
+  spells.py            the games with cards on the Play page (Spell Chess, Minefield, Spellbook, Draft, Hidden Hand, Sacrifice, Ritual, Curse): hands, Tempo and traps, kept by the server
   site.py              the board as a web site: its page, its files, and Stockfish for browsers
 server.py, static/     web app (features in static/features/; the interface itself: features/shell.js and shell.css)
 play_site.py           the web site: the board with static/site/ (Stockfish in the visitor's browser) and the Play page
