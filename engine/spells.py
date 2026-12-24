@@ -116,6 +116,7 @@ class SpellGame:
         self.story: List[dict] = []                    # every card and move, with the position after it
         self.before: Dict[str, tuple] = {}             # each side's last turn: how the board stood before its move (Time warp)
         self.fresh = True                              # no move yet this turn
+        self.nth, self.drawn = {"w": 0, "b": 0}, {"w": [], "b": []}     # how many cards each side has drawn, and which ones
         self.n = 0
         self.keys = [self._key()]                      # every position that has stood on the board after a move, for repetition
         self.past: Optional[list] = None               # a list: every turn is kept, so that moves can be taken back (against a bot)
@@ -274,9 +275,10 @@ class SpellGame:
             self.over = {"winner": None, "why": "threefold repetition" if often >= 3 else "fifty moves"}
         return self.over is not None
 
-    # Taking back is only for games against a bot: between two people it would show what was hidden
+    # Taking back is for games against a bot, and for the host of the page (Room.host_back in engine/online.py): between two people it can show
+    # what was hidden. The cards a side draws afterwards are the ones it drew before, so that nobody goes back for a better one
     LISTS = ("moves", "sans", "keys", "story")                          # (these only grow: their length is enough)
-    STATE = ("jumps", "taken", "sides", "rules", "mines", "haste", "extra", "events", "before", "fresh", "n", "by")
+    STATE = ("jumps", "taken", "sides", "rules", "mines", "haste", "extra", "events", "before", "fresh", "n", "by", "nth")
 
     def _keep(self):
         """How everything stands at the start of a turn."""
@@ -342,7 +344,14 @@ class SpellGame:
 
     def _draw(self, P: Side) -> str:
         pool = [c for c in CARDS if c not in self.NOT_DRAWN and (c != "hourglass" or self.timed) and P.hand.count(c) < 2]
-        return self.rng.choices(pool, [WEIGHT[CARDS[c][1]] for c in pool])[0]
+        c = "w" if P is self.sides["w"] else "b"
+        k, drawn = self.nth[c], self.drawn[c]
+        self.nth[c] += 1
+        if k < len(drawn) and drawn[k] in pool:
+            return drawn[k]
+        del drawn[k:]
+        drawn.append(self.rng.choices(pool, [WEIGHT[CARDS[x][1]] for x in pool])[0])
+        return drawn[k]
 
     def _tell(self, c: str, **more) -> dict:
         """One more step of the story: a card or a move. How the board stands after it (`fen`) is written down when it is over."""

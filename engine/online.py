@@ -62,14 +62,16 @@ class Room:
         self.bot_busy = False           # the server's engine is choosing a move
         self.bot_here = False           # True: this room's bot is played by the player's own browser (static/online/vengine.js)
         self.games = 0
+        self.backs = {"n": 0, "by": None}             # how often the host has taken a move back, and who that was
         self.score = {"host": 0.0, "other": 0.0}      # the match so far, by person
         self.owner = None               # (a public site: whose room it is, for its limits)
         self._new_game()
 
     def _new_game(self):
         self.game = SP.GAMES[self.variant](self.tc is not None) if self.variant in SP.GAMES else VR.Game(self.variant)
-        if self.variant in SP.GAMES and self.mode == "bot":
-            self.game.past = []         # (moves can be taken back)
+        if self.variant in SP.GAMES:
+            self.game.past = []         # (moves can be taken back: against a bot, and when the host is at the table)
+        self.added = []                 # what cards have put on a clock: (length of the story, seat, ms)
         self.result = None
         self.clock = {"w": self.tc[0] * 1000.0, "b": self.tc[0] * 1000.0} if self.tc else None
         self.running, self.since = None, None
@@ -115,6 +117,11 @@ class Room:
         if self.seats[c]["kind"] == "bot":
             return True
         return any(v["seat"] in (c, "both") for v in self.conns.values())
+
+    def hosts(self) -> list:
+        """The seats of whoever runs this page: the person at this computer inside Tabula, the owner on the web site (engine/play_server.py
+        marks their connections). They may take moves back in a game with a friend, and the others are told so."""
+        return sorted({v["seat"] for v in self.conns.values() if v["seat"] in ("w", "b") and (v.get("host") or v.get("owner"))}) if self.mode == "friend" else []
 
     def bot_turn(self) -> bool:
         return self.mode == "bot" and not self.result and not self.choosing() and self.seats[self.game.turn()]["kind"] == "bot"
@@ -253,6 +260,7 @@ class Room:
         more = self.game.cast(seat, i, card, sel)
         if self.clock and more.get("seconds"):
             self.clock[seat] += more["seconds"] * 1000.0
+            self.added.append((len(self.game.story), seat, more["seconds"] * 1000.0))
         if self.game.over:                                  # (the card brought a piece onto a mine, and there is no move left)
             self._end(self.game.over["winner"], self.game.over["why"])
         if len(self.game.story) > n:
@@ -328,7 +336,7 @@ class Room:
         """A draw or a takeback. Against a bot the page asks its engine first (`agree`); on one screen both are at once."""
         if seat == "spectator" or kind not in ("draw", "takeback"):
             return
-        if kind == "takeback" and self.game.kind == "spell" and self.mode != "bot":
+        if kind == "takeback" and self.game.kind == "spell" and self.mode != "bot" and not self.hosts():
             raise ValueError("There are no take-backs with spell cards: they would show what was hidden.")
         if kind == "takeback" and not self._can_take_back(seat):
             raise ValueError("There is nothing to take back.")
@@ -344,9 +352,21 @@ class Room:
         else:
             raise ValueError("The bot declines the draw and plays on.")
 
-    def _can_take_back(self, seat: str) -> bool:
+    def host_back(self, seat: str):
+        """The host goes back to their own last move, without asking. Everybody at the table is told."""
+        if self.mode != "friend" or seat not in ("w", "b"):
+            raise ValueError("Only a player at the board can take a move back.")
+        if not self._can_take_back(seat, True):
+            raise ValueError("The cards are face up now: this game can't go on." if self.result and self.game.kind == "spell" else "There is nothing to take back.")
+        self._grant("takeback", seat)
+        self.rematch = set()
+        self.backs = {"n": self.backs["n"] + 1, "by": seat}
+        self.say(None, f"{self.seats[seat]['name']} (host) took a move back.")
+
+    def _can_take_back(self, seat: str, host: bool = False) -> bool:
         n = len(self.game.moves)
-        if self.result and (self.mode == "friend" or not self.game.over):
+        # (a game that is over goes on again only if the board ended it, and with a friend only for the host and if nothing hidden has been shown)
+        if self.result and (not self.game.over or (self.mode == "friend" and (not host or self.game.kind in ("spell", "fog")))):
             return False
         if self.game.kind == "spell":
             return self.game.can_go_back(seat)
@@ -362,10 +382,15 @@ class Room:
             for c in ("w", "b"):
                 self.score[self.person(c)] -= 0.5 if w is None else 1.0 if w == c else 0.0
         self.result = None
+        if self.clock and self.running == by and self.since is not None:
+            self.clock[by] = max(1000.0, self.left(by))    # (the time the asker has thought is spent all the same)
         # back to the asker's own move: one ply when the other side is to move, otherwise two
         n = 1 if by == "both" or self.game.turn() != by else 2
         self.game.back(n, by) if self.game.kind == "spell" else self.game.back(n)
         if self.clock:
+            while self.game.kind == "spell" and self.added and self.added[-1][0] > len(self.game.story):       # (and so is what an Hourglass gave)
+                _, c, ms = self.added.pop()
+                self.clock[c] = max(1000.0, self.clock[c] - ms)
             self.running = self.game.turn() if len(self.game.moves) >= 2 else None
             self.since = _now_ms()
 
@@ -416,6 +441,11 @@ class Room:
             most = max(60.0, min(6000.0, self.left(self.game.turn()) / 25.0)) if self.clock and self.running else None
             cards = self.game.kind == "spell"
             out["think"] = {"level": self.level, "most": most, "view": self.game.bot_view() if fogged or cards else None, **({"at": self.at()} if cards else {})}
+        if self.mode == "friend":
+            hosts = self.hosts()
+            out["hosts"], out["backs"] = hosts, self.backs
+            if hosts and seat in ("w", "b"):
+                out["undo"] = self._can_take_back(seat, seat in hosts)
         if self.mode == "bot" and self.game.kind == "spell" and seat in ("w", "b"):
             out["undo"] = self._can_take_back(seat)
             if mine and not self.result and not self.choosing():

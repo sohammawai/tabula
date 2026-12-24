@@ -161,10 +161,11 @@ window.PlaySpells = (() => {
   /** Before the page draws it: is the choice still good? Which cards are new, and what has a card of theirs changed? */
   function before(old, s) {
     const fresh = !old || old.game !== s.game || !old.spell, me = player(s) ? s.you : null; if (fresh) { seen = s.spell.events.reduce((a, e) => Math.max(a, e.n), 0); look = null; sel = null; mode = ""; tempoWas = {}; }
-    if (fresh || old.ply !== s.ply) { steps = []; felt = []; } foeNow = false; woke = [];
+    const top = s.spell.events.reduce((a, e) => Math.max(a, e.n), 0), went = !fresh && (s.ply < old.ply || top < seen); if (went) seen = Math.min(seen, top);       // (a turn was taken back: what comes next counts from there)
+    if (fresh || went || old.ply !== s.ply) { steps = []; felt = []; } foeNow = false; woke = [];
     if (!fresh) for (const e of s.spell.events) if (e.n > seen) { if (e.sprung) steps.push({ n: e.n, id: e.id, sq: e.sqs[0], own: e.c === s.you, boom: e.id === "mine", view: e.was ? landed(e, s) : null }); else if (e.id === "card") foeNow = true; }
     if (foeNow && old.ply === s.ply && !s.spell.events.some(e => e.n > seen && e.sprung)) felt = differ(old.rows, s.rows);
-    cause = !fresh && me && s.spell.sides[me].tempo !== old.spell.sides[me].tempo ? reason(old, s) : ""; if ((sel && (sel.sent || sel.key !== keyOf(s) || s.result)) || (mode && (s.result || s.spell.offer_why))) clear();
+    cause = !fresh && me && s.spell.sides[me].tempo !== old.spell.sides[me].tempo ? (went ? "taken back" : reason(old, s)) : ""; if ((sel && (sel.sent || sel.key !== keyOf(s) || s.result)) || (mode && (s.result || s.spell.offer_why))) clear();
     if (look && (look.ply !== s.ply || s.result)) look = null;
     // the first cards are dealt one after the other: when a game begins, or when both decks are chosen
     const began = s.spell.waits ? !!old && !!old.spell && old.game === s.game && old.spell.waits.length > 0 && !s.spell.waits.length : !!old && (fresh || (!old.ready && s.ready)) && !s.ply; if (began) opening(s);

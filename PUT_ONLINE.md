@@ -99,10 +99,11 @@ The owner has a button at the top with the number of people online. It opens a p
 
 - invite anyone to a game. They have a minute to accept, and they can say no or turn invitations off in **Settings, Play**
 - watch a game between two people, or end it
+- take a move back in your own games, without asking. The other player sees *Host* beside your name and is told each time. Off: **Settings, Play, Take moves back as the host**
 - remove somebody for 10 minutes, a day, or until you let them back. A guest who is removed is known by the browser and, for up to a day, by the internet address, so others in the same home may be kept out too
 - close the lobby, or leave it only to people who are signed in
 
-Players are told in the lobby that the owner can see who is online and watch games.
+Players are told in the lobby that the owner can see who is online, watch games, and take moves back in their own games.
 
 ### If sign-in doesn't work
 

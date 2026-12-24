@@ -434,7 +434,7 @@ def room(kind, mode="friend", tc=(180, 2)):
 
 def test_a_draft_goes_on_when_somebody_is_late(monkeypatch):
     now = [1000.0]; monkeypatch.setattr(ONL, "_now_ms", lambda: now[0])
-    r = room("draft"); r.conns[object()] = "w"; monkeypatch.setattr(r, "online", lambda c: c == "b")
+    r = room("draft"); r.conns[object()] = {"seat": "w"}; monkeypatch.setattr(r, "online", lambda c: c == "b")
     assert r.pick_left() == ONL.PICK_MS and not r.flag() and r.snapshot("w")["pick"] == ONL.PICK_MS
     with pytest.raises(ValueError, match="other side's pick"):
         r.pick("w", r.game.pool[0])

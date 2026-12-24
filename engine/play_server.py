@@ -251,7 +251,7 @@ async def _sit(room, ws, token, hello):
         gone = HALL.barred([c["account"]], True) if c.get("account") else HALL.barred([c["visitor"], c["address"]])
     if gone:
         await HALL.expel(room, ws, gone)
-    elif changed:
+    elif changed or (c and c.get("owner")):                 # (everybody sees that the host is at the table)
         await _tell_all(room)
 
 
@@ -270,6 +270,23 @@ def _barred(conn, where: str, me):
         return None
     signed = KEEP is not None and where != "guest" and bool(KEEP.acc.token(conn))
     return HALL.barred([visitor(me), address(conn, where)], signed)
+
+
+async def _is_host(ws, room) -> bool:
+    """Asked again each time: the owner may have signed out in another window."""
+    c = room.conns.get(ws) or {}
+    if c.get("host"):
+        return True
+    if KEEP is None or not c.get("owner"):
+        return False
+    try:
+        u = await asyncio.to_thread(KEEP.acc.who, KEEP.acc.token(ws))
+    except Exception as e:
+        print(f"[play] accounts: {type(e).__name__}: {e}", flush=True)
+        raise ValueError("Your account can't be reached right now.") from None
+    if not (u and u["owner"]) and ws in room.conns:
+        room.conns[ws]["owner"] = False
+    return bool(u and u["owner"])
 
 
 def _reseat(room):
@@ -313,7 +330,7 @@ async def _room_socket(ws: WebSocket, code: str, where: str):
                     await ws.close()
                     return
                 seat, token = room.join(m.get("token"), m.get("name"))
-                room.conns[ws] = {"seat": seat, "token": token, "visitor": visitor(m.get("me")), "address": address(ws, where)}
+                room.conns[ws] = {"seat": seat, "token": token, "visitor": visitor(m.get("me")), "address": address(ws, where), "host": where == "host"}
                 await ws.send_json({"type": "seat", "seat": seat, "token": token})
                 await _tell_all(room)
                 _wake_bot(room)
@@ -351,6 +368,10 @@ async def _room_socket(ws: WebSocket, code: str, where: str):
                         continue
                 elif kind == "resign":
                     room.resign(seat)
+                elif kind == "takeback" and m.get("host"):       # the host takes a move back without asking
+                    if not await _is_host(ws, room):
+                        raise ValueError("Only the host of this page can take a move back without asking.")
+                    room.host_back(seat)
                 elif kind in ("draw", "takeback"):
                     room.ask(seat, kind, bool(m.get("agree")))
                 elif kind == "decline":

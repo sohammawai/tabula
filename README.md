@@ -911,6 +911,13 @@ sees who is online, invites anyone to a game, watches or ends games, removes peo
 the lobby. Switches for players in Settings, Play: *Public lobby* and *Invitations from the owner*. `PUT_ONLINE.md` has the setup.
 Tests: `tests/test_hall.py`.
 
+**The host takes moves back.** In a game with a friend or from the lobby the owner has a *Take back* button that works at once: the game goes back to
+their own last move, in every variant. In the games with cards the hands, Tempo, traps and rituals go back too, and the same cards are drawn
+again. The other player sees the tag *Host* beside the name from the start, and a message each time. They can ask the host for a take-back of
+their own, in card games as well. After a checkmate the host can still go back, but not after a resignation, or when the end has shown hidden
+cards. Time that was used is gone. Switch in Settings, Play: *Take moves back as the host*. Code: `Room.host_back` in `engine/online.py`,
+`_is_host` in `engine/play_server.py`. Tests: `tests/test_host.py`.
+
 ### Spellbook: six cards of your own choice
 
 On the Play page, inside Tabula and on the site: against a bot, with a friend by a link, or through the public lobby. Before the game
@@ -1019,7 +1026,7 @@ work out the rest. When the game is over, every card is turned face up.
 
 Choose *Spell Chess*, then a bot, *With a friend* for a link, or *Public lobby*. The server is the referee (`engine/spells.py`,
 `static/online/spells.js`). It differs from the card duel in Modes: no heroes, decks or draft, and no Time warp card. Moves can be taken
-back against a bot only, because between two people it would show what was hidden. Switches in Settings, Cards: *Spell Chess*, and how
+back against a bot, and between two people only when the host of the page is one of them, because it can show what was hidden. Switches in Settings, Cards: *Spell Chess*, and how
 each card is shown. Tests: `tests/test_spells.py`.
 
 ### Bots and analysis for the games with cards
