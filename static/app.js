@@ -195,7 +195,7 @@
     limit: "time", movetime: 3, nodes: 5000, level: 8, tc: "none", color: "w",
     custom: { youMin: 10, youInc: 5, engMin: 10, engInc: 5 },
     maiaOnly: true,             // the analysis board shows Maia only (no Stockfish, Mr. Brilliant or Boa there)
-    live: true, booth: "games", boothBrain: "ai", champLocal: true, champArrows: true, champUrl: "", champModel: "auto", champName: "", champLen: "normal", champYou: true, boothVoice: false, boothTalk: "normal", boothLag: "normal", boothRate: 1, boothVolume: 100, boothLines: 3,
+    live: true, liveAside: true, liveBot: false, booth: "games", boothBrain: "ai", champLocal: true, champArrows: true, champUrl: "", champModel: "auto", champName: "", champLen: "normal", champYou: true, boothVoice: false, boothTalk: "normal", boothLag: "normal", boothRate: 1, boothVolume: 100, boothLines: 3,
     // bots without a clock (Settings, Bots), and a few more
     botPace: "own", botFixed: 3, botTimes: {}, botMinPause: 0, watchGap: 0.3, botResign: "off", shadowAdj: 0, impProgress: true, anaSettle: "normal", maiaGrade: true, anaLabels: true, anaBackfill: true, fbStyle: "rich", fbSound: "all",
     // each animated-feedback effect has its own switch (Settings, Analysis & review: Effects)
@@ -239,7 +239,7 @@
     vbSound: true, vbEval: true, vbEvalNum: true, vbLines: true, vbLabels: true, vbLabelBot: true, vbArrow: false, vbSeconds: 0.6,
     vbList: true, vbCaptured: true, vbGuide: true, vbKeys: true, vbClock: 0, vbInc: 0, vbBotDelay: 300, vbSide: "w", vbLevel: "strong",
     cardsOn: true, cardsSurge: true, cardsDraft: true, cardsNew: true, cardsBot: true, cardsAnim: true, cardsSound: true, cardsLegend: true, cardsTempo: 2, cardsHand: 3, cardsLog: true,
-    cardsTips: true, cardsPeek: true, cardsFx: "full", cardsQuests: true, cardsTaunts: true, cardsHeroes: true, cardsHero: "wintermere", cardsCollect: true, cardsDeck: true, cardsExpansion: true, cardsChain: true, cardsTilt: true, cardsParticles: true, cardsBotSkill: "clever",
+    cardsTips: true, cardsPeek: true, cardsFx: "full", cardsQuests: true, cardsTaunts: true, cardsHeroes: true, cardsHero: "wintermere", cardsCollect: true, cardsDeck: true, cardsExpansion: true, cardsChain: true, cardsTilt: true, cardsParticles: true, cardsHidden: true, cardsBotSkill: "clever",
     conquestTrial: true, conquestBalance: true, conquestCamp: true, conquestSpoils: true, conquestMuster: true,
     conquestOn: true, conquestCards: true, conquestDifficulty: "knight", conquestClock: "5+3", conquestRaids: true, conquestAnim: true, conquestNames: true,
     halt: false,
@@ -325,6 +325,7 @@
   //   beforeBotMove()      a promise the bot's move waits for (it may play a card first)
   //   noTakeback, noHint   takebacks and hints are cards in this game
   let rules = null, segs = [];        // segs: the game's earlier stretches, before a card changed the board
+  let book = null;                    // { parts: [{ fen, moves, note, cls }], k }: such a game on the analysis board, one part at a time
   const ruleOf = k => (rules && mode === "play" && typeof rules[k] === "function" ? rules[k] : null);
   let mode = "play", human = "w", orient = "w";
   let meta = { id: 0, level: S.level, tc: "none", label: "" };
@@ -510,8 +511,9 @@
   function classifyMove(o) {
     const color = o.fen ? o.fen.split(" ")[1] : "w";
     const R = o.rating ?? ratingOf(color);
-    const sc = scoresOf(o, R);
-    const loss = Math.max(0, sc.before - sc.after);
+    const sc = scoresOf(o, R), mates = !!(o.move && /#/.test(o.move.san || ""));
+    if (mates) sc.isBest = true;                          // checkmate: there is nothing better, whichever mate the engine had in mind
+    const loss = mates ? 0 : Math.max(0, sc.before - sc.after);
     const inp = { before: o.before, after: o.after, best: o.best, gap: o.gap ?? null, book: !!o.book,
                   cpBest: o.cpBest ?? null, cpAfter: o.cpAfter ?? null, cp2: o.cp2 ?? null, pvAfter: o.pvAfter || null, prevLoss: o.prevLoss ?? null };
     let cls;
@@ -1318,17 +1320,20 @@
     const el = $("#moves");
     if (hist.length > movesLen) movesGrewAt = performance.now();
     movesLen = hist.length;
-    if (!hist.length && !segs.length) { setHTML(el, '<div class="empty">Your moves will appear here as you play.</div>'); return; }
+    const all = partsOf(), at = all ? (bookNow() ? book.k : all.length - 1) : 0;
+    if (!hist.length && !segs.length && !all) { setHTML(el, '<div class="empty">Your moves will appear here as you play.</div>'); return; }
     const fen = startFen.split(" ");
     let num = +fen[5] || 1, i = 0, h = "";
-    if (segs.length) {          // the stretches before a card changed the board, greyed, each with what changed it
-      h += `<div class="segs">${segs.map(sg => {
+    // the stretches before a card changed the board, greyed, each with what changed it. After the game a move there opens its part
+    const stretch = (list, first) => `<div class="segs${all ? " open" : ""}">${list.map((sg, s) => {
         const f = sg.fen.split(" "); let n = +f[5] || 1, j = 0, t = "";
-        if (f[1] === "b" && sg.moves[0]) { t += `<span class="n">${n}.</span><span class="m old">…</span><span class="m old">${fmtSan(sg.moves[0].san, sg.moves[0].color)}</span>`; j = 1; n++; }
-        for (; j < sg.moves.length; j += 2, n++) t += `<span class="n">${n}.</span><span class="m old">${fmtSan(sg.moves[j].san, sg.moves[j].color)}</span>${sg.moves[j + 1] ? `<span class="m old">${fmtSan(sg.moves[j + 1].san, sg.moves[j + 1].color)}</span>` : "<span></span>"}`;
+        const old = i => { const c = sg.cls && sg.cls[i]; return `<span class="m old"${all ? ` data-part="${first + s}" data-q="${i + 1}"` : ""}>${fmtSan(sg.moves[i].san, sg.moves[i].color)}${c && CLS[c.cls] && (GOOD_CLS.includes(c.cls) || BAD_CLS.includes(c.cls)) ? `<span class="ann" style="background:${CLS[c.cls].color}" title="${esc(CLS[c.cls].label)}">${CLS[c.cls].glyph}</span>` : ""}</span>`; };
+        if (f[1] === "b" && sg.moves[0]) { t += `<span class="n">${n}.</span><span class="m old">…</span>${old(0)}`; j = 1; n++; }
+        for (; j < sg.moves.length; j += 2, n++) t += `<span class="n">${n}.</span>${old(j)}${sg.moves[j + 1] ? old(j + 1) : "<span></span>"}`;
         return t + (sg.note ? `<div class="segnote">${esc(sg.note)}</div>` : "");
       }).join("")}</div><i hidden></i><i hidden></i>`;
-    }
+    if (all) h += `<div class="segbar"><button data-part="${at - 1}"${at ? "" : " disabled"} aria-label="The part before" title="The part before">‹</button><span>Part <b>${at + 1}</b> of ${all.length}</span><button data-part="${at + 1}"${at < all.length - 1 ? "" : " disabled"} aria-label="The next part" title="The next part">›</button></div><i hidden></i><i hidden></i>`;
+    if (all ? at : segs.length) h += stretch(all ? all.slice(0, at) : segs, 0);
     // a run of strong moves by one side (Best or better, three or more in a row) glows in the list
     const streak = [];
     for (let k = 0; k < hist.length; k++) { const c = clsOf(k); streak[k] = c && LABEL_RANK[c.cls] >= 7 ? (streak[k - 2] || 0) + 1 : 0; }
@@ -1342,10 +1347,12 @@
     };
     if (fen[1] === "b" && hist.length) { h += `<span class="n">${num}.</span><span class="m">…</span>${cell(0)}`; i = 1; num++; }
     for (; i < hist.length; i += 2, num++) h += `<span class="n">${num}.</span>${cell(i)}${hist[i + 1] ? cell(i + 1) : "<span></span>"}`;
+    if (all && all[at].note) h += `<div class="segnote">${esc(all[at].note)}</div><i hidden></i><i hidden></i>`;
+    if (all && at < all.length - 1) h += stretch(all.slice(at + 1), at + 1);
     if (el._h === h) return;           // unchanged: keep the DOM (and the scroll position) as it is
     el._h = h; el.innerHTML = h;
     const c = el.querySelector(".cur");
-    if (c) { const top = c.offsetTop - el.offsetTop; if (top < el.scrollTop + 4 || top > el.scrollTop + el.clientHeight - 34) el.scrollTop = top - el.clientHeight / 2; }
+    if (c) { const top = c.offsetTop - el.offsetTop; if (top < el.scrollTop + (all ? 44 : 4) || top > el.scrollTop + el.clientHeight - 34) el.scrollTop = top - el.clientHeight / 2; }
     else if (viewPly === null) el.scrollTop = el.scrollHeight;
   }
 
@@ -2082,6 +2089,30 @@
     for (const k of Object.keys(anaCache)) if (+k > hist.length) delete anaCache[k];
     if (pendingLive && pendingLive.k >= hist.length) pendingLive = null;
   }
+  // Move quality in a game. A strong bot's own search judges your move; a weak or human-like bot can't, and neither can
+  // any bot judge the first move, or a move after a card changed the board. For those, Stockfish on the side looks at
+  // the positions between the moves for a moment each. (It is the look back's Stockfish: one thread, nobody waits for it.)
+  const asideOn = () => mode === "play" && liveOn() && S.liveAside !== false && !!status.sf && !(meta && meta.tour);
+  const asideSeen = new Map(); let asideLast = Promise.resolve();
+  function aside(fen, ms = 450) {                         // one after another, and every position once
+    const had = asideSeen.get(fen); if (had) return had;
+    const p = asideLast.then(() => fetch("/api/lookback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fen, ms }) })).then(x => x.json()).then(r => (r && !r.error ? r : null)).catch(() => null);
+    asideLast = p; if (asideSeen.size > 300) asideSeen.clear(); asideSeen.set(fen, p); p.then(r => { if (!r) asideSeen.delete(fen); });
+    return p;
+  }
+  async function judgeAside(k) {
+    const mv = hist[k], labels = liveCls, line = lookKey(k + 1); if (!mv || labels[k] || !asideOn()) return;
+    const pb = positionAt(k), pa = positionAt(k + 1), book = k < openingInfo(hist.length).book;
+    const end = pa.in_checkmate() ? { value: -1, cp: -100000, pv: [] } : pa.game_over() ? { value: 0, cp: 0, pv: [] } : null;
+    const [b, a] = await Promise.all([aside(pb.fen()), end || aside(pa.fen())]); if (!a || !b || labels[k]) return;
+    const L = b.lines || [], played = uciOf(mv), two = L.length > 1 && L[1].visits >= 20 ? L[1] : null, prev = labels[k - 1];
+    let before = (b.value + 1) * 50, after = (1 - a.value) * 50, best = L[0] ? L[0].pv[0] : b.best, cpBest = b.cp ?? null, cpAfter = a.cp == null ? null : -a.cp;
+    let cp2 = two && two.cp != null ? two.cp : null, gap = two ? (L[0].q - two.q) * 50 : null;
+    if (best !== played && after > before + 0.5) { cp2 = cpBest; gap = after - before; before = after; cpBest = cpAfter; best = played; }
+    const res = classifyMove({ before, after, best, played, book, gap, fen: pb.fen(), move: mv, legal: pb.moves().length, cpBest, cpAfter, cp2, pvAfter: a.pv || null, prevLoss: prev && prev.loss != null ? prev.loss : null });
+    labels[k] = { ...res, best, bestSan: best ? sanOf(pb, best) : null, aside: true };
+    if (labels === liveCls && hist[k] === mv && lookKey(k + 1) === line) announce(labels[k], k); else renderMoves();       // (a card may have ended this stretch meanwhile: the list above still shows it)
+  }
   function liveStrongEnough() {
     if (SITE || mode !== "play") return true;
     const L = LEVELS[meta.level];
@@ -2105,7 +2136,9 @@
                       fen: fenBefore, legal: legalBefore };
     }
     arrows.clear(); marks.clear();
+    const k = hist.length - 1, labels = liveCls;
     afterMove(mv);
+    if (mode === "play" && !pendingLive && !labels[k] && asideOn()) setTimeout(() => { if (hist[k] === mv) judgeAside(k); }, 0);
   }
   function afterMove(mv) {
     selected = null; hintArrow = null;
@@ -2137,7 +2170,7 @@
   function rebaseTo(fen, note, quiet) {
     try { new Chess(fen); } catch (e) { return false; }
     const c = new Chess(); if (!c.load(fen)) return false;
-    segs.push({ fen: startFen, moves: hist.slice(), note: note || "" });
+    segs.push({ fen: startFen, moves: hist.slice(), note: note || "", cls: liveCls });
     startFen = fen; game = c; hist = []; viewPly = null; premoves = []; selected = null; hintArrow = null;
     liveCls = []; anaCache = {}; pendingLive = null; evTrack = []; lastFinal = null; liveInfo = null;
     arrows.clear(); marks.clear();
@@ -2216,6 +2249,9 @@
     submitGame();
     emit("gameover", { result: over.result, reason: over.reason, mode, meta, moves: hist.map(uciOf), startFen,
                        brilliants: liveCls.map((c, k) => (c && c.cls === "brilliant" ? k : -1)).filter(k => k >= 0) });
+    if (mode === "play" && segs.length) {          // (now that the cards are face up, their names go into the saved game too)
+      const h = loadHist(), e = h.find(x => x.id === meta.id); if (e) { e.parts = segs.map(g => ({ fen: g.fen, moves: g.moves.map(uciOf), note: g.note || "" })); saveHist(h); }
+    }
     render(false);
     const o = overText();
     $("#overResult").textContent = o.title;
@@ -2307,9 +2343,12 @@
       : botMove && L && L.humanBot ? { human: { rating: L.rating } } : {};
     // Smooth analysis: cap lc0 so the browser keeps some of the (shared) graphics chip
     const nps_limit = (purpose === "analyse" || spotting) && engine === "lc0" && S.smooth ? SMOOTH_NPS : 0;
+    // (a move that is settled already, as after a card in Spell Chess, needs no thought)
+    const only = botMove && mode === "play" && ruleOf("botOnly") ? ruleOf("botOnly")(pos) || undefined : undefined;
+    if (only && only.length === 1) { limit = { mode: "time", movetime: 0.45 }; cur.expect = Math.max(cur.pace || 0, 450); }
     send({ cmd: "go", id, fen: opt.fen || startFen, moves: opt.fen ? [] : hist.slice(0, ply).map(uciOf).concat(opt.extra || []),
            multipv, engine, style, tuning: style === "brilliant" ? S.brilliantStyle : undefined, nps_limit,
-           only: botMove && mode === "play" && ruleOf("botOnly") ? ruleOf("botOnly")(pos) || undefined : undefined,
+           only,
            spot: spotting || undefined, think, elo, norepeat: botMove || undefined, learn: (botMove && engine !== "stockfish") || undefined,
            smooth: engine === "stockfish" ? (!botMove && !!S.smooth) : undefined, ...sig, ...limit,
            lag: botMove && clockMode ? +botLag().toFixed(3) : undefined, natural: botMove && clockMode && S.botNatural !== false ? true : undefined,
@@ -2544,7 +2583,10 @@
         if (m.type === "error" && !m.id) { toast(m.text || "Live analysis is unavailable", 2400); return; }
         if (m.id !== ov.id || m.type !== "info") return;
         ov.info = { ...m, stm: ov.stm, ply: ov.ply };
-        if (mode === "watch" && m.nodes >= 300) { anaStore(ov.ply, m, ov.stm); analysisClassify(ov.ply); if (ov.ply < hist.length) analysisClassify(ov.ply + 1); }
+        if (mode === "watch" && m.nodes >= 300) {
+          anaStore(ov.ply, m, ov.stm); analysisClassify(ov.ply); if (ov.ply < hist.length) analysisClassify(ov.ply + 1);
+          if (S.anaBackfill !== false && !looking && status.sf) { const j = catchUpTarget(ov.ply); if (j != null) lookBack(j, 450); }       // (a position that flew by)
+        }
         paintSoon(renderEval, drawArrows, renderEngine, renderStatus);
       };
       return;
@@ -2570,7 +2612,15 @@
   function startAnalysis() {
     if (mode !== "analysis" || reviewing || !wsReady || practice || drill || resting) return;
     const pos = shown();
-    if (pos.game_over()) { stopSearch(); liveInfo = null; drawArrows(); renderStatus(); return; }
+    if (pos.game_over()) {          // nothing left to search, but the move that ended the game gets its label like every other
+      stopSearch(); liveInfo = null; const e = livePly(); judgeEnd(e); drawArrows(); renderStatus();
+      if (S.halt || e < 1 || S.anaBackfill === false) return;
+      clearTimeout(catchUpIdle.t); if (sideLook()) catchUpIdle.t = setTimeout(catchUpIdle, 950);
+      if (!needBackfill(e)) return;
+      if (sideLook()) lookBack(e - 1);
+      else { looked().add(lookKey(e - 1)); go("backfill", { mode: "time", movetime: 0.7 }, e - 1); }
+      return;
+    }
     if (S.halt) return;
     const odd = impossible(pos.fen());
     if (odd) {
@@ -2585,6 +2635,7 @@
     if (maiaOnly() && S.maiaGrade === false) { if (thinking && cur && cur.purpose !== "move") stopSearch(); return; }
     if (S.brillMax) {          // full power: only Mr. Brilliant searches (in the comparison panel)
       if (thinking && cur && cur.purpose !== "move") stopSearch();
+      if (S.anaBackfill !== false && sideLook() && needBackfill(livePly())) lookBack(livePly() - 1);
       return;
     }
     // Threat mode: first ask what the opponent would play if it were their move (a "null move"),
@@ -2597,58 +2648,74 @@
     // A label needs the position before the move searched as well as the one after. If you moved quickly, or came here by
     // jumping, loading or stepping back, the one before may never have been searched enough: the engine looks back at
     // it for a moment first, then carries on here (Settings, Analysis: Look back at the position before a move).
+    // (Deep analysis pauses the catching up of moves you skipped, never the look for the move on the board.)
     const p = livePly();
-    if (S.anaBackfill !== false && !deepPart("deepLook") && needBackfill(p)) {
+    if (S.anaBackfill !== false && needBackfill(p)) {
       // With Stockfish the look is taken by a second Stockfish on the side, and the main search starts at once and is
       // never interrupted. (With another engine the scores would not match, so it looks first, briefly, itself.)
       if (sideLook()) lookBack(p - 1);
-      else { go("backfill", { mode: "time", movetime: 0.7 }, p - 1); return; }
+      else { looked().add(lookKey(p - 1)); go("backfill", { mode: "time", movetime: 0.7 }, p - 1); return; }
     }
     go("analyse", { mode: "infinite" }, livePly());
   }
-  // the most recent of the last eight moves still without a label whose position before or after was never searched
+  // Positions looked at once already, so that a slow engine is not asked again and again. They belong to anaCache: a game
+  // that is loaded again starts afresh.
+  const lookedOf = new WeakMap(), looked = () => { let s = lookedOf.get(anaCache); if (!s) lookedOf.set(anaCache, (s = new Set())); return s; };
+  const lookKey = j => startFen + "|" + hist.slice(0, j).map(uciOf).join(" ");
+  // The nearest move still without a label whose position before or after it was never searched: this one first, then the ones
+  // behind it, then the ones ahead. (An engine that has to leave the position on the board for it only goes back a little.)
   let catchAt = 0;
   function catchUpTarget(here) {
     if (!anaLabelsOn()) return null;
-    const now = performance.now(); if (now - catchAt < 1000) return null; catchAt = now;      // (looked for once a second at most)
-    for (let k = here - 1; k >= Math.max(1, here - 8); k--) {
-      const c = liveCls[k - 1]; if (c) continue;
-      for (const j of [k, k - 1]) {
-        if (j === here || (anaCache[j] && anaCache[j].nodes >= 300)) continue;      // (cut short by the next move: not enough)
-        const key = startFen + "|" + hist.slice(0, j).map(uciOf).join(" ") + "|catch";
-        if (lookedBack.has(key)) continue;
-        lookedBack.add(key); return j;
-      }
+    const now = performance.now(); if (now - catchAt < 300) return null; catchAt = now;
+    const far = sideLook() ? (matchMedia("(pointer: coarse)").matches ? 16 : 200) : 8, order = [];
+    for (let k = here; k >= Math.max(1, here - far); k--) order.push(k);
+    if (sideLook()) for (let k = here + 1; k <= Math.min(hist.length, here + far); k++) order.push(k);
+    for (const k of order) {
+      if (liveCls[k - 1]) continue;
+      for (const j of [k, k - 1]) if (j !== here && !(anaCache[j] && anaCache[j].nodes >= 300) && !looked().has(lookKey(j))) return j;      // (cut short by the next move: not enough)
     }
     return null;
   }
+  // With a finished game on the board no search is running that would ask for the skipped moves: a slow beat asks instead.
+  function catchUpIdle() {
+    if (mode !== "analysis" || S.halt || reviewing || !sideLook() || deepPart("deepLook") || !shown().game_over()) return;
+    let j = null; if (!looking) { catchAt = 0; j = catchUpTarget(livePly()); if (j != null) lookBack(j, 450); }
+    if (looking || j != null) catchUpIdle.t = setTimeout(catchUpIdle, 300);
+  }
+  // A finished position needs no engine: mate is lost for the side to move, everything else is a draw.
+  function judgeEnd(j) {
+    const pos = positionAt(j), dead = pos.in_checkmate();
+    anaCache[j] = { value: dead ? -1 : 0, nodes: 1e9, best: null, stm: pos.turn(), depth: 99, final: true, gap: null, cp: dead ? -100000 : 0, cp2: null, pv: [] };
+    analysisClassify(j);
+  }
   // the look back on the side (server /api/lookback: a second Stockfish), one position at a time
   const sideLook = () => S.engine === "stockfish" && !!status.sf;
-  let looking = false;
-  async function lookBack(j) {
-    if (looking || j < 0 || j > hist.length) return;
+  let looking = false, lookNext = null;
+  async function lookBack(j, ms = 700) {
+    if (j < 0 || j > hist.length) return;
+    if (looking) { lookNext = j; return; }               // (one at a time: the one asked for last comes next)
+    if (positionAt(j).game_over()) { looked().add(lookKey(j)); judgeEnd(j); return; }
     looking = true;
-    const fen = positionAt(j).fen(), lineTo = () => startFen + "|" + hist.slice(0, j).map(uciOf).join(" "), key = lineTo();
+    const fen = positionAt(j).fen(), lineTo = () => lookKey(j), key = lineTo(), mine = looked(); mine.add(key);
     try {
-      const r = await fetch("/api/lookback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fen, ms: 700 }) }).then(x => x.json());
+      const r = await fetch("/api/lookback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fen, ms }) }).then(x => x.json());
       // still the same game, and the same position at that move?
       if (r && !r.error && j <= hist.length && lineTo() === key && positionAt(j).fen() === fen && !(anaCache[j] && anaCache[j].nodes >= r.nodes)) {
         anaStore(j, { ...r, type: "info" }, positionAt(j).turn());
         analysisClassify(j); if (j < hist.length) analysisClassify(j + 1);
       }
-    } catch (e) { /* the server is busy or away: the move simply waits for the main search */ }
+    } catch (e) { setTimeout(() => mine.delete(key), 3000); /* the server is busy or away: asked again a little later */ }
     looking = false;
+    const n = lookNext; lookNext = null;
+    if (n != null && (mode === "analysis" || mode === "watch") && n <= hist.length && !(anaCache[n] && anaCache[n].nodes >= 300) && !looked().has(lookKey(n))) lookBack(n);
   }
-  const lookedBack = new Set();
   function needBackfill(p) {
     if (p < 1 || !hist[p - 1] || !anaLabelsOn()) return false;
     const b = anaCache[p - 1], old = liveCls[p - 1];
     if (old && !old.ana) return false;                    // a label from the game itself: nothing to work out
     if (b && b.nodes >= 300) return false;
-    const key = positionAt(p - 1).fen() + "|" + uciOf(hist[p - 1]);
-    if (lookedBack.has(key)) return false;               // once each: a slow engine is not asked again and again
-    lookedBack.add(key);
-    return true;
+    return !looked().has(lookKey(p - 1));                 // once each: a slow engine is not asked again and again
   }
   let threat = null;
   const tbCache = new Map();
@@ -2729,8 +2796,9 @@
         if (mode === "analysis" && S.anaBackfill !== false && !deepPart("deepLook") && !looking && (m.type === "bestmove" || performance.now() - cur.t0 > (sideLook() ? 1200 : 2500))) {
           const j = catchUpTarget(cur.ply);
           if (j != null) {
-            if (sideLook()) lookBack(j);                       // on the side: the main search carries on
-            else { const id = cur.id; setTimeout(() => { if (goId === id && mode === "analysis") go("backfill", { mode: "time", movetime: 0.7 }, j); }, 0); }
+            if (sideLook()) lookBack(j, 450);                  // on the side: the main search carries on
+            else if (positionAt(j).game_over()) judgeEnd(j);
+            else { const id = cur.id; looked().add(lookKey(j)); setTimeout(() => { if (goId === id && mode === "analysis") go("backfill", { mode: "time", movetime: 0.7 }, j); }, 0); }
           }
         }
       }
@@ -2753,7 +2821,7 @@
     if (purpose === "hint" && m.plain) { meta.hintUsed = Math.max(0, (meta.hintUsed || 0) - 1); toast("No hint just now: the engine isn't running", 2600); renderToolbar(); renderStatus(); renderPill(); return; }
     if (purpose === "hint") { hintArrow = m.uci; drawArrows(); toast("Hint: " + sanOf(game, m.uci)); renderToolbar(); renderStatus(); renderPill(); return; }
     if (purpose !== "move" || !m.uci) { renderToolbar(); renderPill(); return; }
-    if (pendingLive && !told) pendingLive = null;
+    if (pendingLive && !told) { const k = pendingLive.k; pendingLive = null; judgeAside(k); }
     if (pendingLive && cur.ply === pendingLive.k + 1) {
       const pl = pendingLive; pendingLive = null;
       const after = (1 - m.value) * 50;       // m.value is Tabula's view after your move
@@ -2789,6 +2857,10 @@
     afterMove(mv);
     if (clockMode) { applyMs = 0.7 * applyMs + 0.3 * Math.min(1500, performance.now() - tApply); lagMs = rttMs + applyMs + 30; }
     if (choice.cls && hist[k] === mv) announce(liveCls[k], k);
+    if (mode === "play" && asideOn()) {          // the bot's own move (Settings, Playing), and a first look at your turn, so that your move is judged at once
+      if (S.liveBot && !choice.cls && hist[k] === mv) judgeAside(k);
+      if (!over && !liveStrongEnough()) aside(game.fen());
+    }
     runPremove();
   }
 
@@ -3982,8 +4054,24 @@
     a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
+  /** The book of a game that cards cut into parts, while one of them is on the analysis board. */
+  const bookNow = () => (book && mode === "analysis" && book.parts[book.k].fen === startFen ? book : null);
+  /** All parts of the finished game on the board, or null when it is in one piece or still being played. */
+  const partsOf = () => (bookNow() ? book.parts : segs.length && over && mode === "play" ? [...segs, { fen: startFen, moves: hist, note: "", cls: liveCls }] : null);
+  /** One part of such a game on the analysis board, after ply moves of it. */
+  function openPart(k, ply) {
+    const all = partsOf(); if (!all || !all[k]) return;
+    const parts = all.map(g => ({ ...g, moves: g.moves.slice() })), old = bookNow(), was = clsOfAll(), here = old ? old.k : parts.length - 1, same = parts[here].moves.map(uciOf).join() === hist.map(uciOf).join();
+    if (same) parts[here].cls = was;                 // (the labels found so far stay in the list)
+    const label = old ? old.label : meta.label;
+    meta = { ...meta, id: Date.now(), histId: null, watchId: null };      // a part's accuracy isn't the accuracy of the saved game
+    $("#overSheet").hidden = true;
+    loadPosition(parts[k].fen, parts[k].moves.map(uciOf), label); book = { parts, k, label };
+    render(false); navTo(ply == null ? hist.length : ply);
+  }
+  const clsOfAll = () => hist.map((_, i) => clsOf(i) || null);
   function loadPosition(fen, moves, label) {
-    rules = null; segs = [];
+    rules = null; segs = []; book = null;
     emit("game");
     preserveGame();
     endDrill();
@@ -4334,7 +4422,7 @@
   const oppName = g => (g.opp && g.opp.name ? g.opp.name + (g.opp.rating ? ` (${g.opp.rating})` : "") : LEVELS[g.level] ? LEVELS[g.level].name : "Tabula");
   function saveToHistory() {
     if (mode === "watch") { saveWatchGame(); return; }
-    if (hist.length < 2) return;
+    if (hist.length + segs.reduce((n, g) => n + g.moves.length, 0) < 2) return;
     if (mode !== "play" || !over) return;
     const h = loadHist().filter(x => x.id !== meta.id);
     h.unshift({ id: meta.id, date: Date.now(), human: meta.human, level: meta.level, tc: meta.tc, result: over.result, reason: over.reason, startFen, moves: hist.map(uciOf), acc: null,
@@ -4374,6 +4462,11 @@
     meta = { id: g.id, level: g.level, tc: g.tc, human: g.human, label: `You (${g.human === "w" ? "White" : "Black"}) vs ${oppName(g)} · ${g.result} · ${g.reason}` };
     orient = g.human;
     loadPosition(g.startFen || START, g.moves, meta.label);
+    if (g.parts && g.parts.length) {          // a card game: its earlier parts are in the list as well
+      const played = p => { const c = new Chess(), out = []; if (c.load(p.fen)) for (const u of p.moves) { const m = c.move(uciObj(u)); if (!m) break; out.push(m); } return out; };
+      book = { parts: [...g.parts.map(p => ({ fen: p.fen, note: p.note || "", moves: played(p), cls: [] })), { fen: startFen, note: "", moves: hist.slice(), cls: [] }], k: g.parts.length, label: meta.label };
+      render(false);
+    }
   }
 
   // ------------------------------------------------------------------ typed moves
@@ -4425,7 +4518,7 @@
   $("#navPrev").onclick = () => navTo(livePly() - 1);
   $("#navNext").onclick = () => navTo(livePly() + 1);
   $("#navEnd").onclick = () => navTo(hist.length);
-  $("#moves").onclick = e => { const m = e.target.closest(".m[data-p]"); if (m) navTo(+m.dataset.p); };
+  $("#moves").onclick = e => { const s = e.target.closest("[data-part]"); if (s) { openPart(+s.dataset.part, s.dataset.q ? +s.dataset.q : null); return; } const m = e.target.closest(".m[data-p]"); if (m) navTo(+m.dataset.p); };
   $("#aResign").onclick = resign;
   $("#aDraw").onclick = offerDraw;
   $("#aReview").onclick = runReview;

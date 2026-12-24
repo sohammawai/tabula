@@ -535,12 +535,19 @@ Settings, Smoothness: things that make Tabula feel better to use. Each one has i
 - **Look back at the position before a move.** A label needs the position before the move searched as well as the
   one after. If you moved quickly, or came to a position by jumping, loading a game or stepping back, the engine first
   looks at the position before for 0.7 seconds, then carries on. Moves played quickly one after another are filled in
-  too: after a couple of seconds on the position you are at, it visits one skipped position of the last eight moves at
-  a time, each once. (Tested on a deliberately slow engine with four moves played a quarter of a second apart: none
+  too: after a couple of seconds on the position you are at, it visits the skipped positions one at
+  a time, each once: the whole game with Stockfish on the side, the last eight moves with another engine. (Tested on a deliberately slow engine with four moves played a quarter of a second apart: none
   of the four got a label before, all four do now.) With Stockfish as the analysis engine, these looks are taken by a
   second Stockfish on the side (`/api/lookback`: one thread, a small hash, 0.7 seconds), so the main search is never
   stopped or restarted and its speed and node count keep climbing; with another engine the scores would not match, so
   it looks briefly itself.
+- **A badge on every move, everywhere.** The move that ends a game gets its label too, and so do the moves of two bots with the analysis on, games
+  loaded or jumped into, and every move on the variants board. While you play, a weak or human-like bot can't judge your moves, and no bot can
+  judge the first one or the one after a card. There Stockfish looks at both positions on the side (*Move quality against every bot*, on). The bot's own
+  moves can be judged as well (*Judge the bot's moves too*, off). Both are in Settings with the move quality switches.
+- **A card game in parts.** On the PC a card can change the board in the middle of a game, and no engine can follow a game across that. After the game
+  the move list shows its parts: click any move, or use the arrows above the list, and that part opens on the analysis board with
+  a badge on every move and a review of its own. Saved games keep their parts.
 - **Light on the processor while the engine searches.** The decorations that used to redraw the page for ever (the
   Brilliant shimmer, the glow of a streak, the breathing square under a Brilliant) run a few times and stop; the bot's
   thinking glow is steady; and *Effects adjust to this computer* listens for the browser's own reports of stalls

@@ -177,6 +177,16 @@ body.cardgame .app.tb-panel { --reserve: calc(184px * var(--ui) + 154px); }
 /* the move list: the stretch before a card changed the board */
 .moves .segs { grid-column: 1 / -1; display: grid; grid-template-columns: 2.8em 1fr 1fr; opacity: .55; }
 .moves .segs .m.old { cursor: default; }
+/* after the game its parts can be opened, one at a time */
+.moves .segs.open { opacity: .72; }
+.moves .segs.open .m.old { cursor: pointer; }
+.moves .segs.open .m.old:hover { background: color-mix(in srgb, var(--tempo) 16%, transparent); color: var(--text); }
+.moves .segbar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; padding: 2px 4px 4px; font-size: 13px; color: var(--text); position: sticky; top: 0; z-index: 2; background: var(--panel); }
+html.room .moves > .segbar:nth-child(n) { background: var(--panel); }
+html.room .moves > .segnote:nth-child(n) { background: color-mix(in srgb, var(--tempo) 14%, transparent); }
+.moves .segbar button { min-width: 40px; height: 32px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); font: 600 18px/1 inherit; cursor: pointer; }
+.moves .segbar button:hover:not(:disabled) { border-color: var(--tempo); }
+.moves .segbar button:disabled { opacity: .35; cursor: default; }
 .moves .segnote { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; padding: 5px 10px; margin: 3px 4px; border-radius: 8px; font-size: 12px; font-weight: 600;
   color: var(--text); background: color-mix(in srgb, var(--tempo) 14%, transparent); box-shadow: inset 3px 0 0 var(--tempo); opacity: 1; }
 

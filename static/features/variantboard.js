@@ -194,17 +194,19 @@
       const r = await api("/api/variants/analyse", { id: g.spec.id, moves, seconds: +S.vbSeconds || 0.6, depth: 5, lines: on("vbLines") ? 3 : 2 }, "POST", 30000);
       if (G === g && g.moves.slice(0, ply).join("|") === moves.join("|")) g.an[ply] = r;
     } catch (e) { /* the page keeps working without analysis */ } finally { delete g.anPend[ply]; }
+    if (!g.an[ply]) { g.anFail = g.anFail || {}; g.anFail[ply] = (g.anFail[ply] || 0) + 1; }
     return g.an[ply];
   }
-  // the newest position first, then the ones behind it, one at a time and never while the bot is thinking
+  // the position on the board first and the one before it (its badge needs both), then the newest ones, then all the others: one at a time, never
+  // while the bot is thinking, and a position that can't be looked at is asked for twice at most
   async function pump() {
     if (anaBusy || !G || !wantsAnalysis()) return;
     anaBusy = true;
     try {
       while (G && wantsAnalysis() && !G.busy) {
         const g = G;
-        const order = [g.ply, g.moves.length, ...Array.from({ length: g.moves.length + 1 }, (_, i) => g.moves.length - i)];
-        const k = order.find(p => p >= 0 && p <= g.moves.length && !g.an[p] && !g.anPend[p] && (p >= g.moves.length - 24));
+        const order = [g.ply, g.ply - 1, g.moves.length, ...Array.from({ length: g.moves.length + 1 }, (_, i) => g.moves.length - i)];
+        const k = order.find(p => p >= 0 && p <= g.moves.length && !g.an[p] && !g.anPend[p] && ((g.anFail || {})[p] || 0) < 2);
         if (k == null) break;
         await analyse(k);
         if (G !== g) break;
