@@ -133,43 +133,50 @@ class Engine:
                 return None
 
     async def analyse(self, board: chess.Board, secs: float, lines: int, send, wanted) -> bool:
-        """Deepen for `secs`, sending each step: await send({depth, nodes, nps, lines: [{score, mate, moves}]}). Stops
-        when `wanted()` turns false or another search begins. False when the engine failed."""
+        """Deepen for `secs`, sending each step: await send({depth, nodes, nps, lines: [{score, mate, moves}]}), the last one with
+        "done". Stops when `wanted()` turns false or another search begins; when that one was somebody else's (two tabs, one engine)
+        and nothing had been seen yet, it begins again after it. False when the engine failed."""
         self.stop()
-        async with self.lock:
-            if not wanted():
-                return True
-            try:
-                eng = await self._get()
-                sk = eng.options.get("Skill Level")
-                if sk is not None:
-                    await eng.configure({"Skill Level": 20})
-                last, out = 0.0, None
-                with await eng.analysis(board, chess.engine.Limit(time=secs), multipv=lines) as an:
-                    self.running = an
-                    async for info in an:
-                        if not wanted():
-                            an.stop()
-                        if "pv" not in info and "score" not in info:
-                            continue
-                        now = time.monotonic()
-                        out = _report(an.multipv, board, info)
-                        if out and now - last > 0.12:
-                            last = now
-                            await send({**out, "done": False})
-                    out = _report(an.multipv, board, an.info) or out
-                self.bad = 0
-                if out and wanted():
+        for _ in range(60):
+            async with self.lock:
+                if not wanted():
+                    return True
+                out = None
+                try:
+                    eng = await self._get()
+                    sk = eng.options.get("Skill Level")
+                    if sk is not None:
+                        await eng.configure({"Skill Level": 20})
+                    last = 0.0
+                    with await eng.analysis(board, chess.engine.Limit(time=secs), multipv=lines) as an:
+                        self.running = an
+                        async for info in an:
+                            if not wanted():
+                                an.stop()
+                            if "pv" not in info and "score" not in info:
+                                continue
+                            now = time.monotonic()
+                            out = _report(an.multipv, board, info)
+                            if out and now - last > 0.12:
+                                last = now
+                                await send({**out, "done": False})
+                        out = _report(an.multipv, board, an.info) or out
+                    self.bad = 0
+                except chess.engine.AnalysisComplete:
+                    pass
+                except Exception as e:
+                    await self._fail(e)
+                    return False
+                finally:
+                    self.running = None
+                    self.used = time.monotonic()
+                if not wanted():
+                    return True
+                if out:
                     await send({**out, "done": True})
-                return True
-            except chess.engine.AnalysisComplete:
-                return True
-            except Exception as e:
-                await self._fail(e)
-                return False
-            finally:
-                self.running = None
-                self.used = time.monotonic()
+                    return True
+            await asyncio.sleep(0.03)
+        return False
 
     async def rest(self):
         if self.eng is not None and not self.lock.locked() and time.monotonic() - self.used > 600:
