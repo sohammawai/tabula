@@ -44,7 +44,10 @@ CARDS: Dict[str, dict] = {
     "banish":    {"name": "Banish",         "cost": 6, "rarity": "legendary", "need": "enemy"},
     "ascend":    {"name": "Ascend",         "cost": 5, "rarity": "legendary", "need": "own"},
 }
-BOARD_CARDS = ("swap", "blink", "reinforce", "knighting", "sabotage", "rally", "banish", "ascend")
+BOARD_CARDS = ("swap", "blink", "reinforce", "knighting", "sabotage", "rally", "banish", "ascend", "crown", "squire")     # (the last two: Ascend and Knighting in Spellbook)
+RULE_CARDS = ("frost", "aegis", "ceasefire", "phalanx", "blizzard")        # these bind the other side's next move
+VALUE = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 20}
+GLANCE = 1500                                                           # nodes for a first look at one of many choices
 MATE = 3000
 
 
@@ -101,9 +104,12 @@ def targets(fen: str, card: str, color, first: Optional[str] = None) -> dict:
                and any(m.from_square == s for m in _their_moves(b, me))]
     elif card in ("aegis",):
         out = [chess.square_name(s) for s, p in b.piece_map().items() if p.color == me and p.piece_type != chess.KING]
-    elif card == "knighting":
-        out = [chess.square_name(s) for s in b.pieces(chess.PAWN, me) if _rel_rank(me, s) >= 5
+    elif card in ("knighting", "squire"):
+        out = [chess.square_name(s) for s in b.pieces(chess.PAWN, me) if _rel_rank(me, s) >= (5 if card == "knighting" else 4)
                and not _ok_after(_promote(b, s, me), me)]
+    elif card == "crown":
+        out = [chess.square_name(s) for s in b.pieces(chess.PAWN, me) if _rel_rank(me, s) >= 6
+               and not _ok_after(_promote(b, s, me, chess.QUEEN), me)]
     elif card == "sabotage":
         out = [chess.square_name(s) for s in b.pieces(chess.PAWN, not me) if not _ok_after(_remove(b, s), me)]
     elif card == "banish":
@@ -169,9 +175,9 @@ def _blink_dests(b: chess.Board, s: int, me: bool) -> List[int]:
     return out
 
 
-def _promote(b: chess.Board, s: int, me: bool) -> chess.Board:
+def _promote(b: chess.Board, s: int, me: bool, to: int = chess.KNIGHT) -> chess.Board:
     n = b.copy(stack=False)
-    n.set_piece_at(s, chess.Piece(chess.KNIGHT, me))
+    n.set_piece_at(s, chess.Piece(to, me))
     return _clean(n)
 
 
@@ -288,12 +294,18 @@ def apply(fen: str, card: str, color, sel: dict) -> dict:
                 return {"error": "no reinforcements can land there"}
             n = _drop(b, s, me)
             note = f"Reinforcements: a pawn returns on {sel['sq']}"
-        elif card == "knighting":
+        elif card in ("knighting", "squire"):
             s = _sq(sel["sq"])
             if sel["sq"] not in targets(fen, card, color)["squares"]:
-                return {"error": "only a pawn on your opponent's half can be knighted"}
+                return {"error": "only a pawn on your opponent's half can be knighted" if card == "knighting" else "only a pawn on your 4th rank or further can be knighted"}
             n = _promote(b, s, me)
             note = f"Knighting: the pawn on {sel['sq']} becomes a knight"
+        elif card == "crown":
+            s = _sq(sel["sq"])
+            if sel["sq"] not in targets(fen, card, color)["squares"]:
+                return {"error": "only a pawn on your 6th or 7th rank can become a queen"}
+            n = _promote(b, s, me, chess.QUEEN)
+            note = f"Ascend: the pawn on {sel['sq']} becomes a queen"
         elif card == "sabotage":
             s = _sq(sel["sq"])
             if sel["sq"] not in targets(fen, card, color)["squares"]:
@@ -361,7 +373,7 @@ class Brain:
             self.engs[p] = e
         return e
 
-    def ev(self, b: chess.Board, pov: bool, secs: float = 0.05, roots: Optional[List[chess.Move]] = None) -> Tuple[int, Optional[chess.Move]]:
+    def ev(self, b: chess.Board, pov: bool, secs: float = 0.05, roots: Optional[List[chess.Move]] = None, nodes: Optional[int] = None) -> Tuple[int, Optional[chess.Move]]:
         """(centipawns for `pov`, best move) with a short search."""
         if b.is_checkmate():
             return (-MATE if b.turn == pov else MATE), None
@@ -372,7 +384,7 @@ class Brain:
             raise RuntimeError("no Stockfish")
         try:
             # a node budget as well as a time: on a quick computer it stops as soon as the search is good enough
-            info = e.analyse(b, chess.engine.Limit(time=secs, nodes=max(4000, int(secs * 300_000))), root_moves=roots or None)
+            info = e.analyse(b, chess.engine.Limit(time=secs, nodes=nodes or max(4000, int(secs * 300_000))), root_moves=roots or None)
         except chess.engine.EngineTerminatedError:
             self.engs = {k: v for k, v in self.engs.items() if v is not e}
             raise
@@ -422,110 +434,64 @@ class Brain:
     # ------------------------------------------------------------ the bot's choice
     def decide(self, fen: str, hand: List[str], energy: int, skill: float = 1.0, low_time: bool = False,
                budget: float = 1.6, costs: Optional[Dict[str, int]] = None, thr: int = 45, save: bool = False) -> dict:
-        """The card this bot plays now ({card, sel, gain}) or {card: None}. `costs`: card costs after a hero's
-        discount; `thr`: the least gain (centipawns) worth a card; `save`: hold a small play when a dearer card in
-        hand becomes affordable next turn."""
+        """The card this bot plays now ({card, sel, gain, plan}) or {card: None}. `plan`: the moves the card was chosen for (both of
+        Haste's; the capture that a Frost lock on the defender prepares), which the page has the bot play, because its engine has never
+        heard of cards. `costs`: card costs after a hero's discount; `thr`: the least gain (centipawns) worth a card; `save`: hold a small
+        play when a dearer card in hand becomes affordable next turn."""
         b = chess.Board(fen)
-        me = b.turn
-        t0 = time.time()
+        me, col = b.turn, "w" if b.turn else "b"
         cost = lambda c: int((costs or {}).get(c, CARDS[c]["cost"]))
         usable = [c for c in dict.fromkeys(hand) if c in CARDS and cost(c) <= energy
                   and c not in ("foresight", "spyglass", "timewarp")]
         if not usable or b.is_game_over():
             return {"card": None}
-        options: List[Tuple[float, str, dict, int]] = []
+        options: List[Tuple[float, str, dict, int, List[str]]] = []
+        left = lambda: budget - (time.time() - t0)
+
+        def worth(gain: float, c: str, sel: dict, plan: Tuple[chess.Move, ...] = ()):
+            if gain > 0:
+                options.append((gain / (1 + 0.35 * cost(c)), c, sel, int(gain), [m.uci() for m in plan]))
+
         with self.lock:
-            e0, m0 = self.ev(b, me, 0.08)
-            if m0 is None:
+            t0 = time.time()                                             # (its time begins when it has the engine: another tab may be using it)
+            lines = self._lines(b, me)
+            if not lines:
                 return {"card": None}
+            e0, m0 = lines[0]
             after = b.copy(stack=False)
             after.push(m0)
             if after.is_game_over():
                 return {"card": None}
-            # the opponent's three best replies after the bot's move: each card is tried against each of them
-            eA, replies = self._replies(after, me)
-            r = replies[0] if replies else None
-            left = lambda: budget - (time.time() - t0)
-
-            def worth(gain: float, c: str, sel: dict):
-                if gain > 0:
-                    options.append((gain / (1 + 0.35 * cost(c)), c, sel, int(gain)))
-
+            eA = self.ev(after, me, 0.08)[0]                             # (what it has without a card)
             if "hourglass" in usable and low_time:
                 worth(120, "hourglass", {})
-            if "haste" in usable and not after.is_check() and left() > 0.2:
-                f = flip_turn(after.fen())
-                if f:
-                    eH, _ = self.ev(chess.Board(f), me, 0.06)
-                    worth(eH - eA, "haste", {})
-            if replies and left() > 0.2:
-                theirs = list(after.legal_moves)
-                tried_f, tried_a = set(), set()
-                for rr in replies:
-                    if left() < 0.2:
-                        break
-                    if "frost" in usable and rr.from_square not in tried_f:
-                        tried_f.add(rr.from_square)
-                        p = after.piece_at(rr.from_square)
-                        src = rr.from_square
-                        # the piece must stand where it stands now (the bot's own move can't have put it there)
-                        if p and p.piece_type != chess.KING and b.piece_at(src) == p:
-                            roots = [m for m in theirs if m.from_square != src]
-                            if roots:
-                                eF, _ = self._after_roots(after, me, roots)
-                                worth(eF - eA, "frost", {"sq": chess.square_name(src)})
-                    if "aegis" in usable and after.is_capture(rr) and rr.to_square not in tried_a and left() > 0.2:
-                        tried_a.add(rr.to_square)
-                        t = rr.to_square
-                        pre = m0.from_square if t == m0.to_square else t
-                        pp = b.piece_at(pre)
-                        if pp and pp.color == me and pp.piece_type != chess.KING:
-                            roots = [m for m in theirs if m.to_square != t]
-                            if roots:
-                                eS, _ = self._after_roots(after, me, roots)
-                                worth(eS - eA, "aegis", {"sq": chess.square_name(pre)})
-                capt = any(after.is_capture(rr) for rr in replies)
-                if "ceasefire" in usable and capt and left() > 0.2:
-                    roots = [m for m in theirs if not after.is_capture(m)]
-                    if roots:
-                        eC, _ = self._after_roots(after, me, roots)
-                        worth(eC - eA, "ceasefire", {})
-                if "phalanx" in usable and capt and left() > 0.2:
-                    k = after.king(me)
-                    guard = {s2 for s2 in chess.SquareSet(chess.BB_KING_ATTACKS[k]) if after.piece_at(s2) and after.piece_at(s2).color == me
-                             and after.piece_at(s2).piece_type != chess.KING} if k is not None else set()
-                    # only the pieces that stood there before the bot's move are shielded (the page shields them now)
-                    guard = {s2 for s2 in guard if b.piece_at(s2) == after.piece_at(s2)}
-                    if any(rr.to_square in guard for rr in replies):
-                        roots = [m for m in theirs if m.to_square not in guard]
-                        if roots:
-                            eP, _ = self._after_roots(after, me, roots)
-                            worth(eP - eA, "phalanx", {})
-                if "blizzard" in usable:
-                    for centre in dict.fromkeys(rr.from_square for rr in replies):
-                        if left() < 0.25:
-                            break
-                        fz = self._area(after, b, centre, me)
-                        if fz:
-                            roots = [m for m in theirs if m.from_square not in fz]
-                            if roots:
-                                eZ, _ = self._after_roots(after, me, roots)
-                                worth(eZ - eA, "blizzard", {"sq": chess.square_name(centre)})
-            for c in [c for c in usable if c in BOARD_CARDS]:
-                for sel in self._sample(b, c, me)[:8]:
-                    if left() < 0.15:
-                        break
-                    res = apply(fen, c, "w" if me else "b", sel)
+            if "haste" in usable:
+                for v, m1, m2 in self._pairs(b, me, min(left() - 0.1, max(0.5, budget * 0.5))):
+                    worth(v - eA, "haste", {}, (m1, m2))
+            if any(c in usable for c in RULE_CARDS):
+                for v, c, sel, m in self._bound(b, me, [m for _, m in lines], usable, min(left() - 0.05, max(0.4, budget * 0.4))):
+                    worth(v - eA, c, sel, (m,))
+            board = [c for c in usable if c in BOARD_CARDS]
+            for k, c in enumerate(board):
+                share = left() / (len(board) - k)
+                if share < 0.05:
+                    break
+                tries = []
+                for sel in self._sample(b, c, me):
+                    res = apply(fen, c, col, sel)
                     if res.get("fen"):
-                        eB, _ = self.ev(chess.Board(res["fen"]), me, 0.05)
-                        worth(eB - e0, c, sel)
+                        tries.append((sel, chess.Board(res["fen"])))
+                for v, sel, _ in self._best(tries, me, share):
+                    worth(v - e0, c, sel)
         if not options:
             return {"card": None}
         options.sort(key=lambda o: -o[0])
         # use it or lose it: at full Tempo (the next +1 is wasted) or a full hand (the next draw is wasted) a smaller gain will do
         if energy >= 6 or len(hand) >= 5:
             thr = int(thr * 0.6)
-        good = [o for o in options if o[3] >= thr]
+        # two moves, or a piece anywhere: there will be a moment when that wins something, so it isn't spent on a trifle
+        need = lambda c: thr * ({"haste": 4.5, "blink": 2.4}.get(c, 1) if cost(c) > 1 else 1)
+        good = [o for o in options if o[3] >= need(o[1])]
         if save and good and good[0][3] < 90:
             # a small gain now, and a dearer card in hand that the next turn's Tempo pays for: keep the Tempo
             dear = [c for c in dict.fromkeys(hand) if c in CARDS and energy < cost(c) <= min(6, energy + 1)
@@ -539,7 +505,100 @@ class Brain:
             pick = random.choice(good) if random.random() < 0.6 else None
         if not pick:
             return {"card": None}
-        return {"card": pick[1], "sel": pick[2], "gain": pick[3]}
+        return {"card": pick[1], "sel": pick[2], "gain": pick[3], "plan": pick[4]}
+
+    def _lines(self, b: chess.Board, me: bool, n: int = 4) -> List[Tuple[int, chess.Move]]:
+        """This side's best few moves, [(centipawns for `me`, move)]."""
+        e = self._eng(b)
+        if e is None:
+            raise RuntimeError("no Stockfish")
+        info = e.analyse(b, chess.engine.Limit(time=0.12, nodes=40000), multipv=n)
+        info = info if isinstance(info, list) else [info]
+        out = [(max(-MATE, min(MATE, i["score"].pov(me).score(mate_score=MATE))), i["pv"][0]) for i in info if i.get("pv") and "score" in i]
+        return sorted(out, key=lambda x: -x[0])
+
+    def _best(self, tries: List[Tuple[object, chess.Board]], me: bool, secs: float, keep: int = 3) -> List[Tuple[int, object, Optional[chess.Move]]]:
+        """The best of these choices [(what, the board it leaves)] as (centipawns for `me`, what, the best move there), best first: a glance
+        at every one of them, then a longer look at the few that promise most. (Trying a handful at random found a good square only by luck.)"""
+        t0, seen = time.time(), []
+        for what, n in tries:
+            if time.time() - t0 > secs * 0.6 and seen:
+                break
+            seen.append((*self.ev(n, me, 0.03, nodes=GLANCE), what, n))
+        seen.sort(key=lambda x: -x[0])
+        out = []
+        for v, m, what, n in seen[:keep]:
+            if time.time() - t0 < secs:
+                v, m2 = self.ev(n, me, 0.06)
+                m = m2 or m
+            elif out:
+                break
+            out.append((v, what, m))
+        return sorted(out, key=lambda x: -x[0])
+
+    def _pairs(self, b: chess.Board, me: bool, secs: float) -> List[Tuple[int, chess.Move, chess.Move]]:
+        """Haste: the best pairs of moves in a row, as (centipawns for `me`, the first, the second). Every first move is tried, not only
+        the best single one: the move that prepares a capture is nothing much by itself. (A first move that gives check ends the turn.)"""
+        tries = []
+        for m in b.legal_moves:
+            n = b.copy(stack=False)
+            n.push(m)
+            f = None if n.is_check() else flip_turn(n.fen())
+            if f:
+                tries.append((m, chess.Board(f)))
+        tries.sort(key=lambda t: not b.is_capture(t[0]))                 # (if the time runs out, the captures have been seen)
+        return [(v, m1, m2) for v, m1, m2 in self._best(tries, me, secs, keep=4) if m2]
+
+    def _bound(self, b: chess.Board, me: bool, best: List[chess.Move], usable: List[str], secs: float) -> List[Tuple[int, str, dict, chess.Move]]:
+        """The cards that bind the other side's next move, each with the move it is played for: (centipawns for `me`, card, its square, move).
+        Besides the engine's best moves every capture is tried: a piece that is only defended once is free when its defender is frozen, when
+        the piece that takes it is shielded, or when nobody may take back."""
+        t0, name = time.time(), chess.square_name
+        worth = lambda s: VALUE.get(b.piece_type_at(s) or 0, 0)
+        takes = sorted((m for m in b.legal_moves if b.is_capture(m) and m not in best), key=lambda m: worth(m.from_square) - 10 * worth(m.to_square))
+        frost = set(targets(b.fen(), "frost", "w" if me else "b")["squares"]) if {"frost", "blizzard"} & set(usable) else set()
+        king = b.king(me)
+        guard = {s for s in chess.SquareSet(chess.BB_KING_ATTACKS[king]) if b.color_at(s) == me} if king is not None else set()
+        found: List[Tuple[int, str, dict, chess.Move, chess.Board, list]] = []
+        for m in best + takes[:8]:
+            if time.time() - t0 > secs * 0.65 and found:
+                break
+            n = b.copy(stack=False)
+            n.push(m)
+            theirs = list(n.legal_moves)
+            if not theirs:
+                continue
+            r = self.ev(n, me, 0.03, nodes=GLANCE)[1]                    # what they answer when nothing stops them
+            if r is None:
+                continue
+            ideas: List[Tuple[str, dict, list]] = []
+            there = r.from_square
+            if "frost" in usable and name(there) in frost:
+                ideas.append(("frost", {"sq": name(there)}, [x for x in theirs if x.from_square != there]))
+            if n.is_capture(r):
+                t = r.to_square
+                pre = m.from_square if t == m.to_square else t           # (the shield goes where its piece goes)
+                if "aegis" in usable and b.color_at(pre) == me and b.piece_type_at(pre) != chess.KING:
+                    ideas.append(("aegis", {"sq": name(pre)}, [x for x in theirs if not (x.to_square == t and n.is_capture(x))]))
+                if "ceasefire" in usable:
+                    ideas.append(("ceasefire", {}, [x for x in theirs if not n.is_capture(x)]))
+                held = {m.to_square if s == m.from_square else s for s in guard}
+                if "phalanx" in usable and t in held:
+                    ideas.append(("phalanx", {}, [x for x in theirs if not (x.to_square in held and n.is_capture(x))]))
+            if "blizzard" in usable and name(there) in frost:
+                spots = {s: self._area(n, b, s, me) for s in chess.SquareSet(chess.BB_KING_ATTACKS[there] | chess.BB_SQUARES[there])}
+                for s in sorted(spots, key=lambda s: (-sum(worth(q) for q in spots[s]), s))[:2]:
+                    ideas.append(("blizzard", {"sq": name(s)}, [x for x in theirs if x.from_square not in spots[s]]))
+            for c, sel, roots in ideas:
+                if roots:                                                # (a rule never leaves a side without a move)
+                    found.append((self.ev(n, me, 0.03, roots, GLANCE)[0], c, sel, m, n, roots))
+        out = []
+        for c in RULE_CARDS:
+            for v, _, sel, m, n, roots in sorted((f for f in found if f[1] == c), key=lambda f: -f[0])[:2]:
+                if time.time() - t0 < secs:
+                    v = self.ev(n, me, 0.06, roots)[0]
+                out.append((v, c, sel, m))
+        return out
 
     @staticmethod
     def _area(after: chess.Board, before: chess.Board, centre: int, me: bool) -> set:
@@ -557,45 +616,18 @@ class Brain:
                         out.add(s)
         return out
 
-    def _replies(self, after: chess.Board, me: bool, n: int = 3):
-        """(centipawns for `me`, the opponent's best few replies) after the bot's move."""
-        if after.is_game_over():
-            sc, _ = self.ev(after, me, 0.06)
-            return sc, []
-        e = self._eng(after)
-        info = e.analyse(after, chess.engine.Limit(time=0.09, nodes=30000), multipv=n)
-        info = info if isinstance(info, list) else [info]
-        sc = info[0]["score"].pov(me).score(mate_score=MATE) if info and "score" in info[0] else 0
-        out = [i["pv"][0] for i in info if i.get("pv")]
-        return max(-MATE, min(MATE, sc)), out
-
-    def _after_roots(self, after: chess.Board, me: bool, roots: List[chess.Move]):
-        return self.ev(after, me, 0.06, roots=roots)
-
     def _sample(self, b: chess.Board, card: str, me: bool) -> List[dict]:
-        fen = b.fen()
-        col = "w" if me else "b"
+        """Every way to play this board card now (at most 60, in no order)."""
+        fen, col = b.fen(), "w" if me else "b"
+        out: List[dict] = []
         if card == "rally":
-            return [{}]
-        if card in ("reinforce", "knighting", "sabotage", "banish", "ascend"):
-            sq = targets(fen, card, col)["squares"]
-            random.shuffle(sq)
-            return [{"sq": s} for s in sq]
-        if card == "swap":
-            firsts = targets(fen, "swap", col)["squares"]
-            random.shuffle(firsts)
-            out = []
-            for a in firsts[:4]:
-                for c in targets(fen, "swap", col, a)["squares"][:3]:
-                    out.append({"a": a, "b": c})
-            random.shuffle(out)
-            return out
-        if card == "blink":
-            out = []
-            for s in targets(fen, "blink", col)["squares"][:3]:
-                ds = targets(fen, "blink", col, s)["squares"]
-                random.shuffle(ds)
-                out += [{"from": s, "to": d} for d in ds[:3]]
-            random.shuffle(out)
-            return out
-        return []
+            out = [{}]
+        elif card == "swap":
+            pairs = {tuple(sorted((a, c))) for a in targets(fen, "swap", col)["squares"] for c in targets(fen, "swap", col, a)["squares"]}
+            out = [{"a": a, "b": c} for a, c in sorted(pairs)]
+        elif card == "blink":
+            out = [{"from": s, "to": d} for s in targets(fen, "blink", col)["squares"] for d in targets(fen, "blink", col, s)["squares"]]
+        elif card in ("reinforce", "knighting", "sabotage", "banish", "ascend"):
+            out = [{"sq": s} for s in targets(fen, card, col)["squares"]]
+        random.shuffle(out)
+        return out[:60]

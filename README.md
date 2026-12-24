@@ -693,8 +693,10 @@ with three cards and draw one every third turn, up to five. The bot plays cards 
 
 - **Draft**: before a game you pick each card of your hand from three (or deal the rest at random).
 - **Surge**: a capture or a check gives the side that made it a point of Tempo, so bold play pays for spells.
-- **Traps**: Counterspell and Mine are played face down. The bot's traps stay hidden (you see only how many it has
-  set); it hides its mines where your best move would land, and sets its Counterspell when you have Tempo to spare.
+- **Traps**: Counterspell and Mine are played face down. The bot hides its mines where your best move would land, and sets
+  its Counterspell when you have Tempo to spare.
+- **Face down**: you are told that the bot played a card, but not which one, nor how many traps it has set or how much Tempo it holds. You see what
+  changes on the board. After the game every card is turned up. Switch in Settings: *The bot's cards stay face down*.
 - **Arrows and mines**: Spyglass and Foresight count the mines you know of, your own and those Scry shows you. A move that would only
   blow up is no threat.
 
@@ -707,8 +709,8 @@ with three cards and draw one every third turn, up to five. The bot plays cards 
   dimmed, with a note of what the card did. A card duel left before its end is offered back when you open Tabula
   again, cards, Tempo and rules included.
 - **The bot's cards** (`POST /api/cards/bot`): it tries each card it can afford with a quick Stockfish search and
-  plays the one that gains it the most for its cost, if it gains enough. Stronger bots see more and waste less. It
-  plays its card, face down at first, then turned over in the middle of the board.
+  plays the one that gains it the most for its cost, if it gains enough. With Haste it looks for the best pair of moves and then plays exactly
+  those two. Stronger bots see more and waste less. Tests: `tests/test_card_bots.py`.
 - **Switches** (Settings, Spell Chess): the game in the menu, the draft, Surge, traps and Mirror in the deck, the
   bot playing cards, legendary cards in the deck,
   the starting hand (3 to 5) and Tempo (0 to 4), card animations, card sounds, and the card log in the Game panel.

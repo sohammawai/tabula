@@ -6,7 +6,8 @@
    rule cards (Frost lock, Aegis, Ceasefire) bind the opponent's next turn; Haste gives you a second move; Foresight
    and Spyglass show what the engine sees; Time warp takes back a move pair; Hourglass adds time.
    The rules of each card are checked on the server with python-chess (engine/cards.py), which also decides the
-   bot's cards with a quick Stockfish search. Settings, Spell cards has a switch for each part. */
+   bot's cards with a quick Stockfish search and says which moves it wants them for. The bot's cards stay face down:
+   you see that one was played and what it changed on the board. Settings, Spell cards has a switch for each part. */
 (() => {
   "use strict";
   const T = window.Tabula; if (!T) return;
@@ -78,19 +79,26 @@
   const PN = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
   const other = c => (c === "w" ? "b" : "w");
   const side = c => (c === "w" ? "White" : "Black");
+  const uci = m => m.from + m.to + (m.promotion || "");
 
   // ---------------------------------------------------------------- the state of one card game
-  let G = null;           // { token, you, me, foe, rules: [], played: {w, b}, turnNo, haste, log: [], timed, skill, name }
+  let G = null;           // { token, you, me, foe, rules: [], played: {w, b}, turnNo, haste, plan, log: [], timed, skill, name }
   const KEY = "tabula.cards.v1";
   const persist = () => { try { if (G) localStorage.setItem(KEY, JSON.stringify(G)); } catch (e) { /* storage */ } };
   // a card duel that is resumed after a reload gets its hands, Tempo and rules back (the game itself is kept by the app)
   T.ruleMakers.cards = token => {
     let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { saved = null; }
     if (!saved || saved.token !== token) return null;
-    G = saved; aim = null;
+    G = saved; aim = null; G.dark = G.dark || { w: 0, b: 0 }; G.guess = G.guess || { w: 2, b: 2 };
     setTimeout(() => { mount(); paint(); marks(); }, 0);
     return makeRules();
   };
+  // The bot's cards stay face down (Settings, Spell Chess): that one was played is seen, and what it changed on the board, but not which it was,
+  // nor how many traps lie or how much Tempo is left. When the game is over everything is turned up. The bot is told no more of yours:
+  // `dark` counts the cards of a side that changed nothing on the board (each may be a trap), `guess` is the Tempo one would expect it to have.
+  const veiled = c => !!(G && S.cardsHidden !== false && c !== G.you && !T.state().over);
+  const tempoOf = c => (S.cardsHidden === false ? (c === G.you ? G.me : G.foe).tempo : Math.round(G.guess[c]));
+  const guess = (c, d) => { if (G.guess) G.guess[c] = Math.max(0, Math.min(MAX_TEMPO, G.guess[c] + d)); };
   function deck(timed, legend, forBot) {
     const out = [];
     for (const [id, c] of Object.entries(CARD)) {
@@ -127,7 +135,7 @@
       pools: { you: mine, foe: theirs },
       me: { hand: [], tempo: Math.min(MAX_TEMPO, tempo0 + (+opts.extraTempo || 0)), turns: 0 },
       foe: { hand: [], tempo: tempo0, turns: 0 },
-      rules: [], played: { w: -1, b: -1 }, haste: null, log: [], turnNo: { w: 0, b: 0 },
+      rules: [], played: { w: -1, b: -1 }, haste: null, plan: null, log: [], turnNo: { w: 0, b: 0 }, dark: { w: 0, b: 0 }, guess: { w: tempo0, b: tempo0 }, notes: [],
       mines: [], counter: { w: false, b: false }, lastCard: { w: null, b: null },
       again, skill: Math.max(0.35, Math.min(1, ((T.botElo && T.botElo(L.name)) || +L.rating || 1800) / 2600)), name: L.name || "The bot",
       elo: (T.botElo && T.botElo(L.name)) || +L.rating || 1800,
@@ -218,7 +226,7 @@
     const P = c === G.you ? G.me : G.foe;
     G.turnNo[c]++;
     P.turns++;
-    if (!first) P.tempo = Math.min(MAX_TEMPO, P.tempo + 1);
+    if (!first) { P.tempo = Math.min(MAX_TEMPO, P.tempo + 1); guess(c, 1); }
     if (!first && G.ult && heroOf(c)) G.ult[c].charge = Math.min(ULT_AT, G.ult[c].charge + 1);
     const every = heroOf(c) === "sage" ? 2 : DRAW_EVERY;
     if (!first && P.turns % every === 0 && P.hand.length < MAX_HAND) {
@@ -246,7 +254,7 @@
       noTakeback: "Take-backs are a card in Spell Chess (Time warp)",
       noHint: "Hints are cards in Spell Chess (Foresight and Spyglass)",
       userGuard: (from, to) => (active() ? (casting ? "Wait a moment: your card is landing." : guardFor(youColor(), from, to)) : null),
-      botOnly: pos => (active() ? allowedFor(pos, other(youColor())) : null),
+      botOnly: pos => (active() ? planned(pos, other(youColor())) : null),
       afterMoveFen: mv => (active() ? afterMove(mv) : null),
       beforeBotMove: () => (active() ? botTurn() : null),
     };
@@ -254,9 +262,10 @@
   // the rules binding side c right now: frost and aegis and ceasefire played by the other side
   const binding = c => (G ? G.rules.filter(r => r.side === c) : []);
   function forbidden(c, mv) {
+    const by = name => (veiled(other(c)) ? "" : ` (${name})`);
     for (const r of binding(c)) {
-      if (r.kind === "frost" && mv.from === r.sq) return `The ${PN[mv.piece] || "piece"} on ${r.sq} is frozen this turn (Frost lock).`;
-      if (r.kind === "aegis" && mv.to === r.sq && (mv.flags.includes("c") || mv.flags.includes("e"))) return `The piece on ${r.sq} is shielded this turn (Aegis).`;
+      if (r.kind === "frost" && mv.from === r.sq) return `The ${PN[mv.piece] || "piece"} on ${r.sq} is frozen this turn${by("Frost lock")}.`;
+      if (r.kind === "aegis" && mv.to === r.sq && (mv.flags.includes("c") || mv.flags.includes("e"))) return `The piece on ${r.sq} is shielded this turn${by("Aegis")}.`;
       if (r.kind === "ceasefire" && (mv.flags.includes("c") || mv.flags.includes("e"))) return "Ceasefire: no captures this turn.";
     }
     return null;
@@ -266,19 +275,28 @@
     if (!binding(c).length || st.game.turn() !== c) return null;
     const all = st.game.moves({ verbose: true });
     if (!all.some(m => !forbidden(c, m))) return null;            // a rule never leaves a side without a move
-    const mv = all.find(m => m.from === from && m.to === to);
-    return mv ? forbidden(c, mv) : null;
+    const mv = all.find(m => m.from === from && m.to === to), why = mv ? forbidden(c, mv) : null;
+    const met = why && binding(c).find(r => r.kind === "aegis" && r.sq === to && !r.met);                    // (a shield you have run into is seen from now on)
+    if (met) { met.met = true; setTimeout(() => { marks(); persist(); }, 0); }
+    return why;
   }
   function allowedFor(pos, c) {
     if (!binding(c).length) return null;
     const all = pos.moves({ verbose: true });
     const ok = all.filter(m => !forbidden(c, m));
     if (!ok.length || ok.length === all.length) return null;
-    return ok.map(m => m.from + m.to + (m.promotion || ""));
+    return ok.map(uci);
+  }
+  // The moves the bot's card was chosen for: its engine has never heard of cards, so after a card it plays these (both of Haste's moves, or the
+  // capture that a frozen defender makes possible). When one of them can't be played any more the bot thinks for itself again.
+  function planned(pos, c) {
+    const ok = allowedFor(pos, c), u = G.plan && G.plan.side === c && G.plan.moves[0];
+    return u && pos.moves({ verbose: true }).some(m => uci(m) === u) && (!ok || ok.includes(u)) ? [u] : ok;
   }
   // after a move: rules spent, shields follow their piece, Haste's second move, the next turn's Tempo and cards
   function afterMove(mv) {
     const c = mv.color;
+    if (G.plan) G.plan = G.haste === c && G.plan.side === c && G.plan.moves.length > 1 && uci(mv) === G.plan.moves[0] ? { side: c, moves: G.plan.moves.slice(1) } : null;
     G.rules = G.rules.filter(r => r.side !== c);               // what bound this move is spent
     if (G.chain && G.played[c] !== G.turnNo[c] && !G.haste) G.chain[c] = 0;      // a turn without a card breaks the chain
     if (mv.captured && G.ult && heroOf(c)) G.ult[c].charge = Math.min(ULT_AT, G.ult[c].charge + 1);
@@ -286,6 +304,7 @@
     // Surge: a capture or a check gives the side that made it a point of Tempo
     if (S.cardsSurge !== false) {
       const P = c === G.you ? G.me : G.foe, gain = (mv.captured ? 1 : 0) + (/[+#]/.test(mv.san) ? 1 : 0);
+      guess(c, gain);
       if (gain && P.tempo < MAX_TEMPO) { P.tempo = Math.min(MAX_TEMPO, P.tempo + gain); if (c === G.you) { surgeNote(gain, mv); quest("surge5"); if (T.cardfx) T.cardfx.tempo("you"); setTimeout(() => tip("surge", "Surge: your capture or check just paid you a point of Tempo."), 300); } }
     }
     // a shield goes where its piece goes (the rook's too, in castling)
@@ -296,6 +315,7 @@
     const boom = tread(c);
     if (boom) {
       if (G.haste === c) G.haste = null;
+      G.plan = null;
       beginTurn(other(c));
       setTimeout(() => { paint(); marks(); persist(); }, 0);
       return boom;
@@ -307,12 +327,13 @@
       if (!g.in_check() && !g.game_over()) {
         const f = g.fen().split(" "); f[1] = c; f[3] = "-";
         const fen = f.join(" ");
-        next = { fen, note: `Haste: ${c === G.you ? "you move" : G.name + " moves"} again` };
+        next = { fen, note: veiled(c) ? `${G.name} moves again` : `Haste: ${c === G.you ? "you move" : G.name + " moves"} again` };
+        if (veiled(c)) { later(`Haste: ${G.name} moves again`); T.toast(`${G.name} moves a second time.`, 1600); }
         fx("haste2", null, c);
-        logIt(c, "haste", "moves again");
+        logIt(c, "haste", "moves again", "moves a second time");
       } else { T.toast("Haste fizzles: the first move gave check", 2000); }
     }
-    if (!next) beginTurn(other(c));
+    if (!next) { G.plan = null; beginTurn(other(c)); }
     setTimeout(() => { paint(); marks(); persist(); }, 0);
     return next;
   }
@@ -332,20 +353,20 @@
     const whose = c === G.you ? "your" : `${G.name}'s`, gone = [];
     for (const m of G.mines.filter(m => m.owner !== c && on(m)).sort((a, b) => (on(b).type === "k") - (on(a).type === "k"))) {
       const p = on(m), n = PN[p.type] || "piece";
-      G.mines.splice(G.mines.indexOf(m), 1);
-      if (p.type === "k") { logIt(m.owner, "mine", `the king stepped on the mine on ${m.sq} and kicked it away`); continue; }
+      G.mines.splice(G.mines.indexOf(m), 1); G.dark[m.owner] = Math.max(0, G.dark[m.owner] - 1);
+      if (p.type === "k") { logIt(m.owner, "mine", `the king stepped on the mine on ${m.sq} and kicked it away`, true); continue; }
       if (G.rules.some(r => r.kind === "aegis" && r.owner === c && r.sq === m.sq)) {
         fx("mine", m.sq, m.owner); sfx("sabotage"); setTimeout(() => fx("aegis", m.sq, c), 160);
-        logIt(m.owner, "mine", `goes off under the ${n} on ${m.sq}, but the shield holds`);
+        logIt(m.owner, "mine", `goes off under the ${n} on ${m.sq}, but the shield holds`, true);
         T.toast(`Mine on ${m.sq}: the shield saves ${whose} ${n}`, 2400);
         continue;
       }
       g.remove(m.sq);
-      if (inCheck(c) || (byCard && inCheck(other(c)))) { g.put(p, m.sq); logIt(m.owner, "mine", `the mine on ${m.sq} doesn't go off: the ${n} covers a king`); continue; }
+      if (inCheck(c) || (byCard && inCheck(other(c)))) { g.put(p, m.sq); logIt(m.owner, "mine", `the mine on ${m.sq} doesn't go off: the ${n} covers a king`, true); continue; }
       G.rules = G.rules.filter(r => r.sq !== m.sq);
       fx("mine", m.sq, m.owner); sfx("sabotage");
       if (m.owner !== G.you && !gone.length) setTimeout(() => taunt("mine", m.owner), 400);
-      logIt(m.owner, "mine", `destroys the ${n} that landed on ${m.sq}`);
+      logIt(m.owner, "mine", `destroys the ${n} that landed on ${m.sq}`, true);
       gone.push(`Mine on ${m.sq}: ${whose} ${n} is destroyed`);
     }
     if (!gone.length) return null;
@@ -468,11 +489,12 @@
   }
   // the other side's Counterspell goes off: the card does nothing
   function fizzle(id, c) {
-    G.counter[other(c)] = false;
+    G.counter[other(c)] = false; G.dark[other(c)] = Math.max(0, G.dark[other(c)] - 1);
     G.lastCard[c] = id;
     sfx("counter");
-    logIt(other(c), "counter", `cancels ${c === G.you ? "your" : G.name + "'s"} ${CARD[id].name}`);
-    T.toast(`Counterspell! ${c === G.you ? "Your" : G.name + "'s"} ${CARD[id].name} fizzles.`, 2600);
+    const what = veiled(c) ? "card" : CARD[id].name;
+    logIt(other(c), "counter", `cancels ${c === G.you ? "your" : G.name + "'s"} ${what}`, true);
+    T.toast(`Counterspell! ${c === G.you ? "Your" : G.name + "'s"} ${what} fizzles.`, 2600);
     if (c === G.you) taunt("countered", other(c));
   }
   // the squares a card lands on (where its light flies)
@@ -483,7 +505,7 @@
     return out.length ? out : null;
   }
   function spend(P, i, id, c) {
-    P.tempo -= costOf(id, c);
+    P.tempo -= costOf(id, c); guess(c, -2.5);                       // (a card costs about that much)
     P.hand.splice(i, 1);
     G.played[c] = G.turnNo[c];
     if (c === G.you) { quest("cards6"); if (CARD[id].rarity === "legendary") quest("legend"); if (CARD[id].trap) quest("traps2"); }
@@ -498,16 +520,31 @@
   }
 
   // ---------------------------------------------------------------- what each card does
+  const QUIET = ["counter", "mine", "channel", "recall", "scry", "foresight", "spyglass", "aegis", "phalanx"];       // nothing on the board changes
+  const OPEN = ["frost", "blizzard", "ceasefire", "silence"];                                                       // they bind the other side, which has to know
+  // What you can see of the bot's card, in words. (Its name comes when the game is over.)
+  function seenOf(id, sel, c) {
+    const g = T.state().game, one = sq => `${pieceAt(sq).replace(/^the /, "Your ")} ${sq} can't move this turn.`;
+    if (id === "frost") return one(sel.sq);
+    if (id === "blizzard") { const n = areaOf(g, sel.sq, other(c)).length; return n === 1 ? one(areaOf(g, sel.sq, other(c))[0]) : `${n} of your pieces can't move this turn.`; }
+    if (id === "ceasefire") return "You can't capture this turn.";
+    if (id === "silence") return "You can't play a card next turn.";
+    if (id === "siphon") return "Some of your Tempo is gone.";
+    if (id === "hourglass") return "More time on its clock.";
+    const sqs = BOARD_CARDS.includes(id) && targetsOf(id, sel, c);
+    return sqs && sqs.length ? `Look at ${sqs.slice(0, 4).join(", ")}${sqs.length > 4 ? " and more" : ""}.` : "Nothing on the board has changed.";
+  }
   async function effect(id, sel, c, fen, note, look) {
-    const who = c === G.you ? "You" : G.name;
+    const who = c === G.you ? "You" : G.name, dim = veiled(c);
     if (id !== "counter" && id !== "mine") G.lastCard[c] = id;
+    if (QUIET.includes(id)) G.dark[c]++;
     switch (id) {
-      case "counter": G.counter[c] = true; fx("counter", null, c); logIt(c, id, c === G.you ? "is set, face down" : "sets a card face down"); break;
+      case "counter": G.counter[c] = true; if (!dim) fx("counter", null, c); logIt(c, id, c === G.you ? "is set, face down" : "sets a card face down"); break;
       case "mine": G.mines.push({ sq: sel.sq, owner: c }); if (c === G.you) fx("mine", sel.sq, c); logIt(c, id, c === G.you ? `is hidden on ${sel.sq}` : "is hidden somewhere on the board"); break;
       case "frost": G.rules.push({ kind: "frost", sq: sel.sq, side: other(c), owner: c }); fx("frost", sel.sq, c); if (c === G.you) quest("freeze4"); logIt(c, id, `freezes ${pieceAt(sel.sq)} ${sel.sq}`); break;
-      case "aegis": G.rules.push({ kind: "aegis", sq: sel.sq, side: other(c), owner: c }); fx("aegis", sel.sq, c); logIt(c, id, `shields ${pieceAt(sel.sq)} ${sel.sq}`); break;
+      case "aegis": G.rules.push({ kind: "aegis", sq: sel.sq, side: other(c), owner: c }); if (!dim) fx("aegis", sel.sq, c); logIt(c, id, `shields ${pieceAt(sel.sq)} ${sel.sq}`); break;
       case "ceasefire": G.rules.push({ kind: "ceasefire", side: other(c), owner: c }); fx("ceasefire", null, c); logIt(c, id, `${side(other(c))} can't capture next turn`); break;
-      case "haste": G.haste = c; fx("haste", null, c); logIt(c, id, "will move twice"); break;
+      case "haste": G.haste = c; if (!dim) fx("haste", null, c); logIt(c, id, "will move twice"); break;
       case "hourglass": T.addClock(c, 30000); fx("hourglass", null, c); logIt(c, id, "+30 seconds"); break;
       case "timewarp": G.rules = []; G.haste = null; fx("timewarp", null, c); logIt(c, id, "takes back a move pair"); T.forceTakeback(); break;
       case "foresight": case "spyglass": await foresee(id === "spyglass", look); logIt(c, id, id === "spyglass" ? "looks at the threat" : "looks at the best move"); break;
@@ -515,19 +552,20 @@
         const P = c === G.you ? G.me : G.foe, Q = c === G.you ? G.foe : G.me, n = Math.min(2, Q.tempo);
         Q.tempo -= n; P.tempo = Math.min(MAX_TEMPO, P.tempo + n); fx("siphon", null, c); logIt(c, id, `takes ${n} Tempo`); break;
       }
-      case "scry": G.scry = { by: c, turn: G.turnNo[c] }; fx("scry", null, c); logIt(c, id, c === G.you ? "sees their hand and traps" : "sees your hand"); break;
+      case "scry": G.scry = { by: c, turn: G.turnNo[c] }; if (!dim) fx("scry", null, c); logIt(c, id, c === G.you ? "sees their hand and traps" : "sees your hand"); break;
       case "silence": G.rules.push({ kind: "silence", side: other(c), owner: c }); fx("silence", null, c); logIt(c, id, `${c === G.you ? G.name : "you"} can't play a card next turn`); break;
-      case "channel": { const P = c === G.you ? G.me : G.foe; P.tempo = Math.min(MAX_TEMPO, P.tempo + 2); fx("channel", null, c); logIt(c, id, "+2 Tempo"); break; }
+      case "channel": { const P = c === G.you ? G.me : G.foe; P.tempo = Math.min(MAX_TEMPO, P.tempo + 2); if (!dim) fx("channel", null, c); logIt(c, id, "+2 Tempo"); break; }
       case "recall": {
         const P = c === G.you ? G.me : G.foe; let n = 0;
         while (n < 2 && P.hand.length < MAX_HAND) { P.hand.push(drawFor(c)); n++; }
         if (c === G.you) { fresh = P.hand[P.hand.length - 1]; setTimeout(() => { fresh = null; paint(); }, 900); }
-        fx("recall", null, c); logIt(c, id, `draws ${n} card${n === 1 ? "" : "s"}`); break;
+        if (!dim) fx("recall", null, c);
+        logIt(c, id, `draws ${n} card${n === 1 ? "" : "s"}`); break;
       }
       case "phalanx": {
         const sqs = guardsOf(T.state().game, c);
         sqs.forEach(sq => G.rules.push({ kind: "aegis", sq, side: other(c), owner: c }));
-        fx("phalanx", { squares: sqs }, c);
+        if (!dim) fx("phalanx", { squares: sqs }, c);
         logIt(c, id, sqs.length ? `shields ${sqs.length} piece${sqs.length > 1 ? "s" : ""} around the king` : "finds no piece next to the king"); break;
       }
       case "blizzard": {
@@ -539,16 +577,20 @@
       }
       default:
         if (fen) {
+          const full = `${who === "You" ? "Your" : G.name + "'s"} ${CARD[id].name}: ${note.replace(/^[^:]+:\s*/, "")}`;
           fx(id, sel, c);
           logIt(c, id, note.replace(/^[^:]+:\s*/, ""));
           await wait(S.cardsAnim === false ? 0 : 160);
-          T.rebase(fen, `${who === "You" ? "Your" : G.name + "'s"} ${CARD[id].name}: ${note.replace(/^[^:]+:\s*/, "")}`);
+          if (dim) later(full);
+          T.rebase(fen, dim ? `${G.name} played a card. ${seenOf(id, sel, c)}` : full);
           G.rules = G.rules.filter(r => !r.sq || T.state().game.get(r.sq));          // (nothing is frozen or shielded where nothing stands)
           await landed(c);
         }
     }
     T.sound(id === "sabotage" ? "capture" : "notify");
   }
+  // what the stretch of the game that ends now is to say when the cards are turned up
+  function later(note) { (G.notes = G.notes || []).push({ k: T.segments().length, note }); }
   // the squares around a king, and a 3x3 area
   const around = sq => { const f = sq.charCodeAt(0) - 97, r = +sq[1], out = [];
     for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++) { const ff = f + df, rr = r + dr; if (ff >= 0 && ff < 8 && rr >= 1 && rr <= 8) out.push(String.fromCharCode(97 + ff) + rr); }
@@ -565,9 +607,10 @@
     return out;
   }
   const pieceAt = sq => { const p = T.state().game.get(sq); return p ? `the ${PN[p.type]} on` : "the piece on"; };
-  function logIt(c, id, what) {
+  // `open`: true when both sides have seen it, or what can be said of it while the card is face down
+  function logIt(c, id, what, open) {
     if (!G) return;
-    G.log.push({ c, id, what, ply: plyNow() });
+    G.log.push({ c, id, what, open, ply: plyNow() });
     G.log = G.log.slice(-40);
   }
 
@@ -682,9 +725,9 @@
     const h = heroOf(c);
     if (h === "ironclad") {
       if (G.haste) return false;
-      const r = await api("/api/cards/bot", { fen, hand: ["haste"], energy: 9, skill: 1, costs: { haste: 0 }, thr: 40 });
-      if (!r || r.card !== "haste") return false;
-      await castUlt(c, {}); return true;
+      const r = await api("/api/cards/bot", { fen, hand: ["haste"], energy: 9, skill: 1, costs: { haste: 0 }, thr: 120 });
+      if (!r || r.card !== "haste" || !active() || T.state().game.fen() !== fen) return false;
+      await castUlt(c, {}); plan(c, r); return true;
     }
     if (h === "wintermere") {
       const r = await api("/api/cards/bot", { fen, hand: ["frost"], energy: 9, skill: 1, costs: { frost: 0 }, thr: 35 });
@@ -823,9 +866,10 @@
     // the cards the engine does not weigh: a trap, a copy, Tempo, by a few rules of its own
     if ((!r || !r.card) && active()) r = await botTrick(hand, fen0, c) || r;
     // bait: you may have a Counterspell set, so a dear card waits and a cheap one goes first
-    const yourTraps = (G.counter[other(c)] ? 1 : 0) + G.mines.filter(m => m.owner !== c).length;
-    if (r && r.card && lvl !== "casual" && yourTraps && costOf(r.card, c) >= 3 && Math.random() < 0.6) {
-      const cheap = hand.find(id => costOf(id, c) <= 1 && !CARD[id].trap && (id !== "hourglass" || ck.on) && (id !== "siphon" || G.me.tempo > 0) && id !== "mirror" && id !== "recall");
+    // (it knows no more than you do of its traps: every card of yours that changed nothing on the board may have been one)
+    const doubt = S.cardsHidden === false ? (G.counter[other(c)] ? 0.6 : 0) : Math.min(0.5, 0.18 * G.dark[other(c)]);
+    if (r && r.card && lvl !== "casual" && doubt && costOf(r.card, c) >= 3 && (r.gain || 0) < 400 && Math.random() < doubt) {
+      const cheap = hand.find(id => costOf(id, c) <= 1 && !CARD[id].trap && !CARD[id].need && (id !== "hourglass" || ck.on) && (id !== "siphon" || G.me.tempo > 0) && id !== "mirror" && id !== "recall");
       if (cheap) r = { card: cheap };
     }
     thinking(false);
@@ -842,39 +886,52 @@
     spend(G.foe, i, r.card, c);
     paint();
     if (performance.now() - t0 < 250) await wait(250);
-    if (countered) { await reveal(r.card, $("#playerTop .foecards"), false, { countered: true }); fizzle(r.card, c); paint(); marks(); persist(); return; }
+    const dim = veiled(c);
+    if (countered) { await reveal(r.card, $("#playerTop .foecards"), false, { countered: true, dim }); fizzle(r.card, c); paint(); marks(); persist(); return; }
+    // face down: the same for every card, so that a trap looks like any other
+    if (dim) {
+      const say = seenOf(as, r.sel || {}, c);
+      if (Math.random() < 0.35) taunt("cast", c);
+      await reveal(as, $("#playerTop .foecards"), false, { dim, targets: BOARD_CARDS.includes(as) || OPEN.includes(as) ? targetsOf(as, r.sel || {}, c) : null });
+      if (!active() || T.state().game.fen() !== fen0) { paint(); return; }
+      if (r.card === "mirror") logIt(c, "mirror", `copies ${CARD[as].name}`, "played a card");
+      await effect(as, r.sel || {}, c, fen, note); plan(c, r);
+      T.toast(`${G.name} played a card. ${say}`, 3000);
+      tip("veil", "The bot's cards stay face down: you see that one was played and what it changed on the board. A card that changes nothing may be a trap: a Mine on some square, or a Counterspell waiting for your next card.");
+      paint(); marks(); persist(); return;
+    }
     // a mine or a Counterspell is played face down: you see that a trap was set, not what or where
     if (CARD[r.card].trap) { sfx("flip"); T.toast(`${G.name} sets a trap, face down.`, 2200); tip("trap", "A trap is set: a Counterspell (your next card fizzles) or a Mine on some square. Careful where you step."); await effect(r.card, r.sel || {}, c, null, ""); paint(); marks(); persist(); return; }
     if (Math.random() < 0.35) taunt("cast", c);
     await reveal(r.card, $("#playerTop .foecards"), false, { targets: r.card === "mirror" ? null : targetsOf(as, r.sel || {}, c) });
     if (!active() || T.state().game.fen() !== fen0) { paint(); return; }
     if (r.card === "mirror") { logIt(c, "mirror", `copies ${CARD[as].name}`); await reveal(as, null, false, { targets: targetsOf(as, r.sel || {}, c) }); }
-    await effect(as, r.sel || {}, c, fen, note);
+    await effect(as, r.sel || {}, c, fen, note); plan(c, r);
     paint(); marks(); persist();
   }
+  // the moves its card was chosen for (engine/cards.py, decide)
+  function plan(c, r) { if (active() && T.state().game.turn() === c && r.plan && r.plan.length) { G.plan = { side: c, moves: r.plan.slice() }; persist(); } }
   async function botTrick(hand, fen, c) {
-    const you = other(c), lvl = S.cardsBotSkill || "clever", sk = lvl === "ruthless" ? 1 : lvl === "casual" ? G.skill * 0.55 : G.skill;
+    const you = other(c), yours = tempoOf(you), lvl = S.cardsBotSkill || "clever", sk = lvl === "ruthless" ? 1 : lvl === "casual" ? G.skill * 0.55 : G.skill;
     // Channel: Tempo now for a dearer card it holds
     if (hand.includes("channel") && G.foe.hand.some(id => id !== "channel" && costOf(id, c) > G.foe.tempo && costOf(id, c) <= G.foe.tempo + 2) && Math.random() < 0.5 + sk * 0.4)
       return { card: "channel" };
     // Siphon: take your Tempo when you have built some up
-    if (hand.includes("siphon") && (G.me.tempo >= 4 || (G.me.tempo >= 3 && G.foe.hand.some(id => costOf(id, c) > G.foe.tempo))) && Math.random() < 0.35 + sk * 0.45) return { card: "siphon" };
+    if (hand.includes("siphon") && G.me.tempo > 0 && (yours >= 4 || (yours >= 3 && G.foe.hand.some(id => costOf(id, c) > G.foe.tempo))) && Math.random() < 0.35 + sk * 0.45) return { card: "siphon" };
     // Silence: you have the Tempo and the cards for something big next turn
-    if (hand.includes("silence") && !silenced(you) && G.me.tempo >= 3 && G.me.hand.length >= 2 && Math.random() < 0.35 + sk * 0.45) return { card: "silence" };
+    if (hand.includes("silence") && !silenced(you) && yours >= 3 && G.me.hand.length >= 2 && Math.random() < 0.35 + sk * 0.45) return { card: "silence" };
     // Mirror: copy your last card, letting the engine choose where (for a card with a target)
     const lastC = G.lastCard[you];
     if (hand.includes("mirror") && lastC && CARD[lastC] && !["mirror", "timewarp", "foresight", "spyglass", "scry"].includes(lastC) && (lastC !== "hourglass" || T.clocks().on)) {
       if (SERVER_CARDS.includes(lastC)) {
         const mr = await api("/api/cards/bot", { fen, hand: [lastC], energy: 9, skill: 1, costs: { [lastC]: 0 }, thr: 30 });
-        if (mr && mr.card === lastC) return { card: "mirror", as: lastC, sel: mr.sel };
+        if (mr && mr.card === lastC) return { card: "mirror", as: lastC, sel: mr.sel, plan: mr.plan, gain: mr.gain };
       } else if (Math.random() < 0.5 + sk * 0.3 && (lastC !== "siphon" || G.me.tempo > 0) && (lastC !== "recall" || G.foe.hand.length < MAX_HAND - 1)) return { card: "mirror", as: lastC };
     }
     // Recall: when its hand runs low
     if (hand.includes("recall") && G.foe.hand.length <= 2 && Math.random() < 0.5 + sk * 0.4) return { card: "recall" };
     // Counterspell: when you have the Tempo for a strong card and the cards to play it
-    if (hand.includes("counter") && !G.counter[c] && G.me.tempo >= 3 && G.me.hand.length >= 2 && Math.random() < 0.3 + sk * 0.45) return { card: "counter" };
-    // Counterspell: when you have the Tempo and the cards to hurt it
-    // Mirror: your last card, if it needs no target and is worth copying
+    if (hand.includes("counter") && !G.counter[c] && yours >= 3 && G.me.hand.length >= 2 && Math.random() < 0.3 + sk * 0.45) return { card: "counter" };
     // Mine: on the square where your best move would land (it asks the engine what you are threatening)
     if (hand.includes("mine") && G.mines.filter(m => m.owner === c).length < MAX_MINES && Math.random() < 0.3 + sk * 0.5) {
       const p = await api("/api/cards/peek", { fen, threat: true });
@@ -990,22 +1047,25 @@
       : aim.area ? `${CARD[aim.id].name}: pick the centre of the 3×3 area. Esc cancels.` : aim.step === 2 ? "Now choose where. Esc cancels." : `${CARD[aim.id].name}: choose on the board. Esc cancels.`)
       : !mine ? "" : !canPlayNow(c) ? "Card played: now your move" : "";
     const traps = G.mines.filter(m => m.owner !== c).length + (G.counter[other(c)] ? 1 : 0), mineSet = G.counter[c];
-    const fh = heroOf(other(c)), fu = fh && G.ult[other(c)];
+    const fh = heroOf(other(c)), fu = fh && G.ult[other(c)], dim = veiled(other(c)) && !scrying(c);
     foe.innerHTML = (fh ? `<span class="fc-hero${fu.used ? " used" : fu.charge >= ULT_AT ? " ready" : ""}" style="--hc:${HEROES[fh].color};--p:${(Math.min(ULT_AT, fu.charge) / ULT_AT).toFixed(3)}" title="${esc(`${G.name}'s hero: ${HEROES[fh].name}, ${HEROES[fh].title}. Passive: ${HEROES[fh].passive} Ultimate, ${HEROES[fh].ult}: ${HEROES[fh].ultText} ${fu.used ? "(spent)" : `Charge ${fu.charge}/${ULT_AT}.`}`)}"><svg viewBox="0 0 24 24">${HEROES[fh].art}</svg></span>` : "") +
       (scrying(c) ? `<span class="fc-faces" title="Scry: their cards">${G.foe.hand.map(id => `<i style="--el:${EL[id] || "#cfe0ff"}" title="${esc(CARD[id].name)}"><svg viewBox="0 0 24 24">${ICON[id]}</svg></i>`).join("")}</span>`
         : `<span class="fc-backs">${G.foe.hand.map((_, k) => `<i style="--k:${k}"></i>`).join("")}</span>`) +
-      `<span class="fc-tempo" title="Their Tempo">${orbs(G.foe.tempo)}</span>` +
-      (traps ? `<span class="fc-traps" title="Traps they have set, face down: a mine somewhere, or a Counterspell">${scrying(c) ? [G.counter[other(c)] ? "Counterspell" : "", G.mines.filter(m => m.owner !== c).length ? `${G.mines.filter(m => m.owner !== c).length} mine${G.mines.filter(m => m.owner !== c).length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") : `${traps} trap${traps > 1 ? "s" : ""}`}</span>` : "") +
+      (dim ? `<span class="fc-veil" title="Which cards ${esc(G.name)} plays, its Tempo and its traps are hidden until the game is over">Hidden</span>` : `<span class="fc-tempo" title="Their Tempo">${orbs(G.foe.tempo)}</span>`) +
+      (traps && !dim ? `<span class="fc-traps" title="Traps they have set, face down: a mine somewhere, or a Counterspell">${scrying(c) ? [G.counter[other(c)] ? "Counterspell" : "", G.mines.filter(m => m.owner !== c).length ? `${G.mines.filter(m => m.owner !== c).length} mine${G.mines.filter(m => m.owner !== c).length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") : `${traps} trap${traps > 1 ? "s" : ""}`}</span>` : "") +
       (silenced(other(c)) ? `<span class="fc-silent">Silenced</span>` : "");
     tray.classList.toggle("countered", !!mineSet);
     if (lg && S.cardsLog !== false) {
       const rows = G.log.slice(-6).reverse().map(l => {
         const u = String(l.id).startsWith("ult:") && HEROES[l.id.slice(4)];
+        if (!u && l.open !== true && veiled(l.c)) return `<li class="foe veil"><svg viewBox="0 0 24 24">${BLANK}</svg><span><b>${esc(G.name)}</b> ${esc(l.open || "played a card")}</span></li>`;
         return `<li class="${l.c === c ? "you" : "foe"}${u ? " ult" : ""}"><svg viewBox="0 0 24 24">${u ? u.art : ICON[l.id]}</svg><span><b>${l.c === c ? "You" : esc(G.name)}</b> · ${esc(u ? u.ult : CARD[l.id].name)}: ${esc(l.what)}</span></li>`;
       }).join("");
-      lg.innerHTML = `<div class="cl-head"><b>Spell cards</b><span>${G.foe.hand.length} in their hand · ${G.foe.tempo} Tempo</span></div>${rows ? `<ul>${rows}</ul>` : `<p>No card played yet.</p>`}`;
+      lg.innerHTML = `<div class="cl-head"><b>Spell cards</b><span>${G.foe.hand.length} in their hand${dim ? "" : ` · ${G.foe.tempo} Tempo`}</span></div>${rows ? `<ul>${rows}</ul>` : `<p>No card played yet.</p>`}`;
     }
   }
+
+  const BLANK = '<rect x="6" y="3.5" width="12" height="17" rx="2.5"/><path d="m12 8 3 4-3 4-3-4z"/>';      // a card, face down
 
   // ---------------------------------------------------------------- on the board: targets and markers
   function layer(id, cls) {
@@ -1026,10 +1086,10 @@
   function marks() {
     const el = layer("cardMarks", "cardmarks"); if (!el) return;
     if (!active()) { el.innerHTML = ""; return; }
-    el.innerHTML = G.rules.map(r => r.kind === "frost" ? `<i class="cm-frost" style="${at(r.sq)}"><svg viewBox="0 0 24 24">${ICON.frost}</svg></i>`
+    el.innerHTML = G.rules.filter(r => r.kind !== "aegis" || r.met || !veiled(r.owner)).map(r => r.kind === "frost" ? `<i class="cm-frost" style="${at(r.sq)}"><svg viewBox="0 0 24 24">${ICON.frost}</svg></i>`
       : r.kind === "aegis" ? `<i class="cm-aegis" style="${at(r.sq)}"><svg viewBox="0 0 24 24">${ICON.aegis}</svg></i>` : "").join("") +
       (G.rules.some(r => r.kind === "ceasefire") ? `<i class="cm-cease ${G.rules.find(r => r.kind === "ceasefire").side === youColor() ? "you" : "foe"}"><svg viewBox="0 0 24 24">${ICON.ceasefire}</svg>Ceasefire</i>` : "") +
-      (G.haste ? `<i class="cm-haste"><svg viewBox="0 0 24 24">${ICON.haste}</svg>Haste</i>` : "") +
+      (G.haste && !veiled(G.haste) ? `<i class="cm-haste"><svg viewBox="0 0 24 24">${ICON.haste}</svg>Haste</i>` : "") +
       (silenced(youColor()) ? `<i class="cm-cease foe"><svg viewBox="0 0 24 24">${ICON.silence}</svg>Silenced</i>` : "") +
       (scrying(youColor()) ? G.mines.filter(m => m.owner !== youColor()).map(m => `<i class="cm-mine foe" style="${at(m.sq)}" title="Their mine (Scry)"><svg viewBox="0 0 24 24">${ICON.mine}</svg></i>`).join("") : "") +
       (G.mines || []).filter(m => m.owner === youColor()).map(m => `<i class="cm-mine" style="${at(m.sq)}" title="Your mine"><svg viewBox="0 0 24 24">${ICON.mine}</svg></i>`).join("");
@@ -1042,17 +1102,17 @@
   // The cast: the card flies in, turns its face (theirs), light runs across it, and it dissolves into light that flies
   // to the squares it acts on. A Counterspell shatters it instead. Returns where it was shown.
   async function reveal(id, fromEl, yours, o = {}) {
-    const card = CARD[id], col = EL[id] || "#cfe0ff";
+    const card = o.dim ? { name: "a card", rarity: "common" } : CARD[id], col = o.dim ? "#C6D4FF" : EL[id] || "#cfe0ff";      // (dim: it stays face down)
     const lv = T.cardfx ? T.cardfx.level() : S.cardsAnim === false || matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "full";
     sfx("whoosh");
-    if (lv === "off") { T.toast(`${yours ? "You play" : G.name + " plays"} ${card.name}`, 1800); sfx(id); return null; }
+    if (lv === "off") { if (!o.dim) { T.toast(`${yours ? "You play" : G.name + " plays"} ${card.name}`, 1800); sfx(id); } return null; }
     const b = T.boardEl().getBoundingClientRect();
     const el = document.createElement("div");
     el.className = `cardreveal r-${card.rarity}${yours ? " yours" : " foe"}`;
     el.style.setProperty("--el", col);
     el.innerHTML = `<div class="cr-aura"></div>${card.rarity === "legendary" ? '<div class="cr-rays"></div>' : ""}` +
-      `<div class="cr-flip${yours ? "" : " down"}"><div class="cr-back"></div><div class="cr-face">${cardHTML(id, " big")}<i class="cr-glare"></i></div></div>` +
-      `<div class="cr-who">${yours ? "You cast" : esc(G.name) + " casts"} <b>${esc(card.name)}</b></div>`;
+      `<div class="cr-flip${yours ? "" : " down"}"><div class="cr-back"></div><div class="cr-face">${o.dim ? "" : cardHTML(id, " big")}<i class="cr-glare"></i></div></div>` +
+      `<div class="cr-who">${o.dim ? `${esc(G.name)} plays <b>a card</b>` : `${yours ? "You cast" : esc(G.name) + " casts"} <b>${esc(card.name)}</b>`}</div>`;
     document.body.appendChild(el);
     const w = Math.min(236, b.width * 0.38), h = w * 1.4;
     const cx = b.left + b.width / 2 - w / 2, cy = b.top + b.height / 2 - h / 2;
@@ -1064,12 +1124,12 @@
       { transform: `translate(${(dx * 0.12).toFixed(1)}px,${(dy * 0.12 - 16).toFixed(1)}px) scale(1.07) rotate(${yours ? 2 : -2}deg)`, opacity: 1, offset: 0.72 },
       { transform: "none", opacity: 1 }], { duration: yours ? 340 : 470, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" });
     await fly.finished.catch(() => {});
-    if (!yours) { el.querySelector(".cr-flip").classList.remove("down"); sfx("flip"); await wait(330); }
+    if (o.dim) sfx("flip"); else if (!yours) { el.querySelector(".cr-flip").classList.remove("down"); sfx("flip"); await wait(330); }
     const face = el.querySelector(".cr-face"), rect = face.getBoundingClientRect();
     el.classList.add("lit");
     if (T.cardfx) T.cardfx.reveal(rect, col, card.rarity);
-    sfx(id);
-    await wait(yours ? 230 : 720);
+    if (!o.dim) sfx(id);
+    await wait(yours ? 230 : o.dim ? 520 : 720);
     if (o.countered) {
       if (T.cardfx) T.cardfx.play("counter", null, yours ? "you" : "foe", { at: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } });
       el.classList.add("shatter");
@@ -1147,6 +1207,11 @@
   // ---------------------------------------------------------------- the app's events
   T.on("game", () => { cancelAim(); setTimeout(() => { paint(); marks(); }, 0); });
   T.on("gameover", info => {
+    if (G && G.notes && G.notes.length && info && info.meta && info.meta.ext && info.meta.ext.cards === G.token) {
+      const segs = T.segments(); for (const n of G.notes) if (segs[n.k]) segs[n.k].note = n.note;
+      G.notes = [];
+    }
+    setTimeout(marks, 0);
     cancelAim(); setTimeout(paint, 0);
     const ext = info && info.meta && info.meta.ext;
     // shards for your collection: every card game pays, a win the most
@@ -1197,20 +1262,21 @@
         <ul><li>You start with 2 Tempo (Settings, Spell Chess changes it).</li><li>At the start of each of your turns you gain 1, up to 6 at most.</li>
         <li><b>Surge</b>: each capture or check you make gives 1 more.</li><li><b>Chain</b>: play a card on three turns in a row and gain 1 more.</li>
         <li>Unspent Tempo is kept, so you can save for a dear card: Sabotage costs 5.</li></ul>
-        <p>The bot's Tempo is shown as dots by its name, beside its face-down cards. Both sides follow the same rules.</p></section>
+        <p>${S.cardsHidden === false ? "The bot's Tempo is shown as dots by its name, beside its face-down cards. Both sides follow the same rules." : "The bot follows the same rules. You see how many cards it holds, but its Tempo is hidden."}</p></section>
+      ${S.cardsHidden === false ? "" : `<section><h4>What you see of the bot's cards</h4><p>When the bot plays a card, you see that it did and what it changed on the board, never which card it was. A card that changes nothing may be a trap, a shield or a second move to come: think about why it was played now. When the game is over, every card is turned up in the card log. (Settings, Spell Chess, "The bot's cards stay face down".)</p></section>`}
       <section><h4>A turn, step by step</h4><ol><li>Your turn begins: +1 Tempo, and every third turn a new card (up to five in hand).</li>
         <li>If you want, click a card. Cards that need a target light up the squares you can choose; pick one (two for Swap and Blink). Esc cancels.</li>
         <li>The card flies to the board and takes effect.</li><li>Make your move. (A greyed card can't be played now: point at it to see why.)</li></ol></section>
       <section><h4>The cards</h4>${byKind.map(([h, ids]) => `<h5>${h}</h5><ul class="gd-cards">${ids.filter(id => CARD[id]).map(row).join("")}</ul>`).join("")}
         <p class="gd-small">Commons are the most frequent, legendaries the rarest. "Next turn" always means the very next move of the other side; the rule then ends.</p></section>
-      <section><h4>Traps</h4><p>Counterspell and Mine are played face down. You see that the bot set a trap ("1 trap" beside its cards), never what or where. A Counterspell cancels the next card its owner's opponent plays, and that Tempo is lost. A Mine destroys the first enemy piece that lands on its square, whether it walks there or a card puts it there. A king kicks the mine away, and a shielded piece survives it. Your own mines are marked on the board for you.</p></section>
+      <section><h4>Traps</h4><p>Counterspell and Mine are played face down. ${S.cardsHidden === false ? 'You see that the bot set a trap ("1 trap" beside its cards), never what or where.' : "You only see that the bot played a card, not that it was a trap or how many lie."} A Counterspell cancels the next card its owner's opponent plays, and that Tempo is lost. A Mine destroys the first enemy piece that lands on its square, whether it walks there or a card puts it there. A king kicks the mine away, and a shielded piece survives it. Your own mines are marked on the board for you.</p></section>
       <section><h4>Heroes</h4><p>Each side has a hero (pick yours in the Play tab). A hero has a <b>passive</b> that always works, and an <b>ultimate</b> you can use once a game. The ring around the hero above your Tempo fills as it charges: +1 each of your turns, +1 each capture. When it glows, click it on your turn. An ultimate is not a card: it costs no Tempo, can't be countered, and you can still play a card that turn.</p>
         <ul class="gd-cards">${HERO_IDS.map(h => `<li><b style="color:${HEROES[h].color}">${esc(HEROES[h].name)}</b> ${esc(HEROES[h].passive)} <em>${esc(HEROES[h].ult)}:</em> ${esc(HEROES[h].ultText)}</li>`).join("")}</ul></section>
       <section><h4>Your deck and collection</h4><p>Every card game earns shards: 30 for a win, 15 for a draw, 8 for a loss. In Deck and collection, spend them on the newer cards (Channel, Recall, Phalanx, Blizzard, Siphon, Scry, Silence, Rally, Ascend, Banish) and on more heroes, and build your deck of ten cards (two of a card at most, one of a legendary). You draw from your deck, shuffled. With Draft on, you pick each card of your starting hand from three.</p></section>
       <section><h4>Daily quests</h4><p>Three quests a day, shown in the Play tab: win a duel, play a legendary card, freeze pieces, set traps... Each pays shards when it is done, and new ones come the next day.</p></section>
       <section><h4>The bot</h4><p>The bot judges each of its cards with a quick engine search and plays the one that gains it the most for its cost. Under "How the bot plays its cards": Casual misses chances, Clever weighs every card and saves Tempo for a dearer one, Ruthless thinks longer and plays every card that helps.</p></section>
       <section><h4>Tips</h4><ul><li>Frost the piece that is about to attack you; Aegis the piece that is attacked.</li><li>Haste wins material: attack two things, then take one with the second move.</li>
-        <li>Captures pay Tempo back (Surge): trades fund your spells.</li><li>Keep a Counterspell set when the bot has 3 or more Tempo: its big card will fizzle.</li>
+        <li>Captures pay Tempo back (Surge): trades fund your spells.</li><li>Keep a Counterspell set when the bot hasn't played a card for some turns: it is saving for a big one, which will fizzle.</li>
         <li>Don't step on squares the bot seems to want you to go to: that is where mines are.</li><li>In Conquest, battles are Spell Chess, and your lands give you extra cards and Tempo.</li></ul></section>
       <div class="cd-go"><button class="btn big primary" data-pane="play">Got it: to the table</button></div></div>`;
   }
