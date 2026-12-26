@@ -118,7 +118,7 @@ window.PlayReview = (() => {
     const q = p.copy().go(m), lost = exposed(q); if (lost - got < 2 || got || q.check(q.turn)) return lost - got;
     if (!p.check(p.turn)) { const n = p.copy(); n.pass(); if (exposed(n) >= lost) return 0; } return lost;              // (it hung before: nothing new is given up)
   }
-  const material = v => !v.anti && !v.atomic && !v.free && !v.racing && !v.horde;       // (elsewhere a piece less says little)
+  const material = v => v.secret || !v.anti && !v.atomic && !v.free && !v.racing && !v.horde;       // (elsewhere a piece less says little)
   /** `more`: { pos: the position before, prev: the label of the move before }, for the brilliant ones and the missed chances. */
   function judge(before, after, played, color, choices, more = {}) {
     const p = v => (color === "w" ? v : 100 - v), had = p(before.win), has = p(after.win), loss = Math.max(0, had - has), best = (before.best && same(before.best, played)) || (after.end && has === 100);
@@ -229,6 +229,7 @@ window.PlayReview = (() => {
     }
     paintHands(v) {
       const h = this.$("#anHands"), M = window.PlayBoard.man, order = this.bd.flipped ? ["w", "b"] : ["b", "w"];
+      if (this.here().v.secret) { h.innerHTML = window.PlayDrawbacks.panel(this.here(), !this.game); h.querySelectorAll("select").forEach(s => (s.onchange = () => this.reset(window.PlayDrawbacks.withOne(this.pos[0].fen(), +s.dataset.side, s.value)))); return; }
       h.innerHTML = v.pockets ? order.map(c => `<div class="hand ${v.turn === c ? "" : "off"}">${["P", "N", "B", "R", "Q"].map(l => { const n = v.pockets[c][l] || 0; return `<button data-drop="${l}" ${n ? "" : "disabled"} aria-label="${l}, ${n} in hand">${M(c + l)}${n > 1 ? `<b>${n}</b>` : ""}</button>`; }).join("")}</div>`).join("")
         : v.checks ? `<p class="an-checks">Checks given: White ${v.checks.w}, Black ${v.checks.b}</p>` : "";
     }
@@ -314,10 +315,12 @@ window.PlayReview = (() => {
       for (; i < N; i += 2, n++) { h.push(`<div class="row"><span>${n}.</span>${cell(i)}${i + 1 < N ? cell(i + 1) : ""}</div>`); if (b && (b.from === i + 1 || b.from === i + 2)) h.push(side()); }
       M.innerHTML = h.join(""); const c = M.querySelector(".cur"); if (c) { const r = c.getBoundingClientRect(), R = M.getBoundingClientRect(); if (r.top < R.top + 30 || r.bottom > R.bottom - 10) M.scrollTop += r.top - R.top - R.height / 2; }
     }
+    /** Drawback Chess: the piece that has just moved stands attacked, and only their drawback keeps it alive. */
+    shelter(m) { try { return window.PlayDrawbacks.shelter(m.from.copy().play(m.u), m.u); } catch (e) { return ""; } }
     paintNote(m = this.lately(), l = this.label(m)) {
       const n = this.$("#anNote"); if (!l || !m) { n.innerHTML = ""; n.hidden = true; return; }
       const K = KIND[l.kind], e = m.i >= 0 && this.evals[m.i], to = (e && e.best) || l.best, bad = BAD.includes(l.kind), best = to && m.from.read(to) !== null ? m.from.san(to) : "", san = m.from.san(m.u);
-      n.hidden = false; n.style.setProperty("--k", K[2]); n.innerHTML = `<i>${K[1]}</i><p><b>${esc(san)}</b> ${{ brilliant: "is brilliant: it gives up material, and it works.", best: "is the best move.", great: "is the only move that holds everything together.", forced: "was the only legal move.", excellent: "is excellent.", good: "is good.", inaccuracy: "is an inaccuracy.", mistake: "is a mistake.", miss: "lets the chance go that the last move gave.", blunder: "is a blunder." }[l.kind]}${best && best !== san && !["brilliant", "best", "great", "forced"].includes(l.kind) && (bad || l.loss > 1) ? ` Best was <button data-do="game" class="bestwas">${esc(best)}</button>.` : ""}</p>`;
+      n.hidden = false; n.style.setProperty("--k", K[2]); n.innerHTML = `<i>${K[1]}</i><p><b>${esc(san)}</b> ${{ brilliant: "is brilliant: it gives up material, and it works.", best: "is the best move.", great: "is the only move that holds everything together.", forced: "was the only legal move.", excellent: "is excellent.", good: "is good.", inaccuracy: "is an inaccuracy.", mistake: "is a mistake.", miss: "lets the chance go that the last move gave.", blunder: "is a blunder." }[l.kind]}${best && best !== san && !["brilliant", "best", "great", "forced"].includes(l.kind) && (bad || l.loss > 1) ? ` Best was <button data-do="game" class="bestwas">${esc(best)}</button>.` : ""}${m.from.v.secret ? ` ${esc(this.shelter(m))}` : ""}</p>`;
       const w = n.querySelector(".bestwas"); if (w) w.onclick = ev => { ev.stopPropagation(); const b = this.branch; if (b && b.at > 1) { b.at--; b.moves.length = b.sans.length = b.at; b.pos.length = b.at + 1; } else { this.at = b ? b.from : m.i; this.branch = null; } this.play(to); };
     }
     paintRep() {

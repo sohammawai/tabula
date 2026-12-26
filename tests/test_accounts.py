@@ -299,6 +299,35 @@ def test_game_with_a_friend_is_kept_for_both(site):
     assert b.ask("GET", f"/play/me/games/{gid}")[0] == 200
 
 
+def test_a_kept_drawback_game_knows_both_drawbacks(site):
+    a, b = Browser(site), Browser(site)
+    a.sign_in("bent-a"), b.sign_in("bent-b", "Ben")
+    r = a.ask("POST", "/play/room", {"mode": "friend", "variant": "drawback", "tc": [300, 3], "color": "w", "name": "Asha", "weights": ["heavy", "light"]})[1]
+
+    async def play():
+        wa, wb = await _seat(site, a, r["code"], r["token"], name="Asha"), await _seat(site, b, r["code"], name="Ben")
+        picks = []
+        for ws in (wa, wb):
+            s = await _until(ws, lambda m: m["ready"] and m["secret"].get("offers"))
+            picks.append(s["secret"]["offers"][1])
+            await ws.send(json.dumps({"type": "deck", "cards": picks[-1]}))
+        s = await _until(wa, lambda m: m.get("secret") and not m["secret"]["waits"] and m.get("legal"))
+        await wa.send(json.dumps({"type": "move", "uci": s["legal"][0]}))
+        s = await _until(wb, lambda m: m["ply"] == 1 and m.get("legal"))
+        await wb.send(json.dumps({"type": "move", "uci": s["legal"][0]}))
+        await _until(wa, lambda m: m["ply"] == 2)
+        await wa.send(json.dumps({"type": "resign"}))
+        games = [(await _games(x, 1))["games"][0] for x in (a, b)]
+        await wa.close(), await wb.close()
+        return picks, games
+    picks, games = asyncio.run(play())
+    assert [g["result"] for g in games] == ["loss", "win"]
+    for x, g in ((a, games[0]), (b, games[1])):
+        full = x.ask("GET", f"/play/me/games/{g['id']}")[1]
+        w, k = full["start"].split()[6].split(":")[:2]
+        assert [w.split(".")[0], k.split(".")[0]] == picks and full["variant"] == "drawback" and len(full["moves"]) == 2
+
+
 def test_taken_back_result_and_switch(site):
     a = Browser(site)
     a.sign_in("local")

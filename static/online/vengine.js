@@ -1,4 +1,4 @@
-/* The variants engine: the rules of all seventeen variants, and a search that plays and analyses them.
+/* The variants engine: the rules of all eighteen variants, and a search that plays and analyses them.
    Runs anywhere JavaScript does: in the page (instant moves, premoves), in a Web Worker (analysis, hints, bots) and in Node
    (the tests, which play thousands of positions against the server's own rules in engine/variants_rt.py).
 
@@ -10,6 +10,7 @@
      new VEngine.Search(pos).run({ ms, depth, multipv, onInfo })      the lines, best first, from the mover's side
      VEngine.start("standard", fen, { w: ["e4"], b: [] })             chess with mines on the board (Spell Chess, Minefield)
      VEngine.start("standard", fen, { curses, hexes, hints })         chess with curses: Cursed below (Curse Chess)
+     VEngine.start("drawback", fen + " gentle:-")                     Drawback Chess, White with a drawback: Bent below
      VEngine.start("standard", fen, { rites })                        chess with pieces that carry a ritual: Bound below (Ritual Chess)
      run({ twice: true })                                             two moves in a row (Haste): the lines begin with the best pair
      run({ twice: 3 })                                                three more after the first one (Sacrifice Chess)
@@ -34,7 +35,7 @@
   // ---------------------------------------------------------------- the variants, as switches
   const VARS = {
     standard: {}, blindfold: {}, nocastle: { fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1" }, chess960: { c960: 1 },
-    crazyhouse: { drops: 1 }, "3check": { checks: 1 }, koth: { hill: 1 }, duck: { duck: 1, free: 1 }, fog: { free: 1 },
+    crazyhouse: { drops: 1 }, "3check": { checks: 1 }, koth: { hill: 1 }, duck: { duck: 1, free: 1 }, fog: { free: 1 }, drawback: { free: 1, secret: 1 },
     atomic: { atomic: 1 }, racing: { racing: 1, fen: "8/8/8/8/8/8/krbnNBRK/qrbnNBRQ w - - 0 1" },
     horde: { horde: 1, fen: "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1" },
     giveaway: { anti: 1, fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1" },
@@ -567,7 +568,7 @@
     return new Pos("chess960").load(`${w.toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${w} w KQkq - 0 1`);
   }
   function start(vid, fen, mines) {
-    const v = VARS[vid]; if (!v) throw new Error("unknown variant: " + vid);
+    const v = VARS[vid]; if (!v) throw new Error("unknown variant: " + vid); if (v.secret) return new Bent(vid).load(fen || START);
     if (mines && (mines.curses || mines.hexes)) return new Cursed(vid).load(fen || v.fen || START).lay(mines);
     if (mines && mines.rites) return new Bound(vid).load(fen || v.fen || START).tie(mines.rites);
     return mines && ((mines.w || []).length || (mines.b || []).length) ? new Mined(vid).load(fen || v.fen || START).lay(mines) : new Pos(vid).load(fen || v.fen || START);
@@ -701,6 +702,113 @@
     follow(go) { for (let i = 0; i < 4; i++) { const s = this.rs[i]; if (s >= 0 && go[s] !== undefined) this.shift(i, go[s]); } }
   }
 
+  // ---------------------------------------------------------------- Drawback Chess
+  const HEFT = [0, 1, 3, 3, 5, 9, 10], isDark = s => ((s & 7) + (s >> 3) & 1) === 0, far = (a, b) => Math.max(Math.abs((a & 7) - (b & 7)), Math.abs((a >> 3) - (b >> 3)));
+  const men = (p, t, c) => { const x = t | c * BL; for (let s = 0; s < 64; s++) if (p.b[s] === x) return true; return false; };
+  /* The drawbacks (RULES in engine/drawbacks.py). ok(x, st): may this move be made? first(x, st): when a move like this can be made, only such moves
+     may be. step(st, x, own): what it remembers after a move of either side. state(p, c): what it goes by when that is seen on the board.
+     lost(p, c): has this side lost by it? x: the move: t the piece, f, to, got what it takes, promo, c the side. The place in this list is its number. */
+  const BENTS = [null,
+    { id: "gentle", ok: x => !(x.got && x.t === N) }, { id: "clergy", ok: x => !(x.got && x.t === B) }, { id: "regal", ok: x => !(x.got && x.t === Q) }, { id: "unarmed", ok: x => !(x.got && x.t === R) },
+    { id: "harmless", ok: x => !(x.got && x.t === P) }, { id: "horses", ok: x => x.got !== N }, { id: "proud", ok: x => x.got !== P || x.t === P }, { id: "respect", ok: x => x.got === K || HEFT[x.got] <= HEFT[x.t] },
+    { id: "edge", ok: x => !x.got || ((x.to & 7) > 0 && (x.to & 7) < 7 && x.to > 7 && x.to < 56) },
+    { id: "onebite", ok: (x, st) => !(x.got && st), step: (st, x, own) => (own ? (x.got ? 1 : 0) : st) },
+    { id: "norevenge", ok: (x, st) => !(x.got && st === x.to + 1), step: (st, x, own) => (own || !x.got ? 0 : x.to + 1) },
+    { id: "evens", ok: (x, st) => !x.got || st === 1, step: (st, x, own) => (own ? st ^ 1 : st) },
+    { id: "shortsight", ok: x => !x.got || far(x.f, x.to) <= 2 },
+    { id: "knightsfirst", ok: (x, st) => !x.got || x.t === N || !st, state: (p, c) => (men(p, N, c) ? 1 : 0) },
+    { id: "homeguard", ok: x => !x.got || x.got === K || (x.to < 32) === (x.c === 0) },
+    { id: "restless", ok: (x, st) => st !== x.f + 1, step: (st, x, own) => (own ? x.to + 1 : st) },
+    { id: "contrary", ok: (x, st) => st !== x.t, step: (st, x, own) => (own ? st : x.t) },
+    { id: "homebody", ok: x => x.t !== K }, { id: "nightqueen", ok: x => x.t !== Q || isDark(x.to) },
+    { id: "tiredrooks", ok: x => x.t !== R || far(x.f, x.to) <= 2 }, { id: "tiredbishops", ok: x => x.t !== B || far(x.f, x.to) <= 2 },
+    { id: "onward", ok: x => (x.c ? x.to >> 3 <= x.f >> 3 : x.to >> 3 >= x.f >> 3) },
+    { id: "singlesteps", ok: x => x.t !== P || Math.abs(x.to - x.f) !== 16 }, { id: "humble", ok: x => !x.promo || x.promo === N },
+    { id: "stiffqueen", ok: x => x.t !== Q || (x.f & 7) === (x.to & 7) || x.f >> 3 === x.to >> 3 },
+    { id: "haunted", ok: x => x.to !== 27 && x.to !== 28 && x.to !== 35 && x.to !== 36 }, { id: "dfile", ok: x => (x.to & 7) !== 3 },
+    { id: "laterise", ok: (x, st) => x.t !== Q || st >= 10, step: (st, x, own) => (own ? Math.min(10, st + 1) : st) },
+    { id: "nosidestep", ok: x => (x.t !== R && x.t !== Q) || x.f >> 3 !== x.to >> 3 },
+    { id: "patient", ok: (x, st) => !(st && x.t === P), step: (st, x, own) => (own ? (x.t === P ? 1 : 0) : st) },
+    { id: "panic", first: (x, st) => x.t === K && st === 1, state: (p, c) => (p.kings[c] >= 0 && p.attacked(p.kings[c], c ^ 1) ? 1 : 0) },
+    { id: "royalwalk", first: (x, st) => x.t === K && st === 3, step: (st, x, own) => (own ? st + 1 & 3 : st) },
+    { id: "lovestory", lost: (p, c) => !men(p, Q, c) }, { id: "paperking", lost: (p, c) => { const k = p.kings[c]; if (k < 0) return false; for (const s of KING[k]) if (p.b[s] && p.b[s] >> 4 !== c) return true; return false; } },
+    { id: "numbers", lost: (p, c) => p.count[c] <= p.count[c ^ 1] - 2 }, { id: "lasttower", lost: (p, c) => !men(p, R, c) },
+  ];
+  const bentOf = id => { const i = BENTS.findIndex(d => d && d.id === id); return i < 0 ? 0 : i; }, READ = { t: 0, f: 0, to: 0, got: 0, promo: 0, c: 0 };
+  /* Chess in which each side may have a drawback, a rule for that side alone (DrawbackGame in engine/drawbacks.py; tests/test_drawbacks.py compares the
+     two). There is no check: take the king. A king that has just castled can still be taken on the squares it left and passed (gone).
+     The start has a word more than a FEN: "gentle:-" is White's drawback and Black's; "restless.13:-" also says what it remembers, and a third
+     part names the squares of a king that has just castled. "-" is no drawback, or one that this page doesn't know. */
+  class Bent extends Pos {
+    constructor(vid) { super(vid); this.has = new Uint8Array(2); this.mem = new Uint8Array(2); this.gone = 0; this.s1 = 0; this.s2 = 0; this.bk = new Int32Array(1100 * 3); this.open = false; this.tmp = new Int32Array(1024); this.look = new Int32Array(1024); }
+    load(fen) {
+      super.load(fen); const w = (fen.trim().split(/\s+/)[6] || "-:-").split(":");
+      for (const c of [0, 1]) { const [id, st] = (w[c] || "-").split("."); this.has[c] = bentOf(id); this.mem[c] = +st || 0; } if (/^([a-h][1-8]){2}$/.test(w[2] || "")) this.gone = square(w[2].slice(0, 2)) + 1 | square(w[2].slice(2)) + 1 << 7; return this.hash();
+    }
+    /** What the drawbacks remember is no part of the position (three times the same counts for both players), but the search must tell it apart. */
+    hash() { const a = this.mem[0] | this.mem[1] << 8 | (this.gone & 0x3FFF) << 16; this.s1 = a ? Math.imul(a ^ a >>> 15, 0x2C1B3C6D) ^ a : 0; this.s2 = a ? Math.imul(a ^ a >>> 13, 0x297A2D39) ^ a >>> 7 : 0; return this; }
+    copy() { const p = super.copy(); p.has.set(this.has); p.mem.set(this.mem); p.gone = this.gone; p.s1 = this.s1; p.s2 = this.s2; return p; }
+    save() { const k = this.sp / 14 * 3; this.bk[k] = this.mem[0] | this.mem[1] << 8 | this.gone << 16; this.bk[k + 1] = this.s1; this.bk[k + 2] = this.s2; super.save(); }
+    undo() { super.undo(); const k = this.sp / 14 * 3, v = this.bk[k]; this.mem[0] = v & 255; this.mem[1] = v >> 8 & 255; this.gone = v >>> 16; this.s1 = this.bk[k + 1]; this.s2 = this.bk[k + 2]; }
+    /** Does this move take a king that has just castled? (A pawn must hit the square, not walk onto it.) */
+    caught(m) { const g = this.gone & 0x3FFF, to = TO(m); return g !== 0 && KIND(m) !== CASTLE && (to === (g & 127) - 1 || to === (g >> 7) - 1) && to >> 3 === (this.turn ? 0 : 7) && ((this.b[FROM(m)] & 15) !== P || (FROM(m) & 7) !== (to & 7)); }
+    see(m, x) {
+      const us = this.turn, k = KIND(m); x.f = FROM(m); x.t = this.b[x.f] & 15; x.c = us; x.promo = PIECE(m); x.to = k === CASTLE ? us * 56 + (TO(m) > x.f ? 6 : 2) : TO(m);
+      x.got = k === CASTLE ? 0 : k === PASSANT ? P : this.gone && this.caught(m) ? K : this.b[x.to] & 15; return x;
+    }
+    state(c) { const D = BENTS[this.has[c]]; return D && D.state ? D.state(this, c) : this.mem[c]; }
+    make(m) {
+      const us = this.turn, them = us ^ 1, x = this.see(m, MOVED), caught = this.gone !== 0 && this.caught(m), mine = BENTS[this.has[us]], their = BENTS[this.has[them]]; super.make(m);
+      if (caught && this.kings[them] >= 0) this.put(this.kings[them], 0);
+      if (mine && mine.step) this.mem[us] = mine.step(this.mem[us], x, true); if (their && their.step) this.mem[them] = their.step(this.mem[them], x, false);
+      this.gone = caught ? 1 << 14 : KIND(m) === CASTLE ? x.f + 1 | (x.f + x.to >> 1) + 1 << 7 : 0; if (this.mem[0] | this.mem[1] | this.gone | this.s1) this.hash();
+    }
+    gen(out, n, caps) {
+      const us = this.turn, D = this.open ? null : BENTS[this.has[us]], g = this.gone & 0x3FFF, all = caps && (g || (D && D.first)); let end = super.gen(out, n, caps && !all);
+      if (g) for (const s of [(g & 127) - 1, (g >> 7) - 1]) if (s >> 3 === (us ? 0 : 7) && !this.b[s]) for (const f of PAWNHIT[us ^ 1][s]) if (this.b[f] === (P | us * BL)) for (const t of [Q, R, B, N]) out[end++] = mv(f, s, t, 0);
+      if (D) {
+        const st = this.state(us); if (D.ok) { let k = n; for (let i = n; i < end; i++) if (D.ok(this.see(out[i], READ), st)) out[k++] = out[i]; end = k; }
+        if (D.first) { const tmp = this.tmp; let k = 0; for (let i = n; i < end; i++) if (D.first(this.see(out[i], READ), st)) tmp[k++] = out[i]; if (k) { for (let i = 0; i < k; i++) out[n + i] = tmp[i]; end = n + k; } }
+      }
+      if (all) { let k = n; for (let i = n; i < end; i++) { const x = this.see(out[i], READ); if (x.got || x.promo) out[k++] = out[i]; } end = k; }
+      return end;
+    }
+    every() { this.open = true; const r = this.moves(); this.open = false; return r; }
+    /** Could the king really be taken, if this side did nothing about it? (For the search: a check by a piece that its drawback holds back is none, and
+        following such checks would never end.) */
+    peril() {
+      const us = this.turn, k = this.kings[us]; if (k < 0 || !this.attacked(k, us ^ 1)) return false; if (!this.has[us ^ 1]) return true;
+      this.pass(); const out = this.look, n = this.gen(out, 0, true); let r = false; for (let i = 0; i < n && !r; i++) r = TO(out[i]) === k; this.unpass(); return r;
+    }
+    forced(c) { return this.has[c] > 0 && !!BENTS[this.has[c]].first; }
+    ended() {
+      const us = this.turn, them = us ^ 1; if (this.kings[us] < 0) return -1; const a = BENTS[this.has[us]], b = BENTS[this.has[them]]; if (a && a.lost && a.lost(this, us)) return -1; if (b && b.lost && b.lost(this, them)) return 1;
+      return this.count[0] === 1 && this.count[1] === 1 ? 2 : 0;
+    }
+    over() {
+      const c = s => (s ? "b" : "w"), us = this.turn, e = this.ended(); if (e === 2) return { winner: null, why: "only the kings are left" };
+      if (e) return { winner: c(e === 1 ? us : us ^ 1), why: this.kings[us] < 0 ? (this.gone >> 14 ? "took the castling king" : "took the king") : "broke the drawback" };
+      if (!this.moves().length) return { winner: c(us ^ 1), why: "no legal move" }; if (this.times() >= 3) return { winner: null, why: "threefold repetition" }; return this.half >= 100 ? { winner: null, why: "fifty moves" } : null;
+    }
+    san(u) { const m = typeof u === "number" ? u : this.read(u); if (m === null) return u; const s = super.san(m), to = name(TO(m)); return this.caught(m) && !s.includes("x") ? ((this.b[FROM(m)] & 15) === P ? FILES[FROM(m) & 7] : "") + s.replace(to, "x" + to) : s; }
+    fen() {
+      const w = [0, 1].map(c => { const D = BENTS[this.has[c]]; return D ? D.id + (this.mem[c] ? "." + this.mem[c] : "") : "-"; }), g = this.gone & 0x3FFF; return `${super.fen()} ${w.join(":")}${g ? ":" + name((g & 127) - 1) + name((g >> 7) - 1) : ""}`;
+    }
+    view() { const v = super.view(), k = this.kings[this.turn]; v.check = k >= 0 && this.attacked(k, this.turn ^ 1); return v; }
+    /** The moves that only this side's own drawback forbids now, as text. */
+    barred() { const can = new Set(this.legal()); return this.ended() ? [] : this.every().map(m => this.uci(m)).filter(u => !can.has(u)); }
+  }
+  const MOVED = { t: 0, f: 0, to: 0, got: 0, promo: 0, c: 0 };
+  /* Which of these drawbacks can this side still have, after these moves? Each is tried on all moves of the game: a move that it forbids rules it out, and
+     so does a position in which it would have lost. Everything here is seen by both players. on(u) takes the next move; list(): [{ id, out }], out: the
+     move (its place in the game, from 1) that ruled it out, or 0. */
+  class Suspects {
+    constructor(side, ids, fen) { this.side = side; this.n = 0; const at = (fen || START).trim().split(/\s+/).slice(0, 6).join(" "); this.all = ids.map(id => ({ id, out: 0, p: start("drawback", `${at} ${side ? "-:" + id : id + ":-"}`) })); }
+    on(u) { this.n++; for (const a of this.all) { if (a.out) continue; const m = a.p.read(u); if (m === null) { a.out = this.n; continue; } a.p.go(m); const o = a.p.over(); if (o && (o.why === "broke the drawback" || o.why === "no legal move") && o.winner !== (this.side ? "b" : "w")) a.out = this.n; } return this; }
+    left() { return this.all.filter(a => !a.out).map(a => a.id); }
+    list() { return this.all.map(({ id, out }) => ({ id, out })); }
+  }
+
   // ================================================================ the search
   const TTBITS = 19, TTN = 1 << TTBITS, TTM = TTN - 1;
   class Search {
@@ -771,7 +879,7 @@
     longer(pv, most) {
       const p = this.p.copy(), out = []; out.own = 0;       // (own: how many of the first moves are followed by another one of the same side)
       for (let k = 0; k < Math.max(pv.length, most); k++) {
-        let m = pv[k]; const known = () => { const i = p.h1 & TTM; return this.tk[i] === p.h2 && this.tl[i] === p.h1 ? this.tm[i] : 0; };
+        let m = pv[k]; const known = () => { const a = p.v.secret ? p.h1 ^ p.s1 : p.h1, b = p.v.secret ? p.h2 ^ p.s2 : p.h2, i = a & TTM; return this.tk[i] === b && this.tl[i] === a ? this.tm[i] : 0; };
         if (m === undefined) m = known();
         if (!m || p.ended()) break;
         const u = p.moves().find(x => x === (m & 0xFFFFF)); if (u === undefined) break;
@@ -823,12 +931,12 @@
         if (ply >= MAXPLY - 4) return p.evaluate();
         if (a < -MATE + ply) a = -MATE + ply; if (z > MATE - ply - 1) z = MATE - ply - 1; if (a >= z) return a;
       } else this.repeated(0);
-      const us = p.turn, danger = v.free ? p.kings[us] >= 0 && p.attacked(p.kings[us], us ^ 1) : p.check(us);
+      const us = p.turn, danger = v.secret ? p.peril() : v.free ? p.kings[us] >= 0 && p.attacked(p.kings[us], us ^ 1) : p.check(us);
       if (danger) d++;
-      const struck = !!p.hn && p.hn[us] > 0; if (d <= 0 && struck && p.must()) d = 1;
+      const struck = p.hn ? p.hn[us] > 0 : !!v.secret && p.forced(us); if (d <= 0 && struck && p.hn && p.must()) d = 1;
       if (d <= 0) return this.quiet(a, z, ply, 0);
       const extra = this.more - ply, held = ply && ply <= Math.max(1, this.more) ? this.bind : null, odd = held || (!ply && (this.twice || this.bind));      // (a card decides here: nothing the table knows holds)
-      const more = ply && extra > 0 ? extra : 0, h1 = more ? p.h1 ^ ZM1[more] : p.h1, h2 = more ? p.h2 ^ ZM2[more] : p.h2;      // (with moves still to come in the same turn, a position is another one)
+      const more = ply && extra > 0 ? extra : 0, h1 = more ? p.h1 ^ ZM1[more] : v.secret ? p.h1 ^ p.s1 : p.h1, h2 = more ? p.h2 ^ ZM2[more] : v.secret ? p.h2 ^ p.s2 : p.h2;      // (with moves still to come in the same turn, a position is another one)
       const pvn = z - a > 1, i = h1 & TTM; let tm = odd && !ply ? this.rootBest : 0, hit = !odd && this.tk[i] === h2 && this.tl[i] === h1;
       if (hit) {
         tm = this.tm[i]; let s = this.ts[i]; if (s > WIN) s -= ply; else if (s < -WIN) s += ply;
@@ -885,6 +993,7 @@
         if (!ply && this.skip.length) return -INF;
         if (best > -INF) return best;
         if (v.anti || v.duck) return MATE - ply;             // no moves left wins
+        if (v.secret) return -MATE + ply;                    // (and in Drawback Chess it loses)
         return p.check(us) ? -MATE + ply : 0;
       }
       if (odd || (!ply && this.skip.length)) return best;
@@ -1137,7 +1246,11 @@
       } else if (job.do === "bot") {
         const t0 = Date.now(); let u;
         if (job.view) { const k = job.room || "x"; if (!minds[k] || job.view.ply <= 1) minds[k] = new FogMind(); u = fogMove(minds[k], job.view, job.level); }
-        else { const p = start(job.v, job.fen); for (const m of job.moves || []) p.play(m); u = botMove(p, job.level, job.most); }
+        else {
+          // Drawback Chess: the bot knows its own drawback. The good ones also work out what the other side can still have, as a person would, and count on it when one is left
+          let fen = job.fen; const k = job.secret; if (k) { fen = k.start; const me = job.moves.length & 1; if (job.level >= 5 && k.pool.length) { const s = new Suspects(me ^ 1, k.pool, fen); for (const m of job.moves) s.on(m); const l = s.left(); if (l.length === 1) { const w = fen.split(" "), d = w[6].split(":"); d[me ^ 1] = l[0]; w[6] = d.join(":"); fen = w.join(" "); } } }
+          const p = start(job.v, fen); for (const m of job.moves || []) p.play(m); u = botMove(p, job.level, job.most);
+        }
         post({ id: job.id, move: u, ms: Date.now() - t0, done: true });
       }
     } catch (e) { post({ id: job.id, error: String(e && e.message || e), done: true }); }
@@ -1152,5 +1265,5 @@
     return { score: l.score, mate: l.mate, moves, sans, ...(l.two ? { two: true, own: l.own } : {}) };
   }
 
-  return { start, start960, between, Pos, Mined, Cursed, Bound, CURSES, HARM, Search, VARS, botMove, FogMind, fogMove, serve, lineText, LEVELS, MATE, WIN, name, square };
+  return { start, start960, between, Pos, Mined, Cursed, Bound, Bent, BENTS: BENTS.slice(1).map(d => d.id), Suspects, CURSES, HARM, Search, VARS, botMove, FogMind, fogMove, serve, lineText, LEVELS, MATE, WIN, name, square };
 });

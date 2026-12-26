@@ -27,6 +27,7 @@ from typing import Dict, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+from engine import drawbacks as DB
 from engine import online as ONL
 
 CLOCKS = ("1+0", "3+2", "5+3", "10+5", "15+10", "30+0", "none")          # (online.js: TCS)
@@ -191,7 +192,7 @@ class Hall:
     # ------------------------------------------------ what everyone is shown
     def _post(self, r: dict) -> dict:
         p = r["by"]
-        return {"id": r["id"], "by": p.id, "name": p.name, "photo": p.photo, "owner": p.owner, "signed": p.signed, "variant": r["variant"], "clock": r["clock"], "color": r["color"], "at": int(r["at"])}
+        return {"id": r["id"], "by": p.id, "name": p.name, "photo": p.photo, "owner": p.owner, "signed": p.signed, "variant": r["variant"], "clock": r["clock"], "color": r["color"], "at": int(r["at"]), **({"weights": r["weights"]} if "weights" in r else {})}
 
     def may(self, p: Person) -> bool:
         return p.owner or (self.open and (self.guests or p.signed))
@@ -206,7 +207,7 @@ class Hall:
             ask = next((a for a in self.asked.values() if a["to"] is p), None)
             you = {"id": p.id, "owner": p.owner, "signed": p.signed, "post": mine, "may": self.may(p),
                    "invite": {"id": ask["id"], "name": ask["by"].name, "photo": ask["by"].photo, "variant": ask["variant"], "clock": ask["clock"],
-                              "color": {"w": "b", "b": "w"}.get(ask["color"], "r"), "wait": ANSWER} if ask else None}
+                              "color": {"w": "b", "b": "w"}.get(ask["color"], "r"), "wait": ANSWER, **({"weights": ask["weights"]} if "weights" in ask else {})} if ask else None}
             out = {**base, "you": you}
             if p.owner:
                 full = full or self._all(here)
@@ -297,7 +298,7 @@ class Hall:
         v, clock, color = m.get("variant"), m.get("clock"), m.get("color")
         if not all(isinstance(x, str) for x in (v, clock, color)) or v not in ONL.VARIANTS or clock not in CLOCKS or color not in ("w", "b", "r"):
             raise ValueError("This game can't be offered here.")
-        return {"variant": v, "clock": clock, "color": color}
+        return {"variant": v, "clock": clock, "color": color, **({"weights": list(DB.weights(m.get("weights")))} if v == "drawback" else {})}       # (Drawback Chess: the handicap)
 
     def _find(self, pid) -> Person:
         p = next((p for p in self.people.values() if p.id == pid and p.tabs), None)
@@ -340,7 +341,7 @@ class Hall:
         """Seat the two of them, and tell each page where its seat is."""
         host = r["by"]
         clock = None if r["clock"] == "none" else [int(r["clock"].split("+")[0]) * 60, int(r["clock"].split("+")[1])]
-        room = ONL.create("friend", r["variant"], clock, r["color"], host.name, owner=f"hall:{host.key}", most_of_one=12)
+        room = ONL.create("friend", r["variant"], clock, r["color"], host.name, owner=f"hall:{host.key}", most_of_one=12, weights=r.get("weights"))
         _, token = room.join(None, other.name)
         self._drop(host)
         self._drop(other)

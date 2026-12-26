@@ -155,6 +155,7 @@ window.PlayBoard = (() => {
     dots() {
       const d = this._dots; d.innerHTML = ""; const t = this.targets(); if (this.stage) { for (const s of t.keys()) this.cell(this.stage.spell ? "castable" : "ducky", s, d); return; }
       if (!this.look.dots || this.mode === "none") return;
+      const no = this.sel && this.barred && this.mode === "move" ? this.barred.get(this.sel) : null; if (no) for (const s of no) if (!t.has(s)) this.cell("barred", s, d);
       for (const [s, u] of t) { if (u[0].length > 3 && this.sel && this.code(this.sel)[1] === "K" && t.size > 1 && [...t].some(([o, w]) => o !== s && w[0] === u[0]) && this.code(s)) continue; this.cell(this.code(s) ? "ring" : "dot", s, d); }
     }
     arrows(list) { this.lines = list || []; this.drawArrows(); }
@@ -216,6 +217,7 @@ window.PlayBoard = (() => {
       if (this.pre) { this.setPre(null); if (this.on.pre) this.on.pre(null); }
       const t = this.targets();
       if ((this.sel || (this.held && this.held.drop)) && t.has(s) && s !== this.sel) { this.choose(t.get(s), s); return; }
+      if (this.sel && this.barred && this.mode === "move" && (this.barred.get(this.sel) || []).includes(s) && this.on.no) this.on.no("barred", this.sel, s);      // (a square that your drawback forbids: say so)
       if (this.held && this.held.drop) { this.held = null; if (this.on.hand) this.on.hand(null); this.dots(); }
       const c = this.code(s); if (!c || c === "duck" || c[0] !== this.side) { this.clear(); return; }
       const again = this.sel === s; this.sel = s; this.lights(); this.dots();
@@ -239,7 +241,7 @@ window.PlayBoard = (() => {
       if (this.stage) { const s = this.at(e), st = this.stage; if (s && st.free.has(s) && (st.press === s || e.pointerType !== "mouse")) { this.endDuck(); st.done(s); } return; }
       const h = this.held; if (!h || !h.el) return; this.held = null; h.el.classList.remove("drag"); this._hl.querySelectorAll(".aim").forEach(x => x.remove());
       if (!h.on) { if (h.again) this.clear(); return; }
-      const s = this.at(e), t = this.targets(); if (s && s !== h.sq && t.has(s)) { this.put(h.el, s); this.choose(t.get(s), s, h.el); return; }
+      const s = this.at(e), t = this.targets(); if (s && this.barred && this.mode === "move" && !t.has(s) && (this.barred.get(h.sq) || []).includes(s) && this.on.no) this.on.no("barred", h.sq, s); if (s && s !== h.sq && t.has(s)) { this.put(h.el, s); this.choose(t.get(s), s, h.el); return; }
       const now = h.el.style.transform; this.put(h.el, h.sq); if (!still()) h.el.animate([{ transform: now }, { transform: h.el.style.transform }], { duration: 160, easing: "ease-out" });
       if (s === h.sq && !h.again) return; this.clear();
     }

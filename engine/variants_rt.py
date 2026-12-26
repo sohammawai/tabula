@@ -319,7 +319,7 @@ class Game:
 
     def _san(self, mv: chess.Move) -> str:
         b = self.b
-        if self.kind in ("duck", "fog"):
+        if self.kind in ("duck", "fog", "drawback"):
             p = b.piece_at(mv.from_square)
             cap = b.piece_at(mv.to_square) is not None or (p.piece_type == chess.PAWN and chess.square_file(mv.from_square) != chess.square_file(mv.to_square))
             if p.piece_type == chess.KING and abs(chess.square_file(mv.to_square) - chess.square_file(mv.from_square)) == 2:
@@ -500,7 +500,7 @@ class Game:
                 "castling": (rights if c else rights.lower()) or "-", "ep": chess.square_name(ep) if ep is not None and any(m.to_square == ep and self.b.is_en_passant(m) for m in self._kc_moves()) else "-"}
 
     def copy(self) -> "Game":
-        g = Game.__new__(Game)
+        g = type(self).__new__(type(self))
         g.__dict__.update(self.__dict__)
         g.moves, g.sans, g.seen, g.taken = list(self.moves), list(self.sans), dict(self.seen), {c: dict(t) for c, t in self.taken.items()}
         if self.kind == "fairy":

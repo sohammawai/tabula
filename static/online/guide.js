@@ -58,6 +58,11 @@ window.Guide = (() => {
       rules: ["If you can capture, you must. With several captures, choose one.", "The king is an ordinary piece: no check, no castling, and pawns may promote to a king."],
       tips: ["One loose move can force you to capture five times in a row.", "Kings and knights are good at the end; bishops are clumsy."],
       demo: { fen: "8/8/8/8/4RN2/n1p3B1/8/5B2 w - - 0 1", moves: "f1b5 a3b5 e4d4 b5d4 f4e2 d4e2 g3f4 e2f4" } },
+    drawback: { hue: "#F58FB0", isNew: true, icon: '<path d="M12 3.5a4 4 0 0 1 4 4c0 1.3-.6 2.3-1.5 3h-5A4 4 0 0 1 8 7.5a4 4 0 0 1 4-4z"/><path d="M9.5 10.5 6 20.5h12l-3.5-10"/><path d="M12 14v2.5M12 18.3v.1"/>',
+      line: "A secret rule holds you back.", win: "Take the king. There is no check and no mate.",
+      rules: ["Before the game you both choose one of three drawbacks. Yours is a rule that only you have to follow, and only you know it.", "Nobody is told of a check: your king may stay attacked, and it can be taken.", "A king that castles out of an attack, or through one, can still be taken in the very next move.", "If you have no legal move, you lose. Some drawbacks are another way to lose.", "The detective's list shows which drawbacks still fit their moves.", "Handicap: the stronger player can take a heavier drawback, or the only one.", "At the end both drawbacks are shown."],
+      tips: ["Did they leave a piece of yours standing that they could have taken? That tells you something.", "Don't show your own drawback too early: make a normal move when you have one.", "Look at your king before every move. Nobody else will."],
+      demo: { moves: "e2e4 f7f6 d1h5 a7a6 h5e8" } },
     torpedo: { hue: "#6EE7C8", icon: '<path d="M12 20V5M7.5 9.5 12 5l4.5 4.5M7.5 15l4.5-4.5L16.5 15"/>',
       line: "Pawns always have a double step.", win: "Checkmate the king.",
       rules: ["Every pawn may move one or two squares forward, wherever it stands.", "En passant works against every double step."],
@@ -119,10 +124,10 @@ window.Guide = (() => {
     any: { name: "Surprise me", hue: "#FFD98A", icon: '<path d="M4 7h2.5c5 0 6 10 11 10H20M4 17h2.5c1.7 0 3-1.2 4-2.7M13.5 9.7c1-1.5 2.3-2.7 4-2.7H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/>', line: "Any variant, picked for you." },
   };
   const NAMES = { standard: "Standard", chess960: "Chess960", crazyhouse: "Crazyhouse", "3check": "3-Check", koth: "King of the Hill", duck: "Duck Chess", fog: "Fog of War", atomic: "Atomic", racing: "Racing Kings",
-    horde: "Horde", giveaway: "Giveaway", torpedo: "Torpedo", sideways: "Sideways Pawns", captureany: "Capture Anything", nocastle: "No Castling", blindfold: "Blindfold", chaturanga: "Chaturanga" };
+    horde: "Horde", giveaway: "Giveaway", torpedo: "Torpedo", sideways: "Sideways Pawns", captureany: "Capture Anything", nocastle: "No Castling", drawback: "Drawback Chess", blindfold: "Blindfold", chaturanga: "Chaturanga" };
   // the lobby, shelf by shelf (solo: puzzles, any: a throw of the dice)
   const SHELVES = [["cards", "With spell cards", ["deck", "draft", "hidden", "altar", "ritual", "curse", "spell", "mines"]], ["classic", "Classic", ["standard", "chess960", "koth", "3check", "nocastle", "blindfold", "chaturanga", "solo"]],
-    ["wild", "Wild", ["crazyhouse", "atomic", "duck", "fog", "horde", "racing", "giveaway", "torpedo", "sideways", "captureany", "any"]]];
+    ["wild", "Wild", ["drawback", "crazyhouse", "atomic", "duck", "fog", "horde", "racing", "giveaway", "torpedo", "sideways", "captureany", "any"]]];
   const LEVELS = ["", "Beginner", "Casual", "Club", "Strong club", "Expert", "Master", "Grandmaster", "Full strength"];
   return { of: id => { const g = G[id] || MORE[id] || {}; return { id, name: NAMES[id] || id, ...g, emblem: svg(g.icon || "") }; }, NAMES, SHELVES, LEVELS, svg };
 })();

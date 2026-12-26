@@ -1040,6 +1040,75 @@ move, the accuracy of both sides and a graph. In the games with cards every card
 (`static/online/review.js`, `static/online/cardreview.js`). *Analysis* opens a free board for any variant; for the games with cards you
 also choose the hands. Games with cards are saved to an account like all the others.
 
+### Drawback Chess: a secret rule for each side
+
+On the Play page, inside Tabula and on the site: against a bot, with a friend by a link, through the public lobby, or two players on one screen. Each side has a
+drawback, a rule that binds only that side, and the other side doesn't know it until the game is over.
+
+- **To win, take the king.** There is no check and no mate. You lose when you have no legal move, and some drawbacks add another way to lose. A
+  king that has just castled can still be taken on the square it left or passed, in the very next move. Three times the same position, fifty moves
+  without a capture or a pawn move, or only the two kings left: a draw.
+- **You choose one of three** before the game. The three have the same weight, so they are of similar difficulty. Squares that your own drawback forbids get a small cross
+  while you hold a piece.
+- **Handicap.** Each side takes *None*, *Light*, *Medium* or *Heavy*, in the lobby and again before a rematch. The stronger player takes the heavier one. Both
+  players see the weights, never the drawback. At least one side must have one.
+- **Detective.** A tab beside the board lists what the other side could still have. A move that a drawback would have forbidden crosses it out, and tells you which move it was.
+- **At the end** both drawbacks are turned face up. The review judges every move by the rules both sides really had, with a badge on every move, and says when a
+  piece was only safe because of the other side's drawback. On the analysis board you choose both drawbacks yourself.
+- **Bots** don't know your drawback. From level 5 on they keep the same detective's list as you, and count on a drawback only when it is the last one left.
+- The host can take moves back during the game, as in every other game, but not once the drawbacks have been shown.
+
+Switches in Settings, Play: *Drawback Chess*, *Detective*, *Show what your drawback forbids*.
+
+| Weight | Drawback | What it says |
+| --- | --- | --- |
+| Light | Gentle Knights | Your knights can't capture. |
+| Light | Humble Pawns | Your pawns may only become knights. |
+| Light | Last Tower | You lose when both your rooks are gone. |
+| Light | Late Riser | Your queen can't move in your first ten moves. |
+| Light | Love Story | You lose when your queen is taken and you have no other. |
+| Light | Night Queen | Your queen may only move to dark squares. |
+| Light | Patient Pawns | You can't move a pawn in two of your moves in a row. |
+| Light | Small Steps | Your pawns can't move two squares at once. |
+| Light | Stiff Queen | Your queen can't move diagonally. |
+| Light | Strength in Numbers | You lose as soon as they have two men more than you. Every pawn and every piece counts as one. |
+| Light | Tired Bishops | Your bishops move two squares at most. |
+| Medium | Blunt Towers | Your rooks can't capture. |
+| Medium | Clean Hands | Your queen can't capture. |
+| Medium | Cursed File | You can't move to the d-file. |
+| Medium | Ever Onward | Your pieces can't move backwards. |
+| Medium | Harmless Pawns | Your pawns can't capture. |
+| Medium | Haunted Centre | You can't move to d4, e4, d5 or e5. |
+| Medium | Home Guard | You may only capture in your own half of the board. The king may be taken anywhere. |
+| Medium | Knights First | As long as you have a knight, only your knights may capture. |
+| Medium | No Sidestep | Your rooks and your queen can't move sideways. Castling is allowed. |
+| Medium | One Bite at a Time | You can't capture in two of your moves in a row. |
+| Medium | Panic | When your king is attacked and can move, it must move. |
+| Medium | Peaceful Bishops | Your bishops can't capture. |
+| Medium | Respect | You can't capture a piece that is worth more than the one that takes it. Only the king may always be taken. |
+| Medium | Short Sight | You can't capture anything that is more than two squares away. |
+| Medium | Tired Rooks | Your rooks move two squares at most. |
+| Medium | Too Proud | Only your pawns may capture pawns. |
+| Heavy | Contrary | You can't move the kind of piece that they have just moved. |
+| Heavy | Every Other Move | You may only capture in every second move of yours: your 2nd, 4th, 6th and so on. |
+| Heavy | Fear of the Edge | You can't capture on the edge of the board. |
+| Heavy | Homebody | Your king can't move, and you can't castle. |
+| Heavy | Horse Lover | You can't capture knights. |
+| Heavy | No Revenge | When they capture one of your pieces, you can't take back on that square in your next move. |
+| Heavy | Paper King | You lose as soon as an enemy piece stands next to your king. |
+| Heavy | Restless | You can't move the same piece twice in a row. |
+| Heavy | Royal Walk | In every fourth move of yours the king must move, if it can. |
+
+**How the weights were found** (`tests/bent.js`): bots played about 5,600 games, first each of 41 drawbacks against a side with none, then each against those
+near it in strength, and the finished groups against each other. Five drawbacks were left out, because a side that had one hardly ever won. In 160 games
+each, a light drawback scored 35% against none, a medium one 22% against a light one, and a heavy one 20% against a medium one, all with about 4 points of doubt.
+So one step of handicap is a lot. Two sides of the same weight came out between 44 and 53%. Inside a group the drawbacks are not exactly equal: among the light ones
+the hardest and the easiest are about 130 rating points apart, in the other two groups about 250. When the search of the bots was improved, 700 new games gave the same order.
+These are bots, who play a drawback without forgetting it; between people the differences may be smaller or larger.
+
+The rules exist twice, in `engine/drawbacks.py` (the referee) and `static/online/vengine.js` (class `Bent`, for the bots and the analysis); names and texts are in
+`static/online/drawbacks.js`. `tests/test_drawbacks.py` plays random games through both and compares every position. Change both.
+
 ### Minefield: a new mine every two moves
 
 Another variant with spell cards on the Play page: against a bot, with a friend or through the public lobby. Both players start with a Mine and get
@@ -1285,6 +1354,7 @@ engine/
   share.py             the whole of Tabula on a link: the door, passing everything on, Tailscale or Cloudflare
   visitors.py          what somebody without the password may do on that link
   spells.py            the games with cards on the Play page (Spell Chess, Minefield, Spellbook, Draft, Hidden Hand, Sacrifice, Ritual, Curse): hands, Tempo and traps, kept by the server
+  drawbacks.py         Drawback Chess: the drawbacks, their weights, and the referee
   site.py              the board as a web site: its page, its files, and Stockfish for browsers
 server.py, static/     web app (features in static/features/; the interface itself: features/shell.js and shell.css)
 play_site.py           the web site: the board with static/site/ (Stockfish in the visitor's browser) and the Play page

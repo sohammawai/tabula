@@ -233,7 +233,7 @@ def test_owner_invites_anyone(site, monkeypatch):  # noqa: F811
             assert mo["code"] == ma["code"]
             wo, wa = await _seat(site, o.b, mo["code"], mo["token"], name="Boss", me=o.me), await _seat(site, a.b, ma["code"], ma["token"], name="Ann", me=a.me)
             assert (await _until(wo, lambda m: m["ready"]))["you"] == "w" and (await _until(wa, lambda m: m["ready"]))["you"] == "b"
-            m = await o.see(lambda m: m["games"])
+            m = await o.see(lambda m: m["games"] and next(p for p in m["people"] if p["name"] == "Ann")["do"] == "playing")
             assert m["games"][0]["players"] == {"w": "Boss", "b": "Ann"} and next(p for p in m["people"] if p["name"] == "Ann")["do"] == "playing"
             await o.do("end", code=mo["code"])
             async with asyncio.timeout(5):

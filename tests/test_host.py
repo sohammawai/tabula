@@ -139,7 +139,12 @@ def test_card_games_go_back_whole(variant):
                 except ValueError:
                     continue
             if not r.result and r.game.turn() == me:
-                r.move(me, rng.choice(r.game.legal()))
+                for u in rng.sample(r.game.legal(), len(r.game.legal())):                    # (a secret shield refuses the first one that takes there)
+                    try:
+                        r.move(me, u)
+                        break
+                    except ValueError:
+                        continue
         if r.result or not starts:
             continue
         r.host_back("w")

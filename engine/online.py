@@ -15,6 +15,7 @@ from typing import Dict, Optional
 
 import chess
 
+from engine import drawbacks as DB
 from engine import spells as SP
 from engine import variants_rt as VR
 
@@ -22,7 +23,7 @@ ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MAX_ROOMS = 60                 # (a public site raises it: engine/play_server.py)
 ROOMS: Dict[str, "Room"] = {}
 MODES = ("bot", "local", "friend")
-VARIANTS = {*VR.V, *SP.GAMES}   # the games with cards have rules of their own (engine/spells.py)
+VARIANTS = {*VR.V, *SP.GAMES, "drawback"}   # the games with cards have rules of their own (engine/spells.py), and so has Drawback Chess (engine/drawbacks.py)
 PICK_MS, AWAY_MS, BOT_MS = 30000, 60000, 12000          # Draft Chess: the time for a pick, for one who has lost the connection, and for a bot
 other = lambda c: "b" if c == "w" else "w"
 
@@ -38,7 +39,8 @@ def clean(s, most: int) -> str:
 
 
 class Room:
-    def __init__(self, mode: str, variant: str, tc: Optional[list], host_color: str, host_name: str, level: int = 3):
+    def __init__(self, mode: str, variant: str, tc: Optional[list], host_color: str, host_name: str, level: int = 3, weights=None):
+        """`weights`: Drawback Chess, how heavy a drawback the host and the other side take (the handicap)."""
         if variant not in VARIANTS:
             raise ValueError("unknown variant")
         if mode not in MODES:
@@ -56,6 +58,8 @@ class Room:
         self.seats = {hc: {"token": self.host_token, "name": name, "kind": "human"},
                       other(hc): {"token": self.host_token if mode == "local" else None, "kind": "bot" if mode == "bot" else "human",
                                   "name": f"Level {self.level}" if mode == "bot" else "Player 2" if mode == "local" else "Your friend"}}
+        for c, w in zip((hc, other(hc)), DB.weights(weights) if variant == "drawback" else ("", "")):
+            self.seats[c]["weight"] = w
         self.created = self.active = time.time()
         self.chat = []
         self.conns = {}                 # websocket -> {"seat": "w" | "b" | "both" | "spectator", "token": ...}
@@ -68,7 +72,13 @@ class Room:
         self._new_game()
 
     def _new_game(self):
-        self.game = SP.GAMES[self.variant](self.tc is not None) if self.variant in SP.GAMES else VR.Game(self.variant)
+        if self.variant == "drawback":
+            self.game = DB.DrawbackGame({c: s["weight"] for c, s in self.seats.items()})
+            for c, s in self.seats.items():
+                if s["kind"] == "bot" and c in self.game.waits:
+                    self.game.choose(c, random.choice(self.game.offers[c]))
+        else:
+            self.game = SP.GAMES[self.variant](self.tc is not None) if self.variant in SP.GAMES else VR.Game(self.variant)
         if self.variant in SP.GAMES:
             self.game.past = []         # (moves can be taken back: against a bot, and when the host is at the table)
         self.added = []                 # what cards have put on a clock: (length of the story, seat, ms)
@@ -127,7 +137,7 @@ class Room:
         return self.mode == "bot" and not self.result and not self.choosing() and self.seats[self.game.turn()]["kind"] == "bot"
 
     def choosing(self) -> list:
-        """Who still has to choose their cards (a game with decks begins when both have)."""
+        """Who still has to choose their cards or their drawback (the game begins when both have)."""
         return sorted(getattr(self.game, "waits", ()))
 
     # ------------------------------------------------ the clock
@@ -168,7 +178,7 @@ class Room:
         g = self.game
         if g.kind == "pc" and g.b.has_insufficient_material(chess.WHITE if w == "w" else chess.BLACK):
             self._end(None, "time ran out, but not enough material to win")
-        elif g.kind == "spell" and chess.popcount(g.b.occupied_co[w == "w"]) == 1:
+        elif g.kind in ("spell", "drawback") and chess.popcount(g.b.occupied_co[w == "w"]) == 1:
             self._end(None, "time ran out, but not enough material to win")
         else:
             self._end(w, "time ran out")
@@ -271,7 +281,14 @@ class Room:
     def choose(self, seat: str, cards, bots=None):
         """What this player begins with: six cards, or in Curse Chess the first curse and its square; `cards` None: they want to choose
         again. It can be done while the friend is still on the way. `bots`: what this player's page has picked for the bot (without
-        it, something at random)."""
+        it, something at random). In Drawback Chess it is one of the three drawbacks; two people on one screen choose one after the other."""
+        if self.variant == "drawback":
+            if self.result or seat not in ("w", "b", "both"):
+                raise ValueError("The game is over." if self.result else "Only the players choose.")
+            c = seat if seat != "both" else "w" if "w" in self.choosing() else "b"
+            self.game.unchoose(c) if cards is None else self.game.choose(c, cards)
+            self.active = time.time()
+            return
         if self.variant not in SP.CHOOSES or self.variant == "draft" or seat not in ("w", "b"):
             raise ValueError("There is no deck to choose here.")
         if self.result:
@@ -357,7 +374,7 @@ class Room:
         if self.mode != "friend" or seat not in ("w", "b"):
             raise ValueError("Only a player at the board can take a move back.")
         if not self._can_take_back(seat, True):
-            raise ValueError("The cards are face up now: this game can't go on." if self.result and self.game.kind == "spell" else "There is nothing to take back.")
+            raise ValueError("The cards are face up now: this game can't go on." if self.result and self.game.kind == "spell" else "The drawbacks are out: this game can't go on." if self.result and self.game.kind == "drawback" else "There is nothing to take back.")
         self._grant("takeback", seat)
         self.rematch = set()
         self.backs = {"n": self.backs["n"] + 1, "by": seat}
@@ -366,7 +383,7 @@ class Room:
     def _can_take_back(self, seat: str, host: bool = False) -> bool:
         n = len(self.game.moves)
         # (a game that is over goes on again only if the board ended it, and with a friend only for the host and if nothing hidden has been shown)
-        if self.result and (not self.game.over or (self.mode == "friend" and (not host or self.game.kind in ("spell", "fog")))):
+        if self.result and (not self.game.over or (self.mode == "friend" and (not host or self.game.kind in ("spell", "fog", "drawback")))):
             return False
         if self.game.kind == "spell":
             return self.game.can_go_back(seat)
@@ -398,6 +415,17 @@ class Room:
         if self.offer and self.offer["by"] != seat and seat != "spectator":
             self.offer = None
 
+    def handicap(self, seat: str, mine, theirs):
+        """Drawback Chess, between two games: other weights for the next one. Whoever has set the table up decides, and the others see it."""
+        if self.variant != "drawback" or not (seat == "both" or (seat in ("w", "b") and self.person(seat) == "host")):
+            raise ValueError("Only the player who set up the game can change the handicap.")
+        if not self.result:
+            raise ValueError("The handicap can be changed when this game is over.")
+        c = "w" if seat == "both" else seat
+        self.seats[c]["weight"], self.seats[other(c)]["weight"] = DB.weights((mine, theirs))
+        self.rematch = set()                                # (whoever has agreed to a rematch agreed to the old one)
+        self.active = time.time()
+
     def ask_rematch(self, seat: str) -> bool:
         """True when a new game starts (both asked; against the bot or on one screen at once). Colours swap."""
         if not self.result or seat == "spectator":
@@ -422,14 +450,17 @@ class Room:
     # ------------------------------------------------ what a player sees
     def snapshot(self, seat: str) -> dict:
         pov = seat if seat in ("w", "b") else (self.game.turn() if seat == "both" else "spectator")
+        secret = self.game.kind == "drawback"
+        if secret and seat == "both" and self.choosing():
+            pov = "w" if "w" in self.choosing() else "b"
         v = self.game.view(pov)
         mine = seat == "both" or seat == self.game.turn()
         legal = self.game.legal() if (mine and not self.result and self.ready() and not self.bot_turn()) else []
         fogged = self.game.kind == "fog" and not self.result
         out = {**v, "type": "state", "code": self.code, "mode": self.mode, "variant": self.variant, "you": seat, "game": self.games, "ply": len(self.game.moves),
-               "start": self.game.start_fen, "level": self.level, "ready": self.ready(), "result": self.result,
+               "start": self.game.told(pov) if secret else self.game.start_fen, "level": self.level, "ready": self.ready(), "result": self.result,
                "players": {c: {"name": s["name"], "online": self.online(c), "bot": s["kind"] == "bot", "joined": bool(s["token"]) or s["kind"] == "bot", "photo": (s.get("user") or {}).get("photo", ""),
-                               "score": self.score[self.person(c)] if self.mode != "local" else 0} for c, s in self.seats.items()},
+                               "score": self.score[self.person(c)] if self.mode != "local" else 0, **({"weight": s["weight"], "host": self.mode == "local" or self.person(c) == "host"} if secret else {})} for c, s in self.seats.items()},
                "clock": ({"w": max(0, round(self.left("w"))), "b": max(0, round(self.left("b"))), "running": self.running, "inc": self.tc[1], "base": self.tc[0]} if self.clock else None),
                "offer": self.offer, "rematch": sorted(self.rematch), "legal": legal, "chat": self.chat[-40:],
                "taken": self.game.taken if not fogged else {pov: self.game.taken.get(pov, {})}}
@@ -440,7 +471,7 @@ class Room:
             # this browser plays the bot: everything but what the bot itself may not know
             most = max(60.0, min(6000.0, self.left(self.game.turn()) / 25.0)) if self.clock and self.running else None
             cards = self.game.kind == "spell"
-            out["think"] = {"level": self.level, "most": most, "view": self.game.bot_view() if fogged or cards else None, **({"at": self.at()} if cards else {})}
+            out["think"] = {"level": self.level, "most": most, "view": self.game.bot_view() if fogged or cards or secret else None, **({"at": self.at()} if cards else {})}
         if self.mode == "friend":
             hosts = self.hosts()
             out["hosts"], out["backs"] = hosts, self.backs
@@ -466,9 +497,9 @@ def _code() -> str:
             return c
 
 
-def create(mode: str, variant: str, tc, color: str, name: str, level: int = 3, owner: Optional[str] = None, most_of_one: int = 0) -> Room:
+def create(mode: str, variant: str, tc, color: str, name: str, level: int = 3, owner: Optional[str] = None, most_of_one: int = 0, weights=None) -> Room:
     prune()
-    r = Room(mode, variant, tc, color, name, level)
+    r = Room(mode, variant, tc, color, name, level, weights)
     if owner and most_of_one:
         mine = sorted((x for x in ROOMS.values() if x.owner == owner), key=lambda x: (bool(x.conns), x.active))
         if len(mine) >= most_of_one:

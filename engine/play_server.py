@@ -45,7 +45,7 @@ TOOLS = os.path.join(os.path.dirname(HERE), "tools", "cloudflared")
 GUEST_PORT = int(os.environ.get("TABULA_PUBLIC_PORT", "8765"))
 
 # the only files the page has (nothing else can be asked for by name)
-FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "cards.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "hall.js", "spells.js", "arts.js", "cardplay.js", "cardgame.js", "decks.js", "cardreview.js", "icon.svg", "app.webmanifest")}
+FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "cards.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "hall.js", "spells.js", "arts.js", "cardplay.js", "cardgame.js", "decks.js", "cardreview.js", "drawbacks.js", "drawbacks.css", "icon.svg", "app.webmanifest")}
 FILES["pieces.js"] = os.path.join(STATIC, "pieces.js")
 FILES["cardset.js"] = os.path.join(STATIC, "cardset.js")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
@@ -352,8 +352,10 @@ async def _room_socket(ws: WebSocket, code: str, where: str):
                         continue
                 elif kind == "cast":
                     room.card(seat, m.get("i"), m.get("id"), m.get("sel"))
-                elif kind == "deck":                             # the six cards a player has chosen (or the first curse), or None to choose again
+                elif kind == "deck":                             # the six cards a player has chosen (or the first curse, or the drawback), or None to choose again
                     room.choose(seat, m.get("cards"), m.get("bot"))
+                elif kind == "handicap":                         # Drawback Chess: the weights for the next game
+                    room.handicap(seat, m.get("mine"), m.get("theirs"))
                 elif kind == "pick":                             # Draft Chess: one card from the table
                     room.pick(seat, m.get("card"), bool(m.get("bot")))
                 elif kind == "call":                             # Hidden Hand: "that was a Bluff!"
@@ -465,6 +467,7 @@ class RoomIn(BaseModel):
     name: str = ""
     level: int = 3
     me: str = ""
+    weights: list = []                 # Drawback Chess: how heavy a drawback you and the other side take
 
 
 def _pages(app: FastAPI, where: str):
@@ -492,7 +495,8 @@ def _pages(app: FastAPI, where: str):
         if r is None or (where == "guest" and r.mode != "friend"):
             return JSONResponse({"error": "gone"}, status_code=404)
         host = next(s["name"] for s in r.seats.values() if s["token"] == r.host_token)
-        return {"variant": r.variant, "mode": r.mode, "host": host, "tc": r.tc, "free": not r.ready(), "over": bool(r.result), "ply": len(r.game.moves), "players": {c: s["name"] for c, s in r.seats.items()}}
+        return {"variant": r.variant, "mode": r.mode, "host": host, "tc": r.tc, "free": not r.ready(), "over": bool(r.result), "ply": len(r.game.moves), "players": {c: s["name"] for c, s in r.seats.items()},
+                **({"weights": [next(s["weight"] for s in r.seats.values() if (s["token"] == r.host_token) == h) for h in (True, False)]} if r.variant == "drawback" and r.mode != "local" else {})}
 
     @app.get("/play/info")
     def play_info(request: Request):
@@ -527,11 +531,11 @@ def _rooms(app: FastAPI, where: str):
             fwd = request.headers.get("x-forwarded-for", "")
             owner = (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "")) or "?"
         try:
-            r = ONL.create(q.mode, q.variant, q.tc, q.color, q.name, q.level, owner=owner, most_of_one=12 if owner else 0)
+            r = ONL.create(q.mode, q.variant, q.tc, q.color, q.name, q.level, owner=owner, most_of_one=12 if owner else 0, weights=q.weights)
         except (ValueError, TypeError, IndexError) as e:
             return JSONResponse({"error": str(e) or "That game could not be started."}, status_code=400)
         if q.mode == "bot":
-            r.bot_here = where != "host" or r.game.kind == "spell" or ENGINES.of(q.variant) is None              # (only the page's own bot knows the cards)
+            r.bot_here = where != "host" or r.game.kind in ("spell", "drawback") or ENGINES.of(q.variant) is None              # (only the page's own bot knows the cards and the drawbacks)
         if where == "host" and q.mode == "friend":
             await _open_guest()
         return {"code": r.code, "token": r.host_token}
