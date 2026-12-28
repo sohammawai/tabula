@@ -19,22 +19,30 @@ to "plays real chess":
 <!-- RESULTS -->
 ## Results
 
-**Stage 1: overnight cloud run (2 CPU cores)**
+**Tabula is rated 2886** (95% interval 2826–2948) on Stockfish's UCI_Elo scale, at 60+0.6. This is a computer-chess
+scale, not a FIDE or Lichess rating ([what it means](#what-rating-means-here)).
 
 | | |
 |---|---|
-| Training data | 528,881 Stockfish-labelled positions (≈4,800 games) |
-| Network | SE-ResNet 6×64, 780k parameters, 1.8 h of training |
-| Held-out policy | picks Stockfish's exact top move 30.7% of the time (soft targets, often several near-equal moves) |
-| **Rating** | **1884** (95% interval 1782–1988) on Stockfish's UCI_Elo scale, 60+0.6 |
-| Games | 45 vs Stockfish 1700 / 1850 / 1900: +23 =3 −19, no time losses or illegal moves |
-| Search during the games | 1 CPU thread, ≈600 positions/s |
+| Rated games | 128 vs Stockfish 2700 / 2800 / 2850 / 2900 on 10 November 2026: +46 =51 −31 |
+| Network | SE-ResNet 10×128, 3.5M parameters, win/draw/loss value head |
+| Training data | 30.7M positions scored by Stockfish: 25.1M from the [Lichess evaluation database](https://database.lichess.org/#evals), 5.6M from Tabula's own data generator and 52,000 from its refinement games |
+| Held-out policy | picks Stockfish's exact top move 47.4% of the time |
+| Gate | scored 29/40 against the network it replaced |
+| Search speed | about 1,660 positions/s on a laptop's built-in Intel Arc graphics |
 
-Every game is in `results/` (PGN with evals and move times).
+**How it got here**
 
-**Stage 2 (target 2200+)**: `run_all.bat` on a 14-core laptop. That means about ten times more
-data, a network size chosen automatically from measured training speed, and several times
-more search per move.
+| Date | Network | Training positions | Rating (95% interval) | Games |
+|---|---|---|---|---|
+| 23 Oct 2026 | 6×64, 780k parameters | 0.5M | 1884 (1782–1988) | 45 |
+| 24 Oct 2026 | 10×128, 3.5M parameters | 3.6M | 2588 (2518–2660) | 128 |
+| 10 Nov 2026 | 10×128, 3.5M parameters | 30.7M | **2886** (2826–2948) | 128 |
+
+A second match on 24 October gave 2550 (2482–2618). `results/` also has a 3092 from 10 November: that is Tabula's network
+running inside Lc0's search, so it is not Tabula's own rating.
+
+The games are in `results/` (PGN with evals and move times).
 <!-- /RESULTS -->
 
 ## Quick start (Windows)
@@ -810,7 +818,7 @@ window of generations, and replaces the current best only if it scores ≥55% ag
 `--from-scratch` for pure tabula-rasa RL. The original Phase 5 loop (`engine/rl_loop.py`) is
 still here and still tested.
 
-**Stockfish's role is fenced off.** Stockfish is only used to create the warm-start data and
+**Stockfish's role is fenced off.** Stockfish is only used to score training positions and
 to measure strength. The self-play and search modules never import it, and the tests check
 this by reading the source.
 
