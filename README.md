@@ -955,6 +955,8 @@ chosen. All six cards are in the hand from the first move, so nothing is drawn a
 - **Some cards do a little more here** than in Spell Chess: Channel gives 3 Tempo and Siphon takes up to 3. Recall makes your last card ready
   again at once and gives 1 Tempo. Silence lasts two turns. Knighting works from your 4th rank, and Ascend turns a pawn on your 6th or 7th rank
   into a queen where it stands. Scry shows their deck, their Tempo and their traps until your next turn.
+- **Against a bot** both sides have the same six cards: the ones you chose. The bot still doesn't know that you have them, and it can't use
+  Foresight, Spyglass, Scry and Hourglass. *The bot brings your cards* in Settings, Cards, turns this off: then it chooses its own six.
 - **The builder** (`static/online/decks.js`) shows every card with its cost, the average cost of the deck and what the deck lacks. *Auto deck* puts together
   another complete deck with every press: one of twelve plans, one or two big cards, something cheap, something to attack and something
   to defend with. There are six ready decks, and you can save your own.

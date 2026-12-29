@@ -356,6 +356,16 @@ def test_against_a_bot():
     assert len(set(b)) == 6 and set(b) <= set(SP.DECK_COST)
 
 
+
+def test_a_bot_with_the_same_cards():
+    mine = deck("blink", "haste", "scry")
+    r = room("bot"); r.choose("w", mine, list(mine))
+    assert set(r.game.sides["b"].hand) == set(mine) and r.snapshot("w")["spell"]["same"]
+    r.bot_here = True; r.move("w", "e2e4"); assert "same" not in r.snapshot("w")["think"]["view"]                # (the bot isn't told)
+    r = room("bot"); r.choose("w", mine, ["mine", "counter", "swap", "banish", "sabotage", "blizzard"]); assert "same" not in r.snapshot("w")["spell"]
+    r = room("friend"); r.choose("w", mine); r.choose("b", list(mine)); assert "same" not in r.snapshot("w")["spell"] and "same" not in r.snapshot("b")["spell"]
+
+
 def test_no_clock_no_hourglass():
     r = ONL.create("bot", "deck", None, "w", "Ann")
     with pytest.raises(ValueError, match="clock"):

@@ -725,6 +725,7 @@ class DeckGame(SpellGame):
     SILENCE = 2
     RECALL = 1                         # the Tempo that comes with it
     POOL = DECK_COST                   # what can be chosen
+    same = False                       # a bot that was given the player's own six: the page says so
 
     def _deal(self):
         self.waits = {"w", "b"}                                         # who still has to choose
@@ -809,6 +810,8 @@ class DeckGame(SpellGame):
         out = super()._table(pov)
         done = bool(self.over or self.lifted)
         out.update(deck=True, size=SIZE, waits=sorted(self.waits), rest=REST)
+        if self.same and not self.waits:
+            out["same"] = True
         for x in out["sides"].values():
             x.pop("draw")
         for c, s in self.sides.items():

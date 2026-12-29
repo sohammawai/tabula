@@ -228,8 +228,14 @@
   /** What the other side is doing, and whether we may start. */
   function state(st) {
     if (!B) return; B.room = st; const f = $("#dbFoe"), sub = $("#dbSub"), go = $('[data-db="ready"]'); go.textContent = st ? "Ready" : "Use this deck"; if (!st) { sub.textContent = B.v === "ritual" ? "Six rituals for Ritual Chess. Those you leave here are the ones you start the next game with." : "Six cards for Spellbook, Hidden Hand and Sacrifice Chess. The deck you leave here is the one you start the next game with."; f.innerHTML = ""; return; }
-    const o = st.you === "w" ? "b" : "w", p = st.players[o], here = p.bot || p.joined, chosen = !st.spell.waits.includes(o); sub.textContent = p.bot ? "The bot brings its own six. You see them when the game is over." : "You both choose in secret. The game starts when both are ready.";
+    const o = st.you === "w" ? "b" : "w", p = st.players[o], here = p.bot || p.joined, chosen = !st.spell.waits.includes(o); if (p.bot) foeSays(); else sub.textContent = "You both choose in secret. The game starts when both are ready.";
     f.className = "db-foe " + (here && (chosen || p.bot) ? "is" : ""); f.innerHTML = `${p.bot ? "" : `<i></i>`}<span>${p.bot ? `Against level ${st.level}` : !here ? "Your friend isn't here yet" : chosen ? `${esc(p.name)} is ready` : `${esc(p.name)} is choosing`}</span>${here ? "" : '<button class="btn small" data-db="link">Show the link</button>'}`;
+  }
+  /** Spellbook against a bot: it brings the very cards you bring (Settings, Cards: "The bot brings your cards"). */
+  const twin = () => B.v === "deck" && X.S.botSame;
+  function foeSays() {
+    const sub = $("#dbSub"), st = B.room; if (!sub || !st || !st.players[st.you === "w" ? "b" : "w"].bot) return; const idle = B.cards.filter(c => PEOPLE.includes(c)).map(c => CARD[c].name);
+    sub.textContent = !twin() ? "The bot brings its own six. You see them when the game is over." : `The bot brings the same six cards as you.${idle.length ? ` It can't use ${idle.length > 1 ? idle.slice(0, -1).join(", ") + " or " : ""}${idle[idle.length - 1]}.` : ""}`;
   }
   function grid() {
     const q = B.find, K = bookOf(B.v), list = K.ids.filter(id => (B.group === "all" || GROUPS[B.group].includes(id)) && (!q || (CARD[id].name + " " + words(id, B.v).text + " " + GNAME[groupOf(id)]).toLowerCase().includes(q))).sort((a, b) => (B.sort === "cost" ? K.price(a) - K.price(b) : 0) || CARD[a].name.localeCompare(CARD[b].name));
@@ -238,7 +244,7 @@
   }
   const chosen = () => $$("#dbGrid [data-card]").forEach(b => { const on = B.cards.includes(b.dataset.card); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   function paint(flip) {
-    const j = judge(B.cards, B.v), K = bookOf(B.v), COST_BARS = K.bars, costOf = K.price; $("#dbName").textContent = B.name || "Your deck"; $("#dbLine").textContent = B.line || ""; chosen();
+    const j = judge(B.cards, B.v), K = bookOf(B.v), COST_BARS = K.bars, costOf = K.price; $("#dbName").textContent = B.name || "Your deck"; $("#dbLine").textContent = B.line || ""; chosen(); foeSays();
     $("#dbSlots").innerHTML = Array.from({ length: SIZE }, (_, i) => { const id = B.cards[i]; return id ? `<button class="db-slot" data-out="${id}" data-card="${id}" aria-label="Take ${CARD[id].name} out">${face(id, K.face(id))}</button>` : '<span class="db-slot empty"><i></i></span>'; }).join("");
     const most = Math.max(2, ...COST_BARS.map(([a, b]) => B.cards.filter(id => costOf(id) >= a && costOf(id) <= b).length)), bars = COST_BARS.map(([a, b]) => { const n = B.cards.filter(id => costOf(id) >= a && costOf(id) <= b).length; return `<i title="${n} ${n === 1 ? K.one : K.many} ${a === b ? `with ${a} turns` : `${B.v === "ritual" ? "with" : "for"} ${a} to ${b} ${B.v === "ritual" ? "turns" : "Tempo"}`}"><b style="--h:${n / most}"></b><small>${a === b ? a : `${a}\u2013${b}`}</small></i>`; }).join("");
     $("#dbStats").innerHTML = `<div class="db-avg"><b>${B.cards.length ? j.avg.toFixed(1) : "\u2013"}</b><small>${K.avg}</small></div><div class="db-curve" role="img" aria-label="${B.v === "ritual" ? "How many rituals take how long" : "How many cards cost how much"}">${bars}</div><div class="db-groups">${Object.keys(GROUPS).filter(g => GROUPS[g].some(id => K.ids.includes(id))).map(g => `<span class="g-${g} ${j.groups[g] ? "" : "none"}" title="${GNAME[g]}: ${j.groups[g]}">${gsvg(g)}<b>${j.groups[g]}</b></span>`).join("")}</div>`;
@@ -270,9 +276,9 @@
   }
   function ready() {
     if (B.cards.length !== SIZE || B.sent) return; keepLast(B); if (!B.room) { X.toast("This deck comes along to your next game."); close(); return; } const st = B.room, bot = st.players[st.you === "w" ? "b" : "w"].bot;
-    if (X.send({ type: "deck", cards: B.cards, ...(bot ? { bot: rival(st) } : {}) })) { B.sent = true; X.snd("start"); $('[data-db="ready"]').disabled = true; setTimeout(() => { if (B) { B.sent = false; paint(); } }, 4000); }
+    if (X.send({ type: "deck", cards: B.cards, ...(bot ? { bot: twin() ? B.cards.slice() : rival(st) } : {}) })) { B.sent = true; X.snd("start"); $('[data-db="ready"]').disabled = true; setTimeout(() => { if (B) { B.sent = false; paint(); } }, 4000); }
   }
-  /** The bot's deck: drawn without a look at yours, but never the very same six. */
+  /** The bot's own deck: drawn without a look at yours, but never the very same six. */
   function rival(st) { let d; for (let k = 0; k < 9; k++) { d = auto(Math.random, { v: B.v, level: st.level, keep: foes }).cards; if (d.some(c => !B.cards.includes(c))) break; } return d; }
   const foes = [];                                         // (the bots' last decks: another plan every game)
   async function leave() { if (!B.room) { if (B.cards.length === SIZE) keepLast(B); close(); return; } if (await X.ask("Leave this game?", "It hasn't begun yet, so nobody loses.", "Leave", "Stay")) { X.send({ type: "resign" }); X.go("/play"); } }

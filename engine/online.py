@@ -301,6 +301,7 @@ class Room:
             if self.seats[foe]["kind"] == "bot":
                 try:
                     self.game.choose(foe, bots)
+                    self.game.same = self.variant == "deck" and set(bots) == set(cards)
                 except ValueError:
                     self.game.choose(foe, [random.choice(list(SP.CURSES)), chess.square_name(random.randrange(16, 48))] if self.variant == "curse"
                                      else random.sample([c for c in self.game.POOL if c != "hourglass"], SP.SIZE))
