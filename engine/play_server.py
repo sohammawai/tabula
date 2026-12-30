@@ -47,6 +47,7 @@ GUEST_PORT = int(os.environ.get("TABULA_PUBLIC_PORT", "8765"))
 # the only files the page has (nothing else can be asked for by name)
 FILES = {n: os.path.join(ONLINE, n) for n in ("online.css", "cards.css", "online.js", "board.js", "vengine.js", "guide.js", "review.js", "solo.js", "account.js", "hall.js", "spells.js", "arts.js", "cardplay.js", "cardgame.js", "decks.js", "cardreview.js", "drawbacks.js", "drawbacks.css", "icon.svg", "app.webmanifest")}
 FILES["pieces.js"] = os.path.join(STATIC, "pieces.js")
+FILES["beams.js"] = os.path.join(STATIC, "beams.js")
 FILES["cardset.js"] = os.path.join(STATIC, "cardset.js")
 # the board in 3D: fetched only by those who switch it on
 FILES.update({"board3d.js": os.path.join(STATIC, "board3d.js"), "men3d.js": os.path.join(STATIC, "men3d.js"), "men3d.bin": os.path.join(STATIC, "men3d.bin"), "three.module.min.js": os.path.join(STATIC, "vendor", "three.module.min.js")})

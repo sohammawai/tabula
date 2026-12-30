@@ -209,7 +209,7 @@
     // look
     boardL: "#E9E2D0", boardD: "#7D8F69", texture: "auto", coordStyle: "inside", corners: "rounded", frame: "table", pieceScale: 100, pieceShadow: true,
     hl: { last: "", sel: "", check: "", pre: "", mark: "", target: "" }, dotStyle: "dot",
-    arrowCol: { o: "", g: "", b: "", r: "", e: "" }, arrowW: 1, arrowsN: 3,
+    arrowCol: { o: "", g: "", b: "", r: "", e: "" }, arrowW: 1, arrowsN: 3, arrowLook: "energy", arrowMove: true,
     accent: "", bg: "midnight", bgShow: 45, font: "system", compact: false,
     // sound
     volume: 80, soundPack: "board", lowTime: 10,
@@ -838,9 +838,18 @@
 
   // ------------------------------------------------------------------ arrows and badges
   const AC = k => (S.arrowCol && S.arrowCol[k]) || ARROW[k];
-  function arrowSVG(from, to, color, width = 18, profile = "") {
+  // Energy arrows (beams.js): while drawArrows collects them, arrowSVG hands its arrow on instead of drawing it.
+  const energy = () => S.arrowLook !== "classic" && !!window.Beams;
+  const beamLayer = window.Beams ? Beams.layer(boardEl, arrowSvg) : null;
+  let beamList = null;
+  whenQuiet(() => { if (energy()) Beams.warm([AC("e"), S.arrowCol && S.arrowCol.e ? S.arrowCol.e + "66" : ARROW.e2, ARROW.best, AC("o"), ARROW.r, ARROW.spot, AC("g"), AC("b"), AC("r")]); });
+  function arrowSVG(from, to, color, width = 18, profile = "", frame = false) {
     width *= +S.arrowW || 1;
     const [c1, r1] = colRow(from), [c2, r2] = colRow(to);
+    if (beamList) {
+      if (from !== to) beamList.push({ key: [c1, r1, c2, r2, color, width.toFixed(1), profile].join(), a: [c1 * 100 + 50, r1 * 100 + 50], z: [c2 * 100 + 50, r2 * 100 + 50], color, w: width, engine: profile, frame });
+      return "";
+    }
     const a = [c1 * 100 + 50, r1 * 100 + 50], z = [c2 * 100 + 50, r2 * 100 + 50];
     const dc = Math.abs(c2 - c1), dr = Math.abs(r2 - r1);
     const pts = [a];
@@ -1071,7 +1080,7 @@
   }
   let engSecond = new Set();
   function drawArrows() {
-    let s = "";
+    let s = ""; beamList = energy() ? [] : null;
     const ply = livePly();
     const LI = shownInfo();
     if (!comparison && (mode === "analysis" || mode === "watch") && S.engArrows && !reviewing && LI && LI.ply === ply) {
@@ -1084,20 +1093,20 @@
         if (sh > 0.1 || (was.has(u) && sh > 0.07)) { now2.add(u); s += arrowSVG(u.slice(0, 2), u.slice(2, 4), S.arrowCol.e ? S.arrowCol.e + "66" : ARROW.e2, 13); }
       });
       engSecond = now2;
-      if (lines[0] && n) s += arrowSVG(lines[0].pv[0].slice(0, 2), lines[0].pv[0].slice(2, 4), AC("e"), 18);
+      if (lines[0] && n) s += arrowSVG(lines[0].pv[0].slice(0, 2), lines[0].pv[0].slice(2, 4), AC("e"), 18, "", true);
     }
     if (ply > 0) {
       const mv = clsOf(ply - 1);
       if (mv && BAD_CLS.includes(mv.cls) && mv.best && (reviewValid() || viewPly !== null || mode === "analysis"))
-        s += arrowSVG(mv.best.slice(0, 2), mv.best.slice(2, 4), ARROW.best, 18);
+        s += arrowSVG(mv.best.slice(0, 2), mv.best.slice(2, 4), ARROW.best, 18, "", true);
     }
-    if (hintArrow) s += arrowSVG(hintArrow.slice(0, 2), hintArrow.slice(2, 4), AC("e"), 18);
+    if (hintArrow) s += arrowSVG(hintArrow.slice(0, 2), hintArrow.slice(2, 4), AC("e"), 18, "", true);
     const spm = spotterMarks();
-    if (spm && spm.arrow) s += arrowSVG(spm.arrow.slice(0, 2), spm.arrow.slice(2, 4), ARROW.spot, 18);
+    if (spm && spm.arrow) s += arrowSVG(spm.arrow.slice(0, 2), spm.arrow.slice(2, 4), ARROW.spot, 18, "", true);
     if (mode === "analysis" && S.threat && threat && threat.ply === ply && !practice) s += arrowSVG(threat.uci.slice(0, 2), threat.uci.slice(2, 4), ARROW.r, 16);
-    if (drill && drill.answer) s += arrowSVG(drill.answer.slice(0, 2), drill.answer.slice(2, 4), ARROW.best, 18);
-    if (practice && practice.answer) s += arrowSVG(practice.answer.slice(0, 2), practice.answer.slice(2, 4), ARROW.best, 18);
-    for (const [k, col] of arrows) s += arrowSVG(k.slice(0, 2), k.slice(2, 4), AC(col));
+    if (drill && drill.answer) s += arrowSVG(drill.answer.slice(0, 2), drill.answer.slice(2, 4), ARROW.best, 18, "", true);
+    if (practice && practice.answer) s += arrowSVG(practice.answer.slice(0, 2), practice.answer.slice(2, 4), ARROW.best, 18, "", true);
+    for (const [k, col] of arrows) s += arrowSVG(k.slice(0, 2), k.slice(2, 4), AC(col), 18, "", true);
     // the premove queue: an arrow for each, numbered in the order they will be played
     if (mode === "play" && premoves.length && viewPly === null && !over) premoves.forEach((pm, i) => {
       s += arrowSVG(pm.from, pm.to, "rgba(232,72,72,0.62)", 12);
@@ -1122,7 +1131,11 @@
     // a feature's arrows (Move for a rating's purple one) come last, so they are never hidden under the engine's
     for (const list of extArrows.values()) for (const x of list)
       s += arrowSVG(x.uci.slice(0, 2), x.uci.slice(2, 4), x.color, taken.has(x.uci) ? Math.min(7, x.w || 18) : (x.w || 18));
-    const temp = tempArrow && tempArrow.from !== tempArrow.to ? arrowSVG(tempArrow.from, tempArrow.to, AC(tempArrow.col)) : "";
+    const temp = tempArrow && tempArrow.from !== tempArrow.to ? arrowSVG(tempArrow.from, tempArrow.to, AC(tempArrow.col), 18, "", true) : "";
+    if (beamLayer) {
+      if (beamList && tempArrow && tempArrow.from !== tempArrow.to) beamList[beamList.length - 1].live = true;
+      Beams.sync(beamLayer, beamList || [], { anim: fxLevel() > 0, still: !S.arrowMove || fxLevel() === 0 }); beamList = null;
+    }
     syncArrows(s + temp, temp);
     renderBadges();
     drawTree();
@@ -4944,6 +4957,7 @@
     selected: () => selected, boardEl: () => boardEl, inTour, oppName, clocks: () => ({ w: clocks.w, b: clocks.b, on: clockMode, started: clockStarted }),
     render, renderSquares, drawArrows, toggleMaiaOnly, maiaOnly, kinglessGame, maiaMode, setMaiaMode, flip, navTo, showTab,
     setDeep, deepActive, deepPart, toggleDeep: () => setDeep(!S.deep),
+    beams: { on: energy, still: () => !S.arrowMove || fxLevel() === 0 },
     setArrows(id, list) { if (list && list.length) extArrows.set(id, list); else extArrows.delete(id); drawArrows(); },
     rebase: (fen, note) => rebaseTo(fen, note), forceTakeback, ruleMakers: {},
     addClock(c, ms) { if (!clockMode || !clocks[c] && clocks[c] !== 0) return false; clocks[c] = Math.max(0, clocks[c] + ms); renderClocks(); return true; }, segments: () => segs.slice(), rules: () => rules,

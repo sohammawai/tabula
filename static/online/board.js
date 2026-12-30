@@ -47,6 +47,10 @@ window.PlayBoard = (() => {
     x.putImageData(im, 0, 0); return (cloud = c);
   }
 
+  // energy arrows (static/beams.js, shared with the main board): what each kind of arrow glows in
+  const BEAM = { best: "rgba(0,110,220,.8)", alt: "rgba(80,150,225,.42)", hint: "#F0B33C", threat: "#E8484F", green: "#35B56A", red: "#E5535B", blue: "#8A6BF0", gold: "#F0B33C" };
+  { const go = () => setTimeout(() => window.Beams && Beams.warm(Object.values(BEAM)), 1200); if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true }); }
+
   class Board {
     constructor(host, { demo = false } = {}) {
       this.host = host; host._board = this; this.demo = demo; this.flipped = false; this.view = null; this.men = new Map();
@@ -85,7 +89,7 @@ window.PlayBoard = (() => {
       const want = o ? JSON.stringify([o.quality]) : "", look = o ? JSON.stringify([o.finish, o.room, o.light, o.dark]) : ""; if (want === (this._want || "")) { if (this.deep && look !== this._look) { this._look = look; this.deep.dress(o); } return this.deep; }
       this._want = want; if (this.deep) { const d = this.deep; this.deep = null; d.close(); this.host.querySelectorAll(".bd-top > *").forEach(e => (e.style.scale = "")); this.men.forEach((m, s) => this.put(m.el, s)); this.flatAgain(); } if (!o) return null;
       let d; try { const M = await import(o.base); if (this._want !== want || !this.host.isConnected) return null; const pad = () => parseFloat(getComputedStyle(this.host).getPropertyValue("--fp")) || 0;
-        d = await M.open({ board: this.host, three: () => import(o.three), men: o.men, room: o.room, light: o.light, dark: o.dark, finish: o.finish, quality: o.quality, view: o.view, flipped: this.flipped, pad, still, low: [this._hl, this._dots, this._fog, this._ar, this._co], hide: [this._grid, this._pcs],
+        d = await M.open({ board: this.host, three: () => import(o.three), men: o.men, room: o.room, light: o.light, dark: o.dark, finish: o.finish, quality: o.quality, view: o.view, flipped: this.flipped, pad, still, low: [this._hl, this._dots, this._fog, this._ar, this._co, ...(this._bm ? [this._bm] : [])], hide: [this._grid, this._pcs],
           onview: () => this._top.querySelectorAll(":scope > *").forEach(e => e._stand && this.deep && this.stand(e, ...e._stand)), cancel: () => { this.drop(); if (this.ink) { this.ink = null; this.drawArrows(); } if (this.sel) this.clear(); }, onturn: () => o.turned && o.turned(d), lost: () => { this.solid(null); if (o.failed) o.failed(); } });
       } catch (e) { if (this._want === want) { this._want = ""; if (o.failed) o.failed(e); } return null; }
       if (this._want !== want || !this.host.isConnected) { d.close(); return null; }
@@ -183,9 +187,11 @@ window.PlayBoard = (() => {
     }
     arrows(list) { this.lines = list || []; this.drawArrows(); }
     drawArrows() {
+      const glow = this.look.beams !== false && window.Beams && !this.demo ? [] : null, still = this.look.beamMove === false;
       const g = this._ar, mid = s => { const [x, y] = this.xy(s); return [x * 100 + 50, y * 100 + 50]; }; let h = "";
-      const one = (a, b, cls, w = 15) => {
-        const [x1, y1] = mid(a), [x2, y2] = mid(b), dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy); if (!L) return "";
+      const one = (a, b, cls, w = 15, live = false) => {
+        const [x1, y1] = mid(a), [x2, y2] = mid(b); if (glow) { if (a !== b) { const m = cls.startsWith("mine"), c = BEAM[m ? cls.slice(5) || "green" : cls] || BEAM.best; glow.push({ key: [x1, y1, x2, y2, c, w].join(), a: [x1, y1], z: [x2, y2], color: c, w: w * 1.12, frame: m || cls === "best" || cls === "hint", live }); } return ""; }
+        const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy); if (!L) return "";
         const adx = Math.abs(dx), ady = Math.abs(dy), knight = (adx === 100 && ady === 200) || (adx === 200 && ady === 100);
         const head = (px, py, ux, uy) => { const hl = w * 2, hw = w * 1.5, bx = px - ux * hl, by = py - uy * hl; return `<path class="h" d="M${px} ${py}L${bx - uy * hw} ${by + ux * hw}L${bx + uy * hw} ${by - ux * hw}z"/>`; };
         if (knight) { const cx = adx > ady ? x2 : x1, cy = adx > ady ? y1 : y2, u1 = [Math.sign(cx - x1), Math.sign(cy - y1)], u2 = [Math.sign(x2 - cx), Math.sign(y2 - cy)];
@@ -198,7 +204,8 @@ window.PlayBoard = (() => {
         if (a.duck) { const [x, y] = mid(a.duck); h += `<g class="${a.kind} dropin duckat"><circle cx="${x}" cy="${y}" r="40"/><svg x="${x - 30}" y="${y - 32}" width="60" height="60" viewBox="0 0 48 48"><use href="#duck"/></svg></g>`; }
       }
       for (const [a, b, line, col] of this.mine) if (line) h += one(a, b, "mine " + col, 13);
-      g.innerHTML = h;
+      if (this.ink && this.ink.to && this.ink.to !== this.ink.from) h += one(this.ink.from, this.ink.to, "mine " + this.ink.col, 13, true);
+      g.innerHTML = h; if (window.Beams && (glow || this._bm)) { if (!this._bm) { if (!glow.length) return; this._bm = Beams.layer(this.host, this._ar); if (this.deep) this._bm.classList.add("b3p"); } Beams.sync(this._bm, glow || [], { anim: true, still }); }
     }
     label(sq, kind, glyph) { this.badge = sq ? { sq, kind, glyph } : null; this.showBadge(); this.lights(); }
     showBadge() { const o = this._top.querySelector(".label"); if (o) o.remove(); if (!this.badge) return; const b = this.badge, e = make("label " + b.kind), [x, y] = this.xy(b.sq); e.textContent = b.glyph; e.style.left = (x + 1) * 12.5 + "%"; e.style.top = y * 12.5 + "%"; if (x === 7) e.classList.add("in"); if (y === 0) e.classList.add("low"); this._top.appendChild(e); if (this.deep) { e.classList.add("up"); this.stand(e, b.sq, (this.deep.high(...fr(b.sq)) || 0.1) + 0.06, 0.34, true); } }
@@ -260,7 +267,7 @@ window.PlayBoard = (() => {
     }
     up(e) {
       if (this.ink) {
-        const k = this.ink, s = this.at(e); this.ink = null; if (!s) return; const same = this.mine.findIndex(a => a[0] === k.from && a[1] === s && a[3] === k.col);
+        const k = this.ink, s = this.at(e); this.ink = null; if (!s) { this.drawArrows(); return; } const same = this.mine.findIndex(a => a[0] === k.from && a[1] === s && a[3] === k.col);
         if (same >= 0) this.mine.splice(same, 1); else this.mine.push([k.from, s, s !== k.from, k.col]); this.drawArrows(); this.lights(); return;
       }
       if (this.stage) { const s = this.meant(e), st = this.stage; if (s && st.free.has(s) && (st.press === s || e.pointerType !== "mouse")) { this.endDuck(); st.done(s); } return; }

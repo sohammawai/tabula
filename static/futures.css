@@ -31,7 +31,7 @@
 /* ---------------------------------------------------------------- future sight */
 .board.futuring .pieces { opacity: .16; filter: grayscale(.8); transition: opacity .2s, filter .2s; }
 .board .pieces { transition: opacity .2s, filter .2s; }
-.board.futuring .arrows, .board.futuring .badges, .board.futuring .tt-layer, .board.futuring .vo-dream { opacity: 0; transition: opacity .2s; }
+.board.futuring .arrows, .board.futuring .beams, .board.futuring .badges, .board.futuring .tt-layer, .board.futuring .vo-dream { opacity: 0; transition: opacity .2s; }
 .fs-layer { position: absolute; inset: 0; pointer-events: none; z-index: 26; animation: fs-in .2s ease-out; }
 .fs-over { z-index: 27; }
 .fs-layer.fs-out { opacity: 0; transition: opacity .2s; }

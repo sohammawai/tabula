@@ -449,10 +449,10 @@ html.room { --topbar-h: 4px; } :root[data-skin="hall"] .studio { border-radius: 
 /* ================================================================ the board in 3D (static/board3d.js draws it, features/solid.js runs it)
    The flat board's own layers lie on the wood, under the pieces; labels and boxes stand over them. */
 :root:root:root .boardrow:has(> .board.b3on)::before { display: none; } :root:root:root .board.b3on { box-shadow: none !important; }
-.board.b3on > :is(.squares, .ripples, .arrows, .fxboard, .fbfx, .tt-layer, .vo-dream, .fs-layer, .cardtargets, .cardmarks) { transform: var(--b3m); transform-origin: 0 0; border-radius: 0; overflow: visible; contain: none; }
+.board.b3on > :is(.squares, .ripples, .arrows, .beams, .fxboard, .fbfx, .tt-layer, .vo-dream, .fs-layer, .cardtargets, .cardmarks) { transform: var(--b3m); transform-origin: 0 0; border-radius: 0; overflow: visible; contain: none; }
 .board.b3on > .squares { background: none; z-index: 1; } .board.b3on > .squares::after { content: none !important; }
 .board.b3on .sq { background: none !important; backdrop-filter: none !important; } .board.b3on .sq:not(.hover) { box-shadow: none !important; }
-.board.b3on > :is(.ripples, .fxboard, .fbfx, .tt-layer, .vo-dream) { z-index: 3; } .board.b3on > .arrows { z-index: 5; } .board.b3on > .arrows.tree { z-index: 4; } .board.b3on > :is(.fs-layer, .cardmarks) { z-index: 6; } .board.b3on > .cardtargets { z-index: 7; }
+.board.b3on > :is(.ripples, .fxboard, .fbfx, .tt-layer, .vo-dream) { z-index: 3; } .board.b3on > :is(.arrows, .beams) { z-index: 5; } .board.b3on > .arrows.tree { z-index: 4; } .board.b3on > :is(.fs-layer, .cardmarks) { z-index: 6; } .board.b3on > .cardtargets { z-index: 7; }
 .board.b3on > .fb-under { transform: var(--b3m); transform-origin: var(--b3o, 0 0); }
 .board.b3on > :is(.lamp, .prism-sweep, .think-aura) { display: none !important; }
 .board.b3on .badge { margin: 0 !important; translate: -50% -50%; } .board.b3on .badges { z-index: 25; }

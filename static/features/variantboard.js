@@ -148,12 +148,13 @@
     el.innerHTML = `<div class="badge ${lab}${edge}" style="left:${(c + 1) / w * 100}%;top:${r / h * 100}%;background:${k.color};--lc:${k.color}" title="${esc(k.label)}">${k.glyph}</div>`;
   }
   function paintArrow() {
-    const svg = G.arrows; if (!svg) return;
+    const svg = G.arrows; if (!svg) return; const glow = T.beams.on(), shine = list => { if (svg._beams || list.length) Beams.sync(svg._beams || (svg._beams = Beams.layer(svg.parentNode, svg)), list, { anim: true, still: T.beams.still(), cols: G.spec.w, rows: G.spec.h }); };
     const a = G.watch ? null : G.an[G.ply];
-    if (!(hintOn || on("vbArrow")) || !a || !a.top || !a.top.length || view().result || !live()) { svg.innerHTML = ""; return; }
+    if (!(hintOn || on("vbArrow")) || !a || !a.top || !a.top.length || view().result || !live()) { svg.innerHTML = ""; shine([]); return; }
     const { w, h } = G.spec, m = a.top[0].move;
     const [c1, r1] = cr(m[0]), [c2, r2] = cr(m[1]);
     const x1 = (c1 + .5) * 100, y1 = (r1 + .5) * 100, x2 = (c2 + .5) * 100, y2 = (r2 + .5) * 100;
+    shine(glow ? [{ key: [x1, y1, x2, y2].join(), a: [x1, y1], z: [x2, y2], color: "rgb(27,170,107)", w: 17, frame: true }] : []); if (glow) { svg.innerHTML = ""; return; }
     const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, head = 34;
     const ex = x2 - ux * head * .7, ey = y2 - uy * head * .7;
     svg.setAttribute("viewBox", `0 0 ${w * 100} ${h * 100}`);

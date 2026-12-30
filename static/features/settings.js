@@ -1061,6 +1061,8 @@
       seg("dotStyle", "Legal-move markers", [["dot", "Dots"], ["ring", "Rings"], ["square", "Tinted squares"]], { on: "render" }),
       col("hl.target", "Marker colour", { fallback: () => (prismOn() ? hex6(S.px.glow, PX.glow) : "#000000") }),
       tog("last", "Highlight the last move", { on: "render" }),
+      seg("arrowLook", "Arrows", [["energy", "Energy beam"], ["classic", "Plain"]], { on: "arrows", help: "Energy beam: a glowing beam with lightning running along it, a pulse that shoots to the tip, and framed squares. Plain: flat arrows, as before.", kw: "glow dynamic lightning animated laser arrow style look" }),
+      tog("arrowMove", "Moving light in the arrows", { on: "arrows", show: () => S.arrowLook !== "classic", help: "Off: the arrows keep their glow and stand still.", kw: "animate dynamic lightning pulse" }),
       col("arrowCol.o", "Arrow: right-drag", { fallback: "#FFAA00", on: "arrows" }), col("arrowCol.g", "Arrow: Shift + right-drag", { fallback: "#15781B", on: "arrows" }),
       col("arrowCol.b", "Arrow: Ctrl + right-drag", { fallback: "#006EDC", on: "arrows" }), col("arrowCol.r", "Arrow: Alt + right-drag", { fallback: "#D22828", on: "arrows" }),
       col("arrowCol.e", "Engine and hint arrows", { fallback: "#006EDC", on: "arrows" }),
@@ -1586,7 +1588,7 @@
   // headings inside the long pages: where a new subject starts
   const SUBJECTS = {
     analysis: { evalbar: "On the board", maiaMode: "Who looks at the position", deep: "Deep analysis", anaLabels: "Labels while you analyse", fbStyle: "How a label looks and sounds", reviewNodes: "Review", clsModel: "What earns each label", brilPreset: "Brilliant and Great" },
-    graphics: { crystalLive: "3D", lampTone: "The lamp", gfxBlur: "Windows and big moments" }, marks: { "hl.last": "Highlights", legal: "Legal moves", last: "", "arrowCol.o": "Arrows" }, games: { clockKind: "Clock and help", startPos: "The game", chat: "While you play" },
+    graphics: { crystalLive: "3D", lampTone: "The lamp", gfxBlur: "Windows and big moments" }, marks: { "hl.last": "Highlights", legal: "Legal moves", last: "", arrowLook: "Arrows" }, games: { clockKind: "Clock and help", startPos: "The game", chat: "While you play" },
     bots: { botPace: "Thinking time", watchTc: "Watching two bots", shadowAdj: "Manners" }, smooth: { keepMoving: "Saving and resting", movePhys: "Moving pieces", toastPlace: "The page" },
     commentary: { booth: "The booth", usageChip: "Online services", askBtn: "Asking the commentator", champArrows: "The AI commentator", boothVoice: "Reading it aloud", boothDock: "On screen" },
     variantboard: { vbSlide: "Pieces", vbDots: "The board", vbSound: "Sound and analysis", vbList: "The panel", vbClock: "The clock" }, spellcards: { cardsOn: "Rules", cardsHeroes: "Heroes and collection", cardsBotSkill: "The bot", cardsLegend: "Cards at the start", cardsAnim: "Look and sound" },
@@ -1646,7 +1648,9 @@
       return `<path d="M${x1 + ux * 18} ${y1 + uy * 18}L${bx} ${by}" stroke="${col}" stroke-width="${W}" fill="none"/><polygon points="${bx - uy * h},${by + ux * h} ${x2 - ux * 8},${y2 - uy * 8} ${bx + uy * h},${by - ux * h}" fill="${col}"/>`; };
     const arrows = ar("e1", "g1", "o", 18) + (S.engArrows && +S.arrowsN ? ar("c2", "c3", "e", 18) : "");
     const out = S.coordStyle === "outside" ? `<div class="pv-coords">${files.split("").map((f, i) => `<span style="left:${18 + (i + .5) * 31}px;bottom:2px">${f}</span>`).join("")}${[8, 7, 6, 5, 4, 3, 2, 1].map((n, i) => `<span style="left:4px;top:${(i + .5) * 31 - 6}px">${n}</span>`).join("")}</div>` : "";
-    wrapEl.innerHTML = `<div class="pv-board board"><div class="squares">${sq}</div><div class="pieces">${pieces}</div><svg class="arrows" viewBox="0 0 800 800" preserveAspectRatio="none">${arrows}</svg></div>${out}`;
+    const beams = T.beams.on(), at = s => [files.indexOf(s[0]) * 100 + 50, (8 - +s[1]) * 100 + 50], glow = (a, b, k) => ({ key: a + b, a: at(a), z: at(b), w: 18 * (+S.arrowW || 1), color: (S.arrowCol && S.arrowCol[k]) || { o: "rgba(255,170,0,.82)", e: "rgba(0,110,220,.68)" }[k], frame: true });
+    wrapEl.innerHTML = `<div class="pv-board board"><div class="squares">${sq}</div><div class="pieces">${pieces}</div><svg class="arrows" viewBox="0 0 800 800" preserveAspectRatio="none">${beams ? "" : arrows}</svg></div>${out}`;
+    if (beams) Beams.sync(Beams.layer(wrapEl.firstChild), [glow("e1", "g1", "o"), ...(S.engArrows && +S.arrowsN ? [glow("c2", "c3", "e")] : [])], { still: T.beams.still() });
   }
   function open(secId) {
     onlyMine = false; if (secId || S.stResume === false) { query = ""; $("#stSearch").value = ""; }

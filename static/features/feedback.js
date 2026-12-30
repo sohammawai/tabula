@@ -46,10 +46,15 @@
   // SVG animations count from when the page loaded: "begin" has to be given from now
   const at = sec => (svg.getCurrentTime() + sec).toFixed(3) + "s";
   function mk(tag, attrs) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
-  function clear() { [...svg.querySelectorAll(".fb-e")].forEach(e => e.remove()); [...layer.querySelectorAll(".fb-sq")].forEach(e => e.remove()); }
+  function clear() { if (beams.length) { beams = []; shine(); } [...svg.querySelectorAll(".fb-e")].forEach(e => e.remove()); [...layer.querySelectorAll(".fb-sq")].forEach(e => e.remove()); }
 
+  // as energy beams (Settings, Highlights and arrows): the same arrows, drawn by beams.js, each for its time
+  let glowing = null, beams = [];
+  const BEAM = { punish: "#F04646", better: "#3CC86E", gold: "#FFC440", ghost: "rgba(80,225,150,.6)" };
+  const shine = () => { if (glowing || beams.length) Beams.sync(glowing || (glowing = Beams.layer(board, layer.nextSibling)), beams, { anim: true, still: T.beams.still() }); };
   function arrow(from, to, cls, ms, dash) {
     const [x1, y1] = center(from), [x2, y2] = center(to);
+    if (T.beams.on()) { const b = { key: from + to + cls + Math.random(), a: [x1, y1], z: [x2, y2], color: BEAM[cls], w: 15 * (+T.S.arrowW || 1) }; beams.push(b); shine(); setTimeout(() => { if (!beams.includes(b)) return; beams = beams.filter(x => x !== b); shine(); }, ms - 200); return null; }
     const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, W = 15, h = W * 1.55;
     const bx = x2 - ux * 30, by = y2 - uy * 30;
     const g = mk("g", { class: "fb-e fb-arrow " + cls });

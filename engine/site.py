@@ -124,7 +124,7 @@ def fetch_later(first: float = 10):
 
 # ---------------------------------------------------------------- the page
 # Every script of static/index.html is on one of these lists (tests/test_site.py makes sure of it).
-KEEP = ("chess.js", "pieces.js", "features/brilcore.js", "features/audiokit.js", "app.js", "features/games.js", "features/hub.js", "features/brilliants.js",
+KEEP = ("chess.js", "pieces.js", "beams.js", "features/brilcore.js", "features/audiokit.js", "app.js", "features/games.js", "features/hub.js", "features/brilliants.js",
         "features/alerts.js", "features/feedback.js", "features/playlink.js", "features/coach.js", "features/ladder.js", "features/progress.js",
         "features/trainer.js", "features/editor.js", "features/bots.js", "features/settings.js", "features/smooth.js", "features/palette.js",
         "features/thinking.js", "features/motion.js", "features/music.js", "features/soundstudio.js", "features/home.js", "features/light.js",
