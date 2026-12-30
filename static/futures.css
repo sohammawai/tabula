@@ -33,6 +33,7 @@
 .board .pieces { transition: opacity .2s, filter .2s; }
 .board.futuring .arrows, .board.futuring .badges, .board.futuring .tt-layer, .board.futuring .vo-dream { opacity: 0; transition: opacity .2s; }
 .fs-layer { position: absolute; inset: 0; pointer-events: none; z-index: 26; animation: fs-in .2s ease-out; }
+.fs-over { z-index: 27; }
 .fs-layer.fs-out { opacity: 0; transition: opacity .2s; }
 @keyframes fs-in { from { opacity: 0; } to { opacity: 1; } }
 .fs-ghosts { position: absolute; inset: 0; }

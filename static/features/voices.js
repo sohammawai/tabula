@@ -25,13 +25,7 @@
   dreamLayer.setAttribute("class", "vo-dream"); dreamLayer.setAttribute("aria-hidden", "true");
   b.appendChild(dreamLayer);
 
-  function squareAt(e) {
-    const r = $("#squares").getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    if (x < 0 || x >= 1 || y < 0 || y >= 1) return null;
-    const c = Math.floor(x * 8), rr = Math.floor(y * 8);
-    return T.state().orient === "b" ? FILES[7 - c] + (rr + 1) : FILES[c] + (8 - rr);
-  }
+  const squareAt = e => T.sqAtPoint(e);
   const pieceOn = (fen, sq) => { try { return new Chess(fen).get(sq); } catch (e) { return null; } };
 
   // what the players of your rating and Stockfish want from this piece (Move for a rating's answer)

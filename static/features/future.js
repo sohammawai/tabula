@@ -8,7 +8,7 @@
   const { $, esc, S } = T;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const lines = new Map();     // position + rating -> line
-  let on = false, run = 0, layer = null, timers = [], posKey = "";
+  let on = false, run = 0, layer = null, over = null, timers = [], posKey = "";
   const here = () => { const st = T.state(); return T.rated.keyAt(st, T.livePly()); };
 
   const board = () => T.boardEl();
@@ -65,13 +65,19 @@
     const ghosts = document.createElement("div"); ghosts.className = "fs-ghosts";
     const marks = document.createElement("div"); marks.className = "fs-marks";
     const cap = document.createElement("div"); cap.className = "fs-cap";
-    layer.append(svg, ghosts, marks, cap);
-    b.appendChild(layer);
+    // the numbers and the line of moves stand over the pieces; on the board in 3D its own pieces play the line, so the ghosts stay away
+    over = document.createElement("div"); over.className = "fs-layer fs-over"; over.setAttribute("aria-hidden", "true"); over.append(marks, cap);
+    layer.append(svg, ghosts);
+    b.append(layer, over);
     b.classList.add("futuring");
     // the position now, as ghosts
     const game = new Chess(fen);
     const at = new Map();
     game.board().forEach((row, r) => row.forEach((p, c) => { if (p) { const sq = "abcdefgh"[c] + (8 - r); const el = piece(p.color, p.type, sq); ghosts.appendChild(el); at.set(sq, el); } }));
+    const deep = T.solid && T.solid(), men = deep && new Map();
+    if (deep) { const real = T.pieces(); for (const [sq, el] of at) { const c = el.classList.contains("w") ? "w" : "b", t = game.get(sq).type, m = real.find(p => p.sq === sq && p.c === c && p.t.toLowerCase() === t); men.set(el, { el: m ? m.el : el, c, t }); } }
+    const act = o => { if (deep && T.solid() === deep) deep.dream([...at].map(([sq, el]) => ({ ...men.get(el), sq })), o); };
+    act({ animate: false });
     const moveNo = (i, color) => { const full = +fen.split(" ")[5] + Math.floor((i + (fen.split(" ")[1] === "b" ? 1 : 0)) / 2); return color === "w" ? `${full}.` : `${full}…`; };
     cap.innerHTML = `<span class="fs-tag">Future sight · ${R}</span><span class="fs-line">${ln.map((m, i) => `<span data-i="${i}">${i === 0 || m.color === "w" ? `<small>${moveNo(i, m.color)}</small>` : ""}${esc(m.san)}</span>`).join(" ")}</span>`;
     const step = reduced.matches ? 0 : Math.max(380, Math.min(900, (+S.anim || 200) * 2.6));
@@ -89,7 +95,8 @@
         const rk = mv.to[1], [rf, rt] = mv.flags.includes("k") ? ["h" + rk, "f" + rk] : ["a" + rk, "d" + rk];
         const rook = at.get(rf); if (rook) { at.delete(rf); at.set(rt, rook); put(rook, rt); }
       }
-      if (mv.promotion && el) el.innerHTML = T.pieceSvg(mv.color, mv.promotion);
+      if (mv.promotion && el) { el.innerHTML = T.pieceSvg(mv.color, mv.promotion); if (deep) men.get(el).t = mv.promotion; }
+      act({ ms: Math.min(420, step * 0.7) });
       // the path, fading with each move further ahead, and the number on the landing square
       const [c1, r1] = xy(mv.from), [c2, r2] = xy(mv.to);
       const ln2 = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -100,7 +107,7 @@
       mk.className = `fs-num ${mv.color}`; mk.innerHTML = `<b>${i + 1}</b>`;
       mk.style.left = `${c2 * 12.5}%`; mk.style.top = `${r2 * 12.5}%`;
       mk.title = `${m.san}: ${Math.round(m.q * 100)}% of ${R} players`;
-      marks.appendChild(mk);
+      marks.appendChild(mk); if (deep && T.solid() === deep) { deep.hang(mk, mv.to); deep.glow(mv.to, mv.color === "w" ? "#E9FBFF" : "#3FC1C9", Math.max(400, step)); }
       cap.querySelectorAll(".fs-line > span").forEach(s => s.classList.toggle("now", +s.dataset.i === i));
       cap.querySelectorAll(".fs-line > span").forEach(s => s.classList.toggle("seen", +s.dataset.i < i));
     };
@@ -114,7 +121,8 @@
     timers.forEach(clearTimeout); timers = [];
     chip.classList.remove("on");
     const b = board(); b.classList.remove("futuring");
-    if (layer) { const l = layer; layer = null; l.classList.add("fs-out"); setTimeout(() => l.remove(), reduced.matches ? 0 : 220); }
+    for (const l of [layer, over]) if (l) { l.classList.add("fs-out"); setTimeout(() => l.remove(), reduced.matches ? 0 : 220); }
+    layer = over = null; const deep = T.solid && T.solid(); if (deep) deep.dream(null, { ms: 260 });
   }
 
   // the chip, for a mouse or a phone: press and hold
@@ -141,6 +149,6 @@
     chip.hidden = !!st.drill;
     if (on && posKey !== here()) stop();          // the position changed under it
   });
-  T.on("halt", stop);
+  T.on("halt", stop); T.on("solid", stop);          // (the board turns flat, or 3D, under it)
   T.future = { start, stop };
 })();

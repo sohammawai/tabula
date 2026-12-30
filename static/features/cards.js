@@ -1080,7 +1080,7 @@
     el.hidden = false;
     el.innerHTML = aim.squares.map(sq => `<button class="ctg${aim.first === sq ? " first" : ""}" data-sq="${sq}" style="${at(sq)}" aria-label="${sq}"></button>`).join("") +
       (aim.first ? `<i class="ctg-first" style="${at(aim.first)}"></i>` : "");
-    el.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); const t = e.target.closest(".ctg"); if (t) pickSquare(t.dataset.sq); else cancelAim(); };
+    el.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); const t = T.solid && T.solid() ? { dataset: { sq: T.solid().at(e, aim.squares) } } : e.target.closest(".ctg"); if (t && aim.squares.includes(t.dataset.sq)) pickSquare(t.dataset.sq); else cancelAim(); };
   }
   function hideTargets() { const el = T.boardEl() && T.boardEl().querySelector("#cardTargets"); if (el) { el.hidden = true; el.innerHTML = ""; } }
   function marks() {

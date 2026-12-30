@@ -43,8 +43,7 @@
   // ------------------------------------------------------------ captured pieces fly; pieces settle as they land
   function capturedSquare(mv) { return mv.flags && mv.flags.includes("e") ? mv.to[0] + mv.from[1] : mv.to; }
   function squareRect(sq) {
-    const b = $("#board").getBoundingClientRect(), [c, r] = T.colRow(sq), w = b.width / 8;
-    return { left: b.left + c * w, top: b.top + r * w, width: w, height: w };
+    return T.sqRect(sq);
   }
   function fly(mv) {
     const st = T.state(), opp = mv.color === "w" ? "b" : "w", type = mv.captured;

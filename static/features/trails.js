@@ -56,14 +56,7 @@
       if (legalFor.to.has(hover)) rec.cands[sel + hover] = (rec.cands[sel + hover] || 0) + dt;
     }
   }
-  function squareAt(e) {
-    const r = $("#squares").getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    if (x < 0 || x >= 1 || y < 0 || y >= 1) return null;
-    const c = Math.floor(x * 8), rr = Math.floor(y * 8);
-    const flipped = T.state().orient === "b";
-    return flipped ? FILES[7 - c] + (rr + 1) : FILES[c] + (8 - rr);
-  }
+  const squareAt = e => T.sqAtPoint(e);
   const b = T.boardEl();
   b.addEventListener("pointermove", e => { hover = squareAt(e); });
   b.addEventListener("pointerdown", e => { hover = squareAt(e); });

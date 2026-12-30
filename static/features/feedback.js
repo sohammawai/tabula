@@ -155,7 +155,7 @@
     const K = c && (T.CLS || {})[c.cls];
     if (!rich() || !on("fbGlow") || !c || !mv || !K || c.cls === "book") { under.hidden = true; return; }
     const [x, y] = T.colRow(mv.to);
-    under.style.left = x * 12.5 + "%"; under.style.top = y * 12.5 + "%"; under.style.setProperty("--lc", K.color);
+    under.style.left = x * 12.5 + "%"; under.style.top = y * 12.5 + "%"; under.style.setProperty("--b3o", `${-x * 100}% ${-y * 100}%`); under.style.setProperty("--lc", K.color);
     under.className = "fb-under " + c.cls; under.hidden = false;
   }
   T.on("render", paintGlow);

@@ -225,7 +225,7 @@ void main() {
       return list.slice(0, MAXP);
     }
     let on = false, raf = 0, busyUntil = 0, sharp = false, ratio = 0, lastLamp = "";
-    const active = () => S.pieces === "prism" && !software && S.three !== false && S.fx !== "off" && S.crystalLive !== false && document.documentElement.dataset.blind !== "hidden";
+    const active = () => S.pieces === "prism" && !software && S.three !== false && S.fx !== "off" && S.crystalLive !== false && !(T.solid && T.solid()) && document.documentElement.dataset.blind !== "hidden";
     function size(want) {
       const W = board.clientWidth, H = board.clientHeight; if (!W) return false;
       if (want !== ratio || cv.width !== Math.round(W * want)) { ratio = want; r.setPixelRatio(want); r.setSize(W, H, false); uni.uRes.value.set(cv.width, cv.height); }

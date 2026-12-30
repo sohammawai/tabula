@@ -177,7 +177,7 @@
     if (item.on !== "look") applyLook();
     T.emit("settings", item.k);
     paintPreview();
-    if (item.k === "three" || item.k === "lampTone") repaint();   // rows that only show for some values
+    if (item.k === "three" || item.k === "lampTone" || item.k === "solid") repaint();   // rows that only show for some values
   }
 
   // ---------------------------------------------------------------- the controls
@@ -927,6 +927,10 @@
       seg("texture", "Texture", [["auto", "From the theme"], ["none", "None"], ["satin", "Fine grain"], ["wood", "Wood"], ["marble", "Marble"], ["stone", "Stone"], ["linen", "Linen"], ["metal", "Metal"], ["glass", "Glass"], ["neon", "Neon"], ["pixel", "8-bit"], ["prism", "Prism glass"]], { on: "board", help: "Painted over the square colours." }),
       seg("coordStyle", "Coordinates", [["inside", "Inside"], ["outside", "Outside"], ["all", "On every square"], ["off", "Off"]], { on: "layout", kw: "letters numbers files ranks" }),
       seg("corners", "Corners", [["rounded", "Rounded"], ["round", "Very round"], ["square", "Square"]]),
+      tog("solid", "Board in 3D", { kw: "3d three dimensional carved wooden pieces perspective camera turn rotate zoom", help: "Carved pieces on a real board. Drag an empty square to turn it, scroll to zoom. Also with the 3D button under the board, or the D key." }),
+      seg("solidMen", "3D pieces", [["auto", "To suit the room"], ["wood", "Wood"], ["ivory", "Ivory and ebony"], ["marble", "Marble"], ["glass", "Glass"]], { show: () => S.solid, kw: "3d material finish" }),
+      seg("solidView", "3D view", [["seat", "Your seat"], ["low", "Low"], ["top", "From above"]], { show: () => S.solid, kw: "3d camera angle", help: "The C key goes through them." }),
+      seg("solidLook", "3D picture", [["auto", "Automatic"], ["best", "Best"], ["light", "Light"]], { show: () => S.solid, kw: "3d quality speed graphics", help: "Light: no mirror in the lacquer and simpler pieces, for slower graphics chips. Automatic chooses by the device." }),
       seg("frame", "Frame", [["glow", "Glow"], ["shadow", "Shadow"], ["line", "Thin line"], ["wood", "Wooden frame"], ["none", "None"]]),
       rng("size", "Board size", 50, 100, 1, pct, { on: "layout", help: "100% is as large as the window allows. You can also drag the board's bottom-right corner." }),
     ] },

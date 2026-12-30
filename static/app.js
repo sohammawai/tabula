@@ -205,7 +205,7 @@
     keepGame: true, autoSmooth: true, restAway: true, restWatch: false, cmdBar: true, movePhys: true, thinkRing: "orbit", thinkBubble: true, thinkBob: true, thinkBar: true, thinkAura: true, thinkAha: true, thinkCount: true,
     animDist: true, animKnight: true, animCastle: true, animFlip: true, animCheck: true, animLast: true, animDots: true, animHover: true, animPicked: true, animList: true,
     captureFly: true, landSettle: true, toastQueue: true, toastPlace: "panel", histBoards: true, keepMoving: true, wakeLock: true, movePeek: true, leaveGuard: false,
-    fbGlow: true, fbAfter: true, fbParticles: true, fbSpot: true, fbZoom: false, fbList: true, fbCard: true, fbShimmer: true, fbStreakTone: true, chatOften: "normal", speakMoves: "off", tabAlert: true, panel: 400, side: "right", ui: 1, toolbar: "panel", engine: "stockfish", smooth: true, spotter: true, watchW: 9, watchB: 9, fx: "full", light: "off", three: true, gfxQuality: "high", gfxRes: "auto", gfxMotion: "adaptive", gfxFps: "60", gfxReflect: "auto", gfxShadows: "auto", gfxAO: "auto", gfxHaze: true, gfxFog: 100, lampTone: "warm", lampColour: "#FFE2B8", lampPower: 100, gfxBurst: true, gfxKings: true, chat: true,
+    fbGlow: true, fbAfter: true, fbParticles: true, fbSpot: true, fbZoom: false, fbList: true, fbCard: true, fbShimmer: true, fbStreakTone: true, chatOften: "normal", speakMoves: "off", tabAlert: true, panel: 400, side: "right", ui: 1, toolbar: "panel", engine: "stockfish", smooth: true, spotter: true, watchW: 9, watchB: 9, fx: "full", light: "off", solid: false, solidMen: "auto", solidLook: "auto", solidView: "seat", solidTip: true, three: true, gfxQuality: "high", gfxRes: "auto", gfxMotion: "adaptive", gfxFps: "60", gfxReflect: "auto", gfxShadows: "auto", gfxAO: "auto", gfxHaze: true, gfxFog: 100, lampTone: "warm", lampColour: "#FFE2B8", lampPower: 100, gfxBurst: true, gfxKings: true, gfxBlur: true, gfxMine: null, chat: true,
     // look
     boardL: "#E9E2D0", boardD: "#7D8F69", texture: "auto", coordStyle: "inside", corners: "rounded", frame: "table", pieceScale: 100, pieceShadow: true,
     hl: { last: "", sel: "", check: "", pre: "", mark: "", target: "" }, dotStyle: "dot",
@@ -610,7 +610,7 @@
   function sqCenter(sq) { const [c, r] = colRow(sq); return [(c + 0.5) * 12.5, (r + 0.5) * 12.5]; }
   // a moved piece lifts off, glides and lands with a little squash
   function fxLift(el, hop) {
-    if ((fxLevel() < 2 && !hop) || !el) return;
+    if (solid() || (fxLevel() < 2 && !hop) || !el) return;
     const svg = el.querySelector("svg"); if (!svg) return;
     const d = Math.max(120, +S.anim || 200);
     if (hop) {                                           // a knight hops: up in an arc, and a small landing
@@ -625,7 +625,7 @@
   }
   // a captured piece spins away and shatters into shards
   function fxCapture(o) {
-    const lvl = fxLevel(); if (!lvl || !o) return;
+    const lvl = fxLevel(); if (!lvl || !o || solid()) return;        // (in 3D a captured piece crumbles to dust)
     const svg = o.el.querySelector("svg");
     if (svg) svg.animate([{ transform: "scale(1) rotate(0)", opacity: 1 }, { transform: "scale(0.35) rotate(28deg)", opacity: 0 }],
                          { duration: (+S.anim || 200) + 60, easing: "ease-in", fill: "forwards" });
@@ -659,6 +659,7 @@
   // the start of a game: the pieces fall into place, rank by rank
   function fxEntrance() {
     if (fxLevel() < 2) return;
+    if (solid()) { solid().enter(); return; }
     for (const p of pieceEls) {
       const svg = p.el.querySelector("svg"); if (!svg) continue;
       const [c, r] = colRow(p.sq), toward = r < 4 ? -1 : 1;
@@ -673,7 +674,8 @@
     if (over.reason === "Checkmate") {
       const k = kingSq(game, game.turn()), pe = k && pieceAt(k);
       const svg = pe && pe.el.querySelector("svg");
-      if (svg) svg.animate([{ transform: "rotate(0) translateY(0)" }, { transform: "rotate(-12deg) translateY(-6%)", offset: 0.25 },
+      if (solid() && k) setTimeout(() => { if (solid() && over) solid().fall(k); }, 250);
+      else if (svg) svg.animate([{ transform: "rotate(0) translateY(0)" }, { transform: "rotate(-12deg) translateY(-6%)", offset: 0.25 },
                             { transform: "rotate(88deg) translateY(4%)" }],
                            { duration: 900, delay: 250, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards" });
       boardEl.classList.add("mated");
@@ -723,6 +725,8 @@
     setTimeout(() => el.remove(), 2600);
   }
 
+  // the same board in 3D (static/features/solid.js), or null while it is flat
+  const solid = () => (window.Tabula && Tabula.solid ? Tabula.solid() : null);
   function sync(want, animate) {
     const old = pieceEls, used = old.map(() => false), next = [], pending = [], moved = [];
     for (const w of want) {
@@ -762,6 +766,7 @@
       if (k && r && k.c === r.c) { r.el.style.transitionDelay = "90ms"; setTimeout(() => { r.el.style.transitionDelay = ""; }, (+S.anim || 200) + 200); }
     }
     pieceEls = next;
+    if (solid()) solid().men(next, { animate: !!(animate && S.anim), ms: +S.anim || 200 });
   }
   // Settings, Animation: a long move takes a little longer than a short one (a queen across the board does not zip)
   function tuneMove(o, from, to) {
@@ -783,6 +788,7 @@
   }
 
   function renderSquares(pos = shown()) {
+    if (solid()) solid().select(selected);
     const ply = livePly(), last = S.last && ply > 0 ? hist[ply - 1] : null;
     const pre = isPremoveTurn();
     const targets = selected ? destinations(selected) : [];
@@ -1227,6 +1233,7 @@
     if (rich && S.fbRing !== false && searching && (mv.conf ?? 1) >= 1) extra += " full";
     const ring = rich && S.fbRing !== false && searching ? ` --conf:${(mv.conf ?? 1).toFixed(2)};` : "";
     setHTML(el, `<div class="badge ${mv.cls}${edge}${live || rich ? extra : ""}" style="left:${(c + 1) * 12.5}%;top:${r * 12.5}%;background:${k.color};--lc:${k.color};${ring}" title="${esc(k.label)}${searching ? " (still thinking: it may change as the search goes deeper)" : ""}">${k.glyph}${live && !path ? was : ""}${path}</div>`);
+    if (solid() && el.firstElementChild) solid().hang(el.firstElementChild, h.to);
   }
 
   // ------------------------------------------------------------------ full render
@@ -1897,14 +1904,17 @@
     const r = sqLayer.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
     return [(e.clientX - r.left) / r.width, y];
   }
-  function sqFromEvent(e) {
+  /** The square under the pointer. want: squares that would be an answer (in 3D a tall piece may stand in front of one). */
+  function sqFromEvent(e, want) {
+    if (solid()) return solid().at(e, want);
     const [x, y] = boardPoint(e);
     const c = Math.floor(x * 8), rr = Math.floor(y * 8);
     return c < 0 || c > 7 || rr < 0 || rr > 7 ? null : sqAt(c, rr);
   }
   boardEl.addEventListener("contextmenu", e => e.preventDefault());
   boardEl.addEventListener("pointerdown", e => {
-    const sq = sqFromEvent(e); if (!sq) return;
+    const spin = () => { if (solid() && e.button === 0) solid().orbit(e); };          // (3D: the frame and empty squares turn the board)
+    const own = selected && e.button === 0 && S.moveMethod !== "drag" ? destinations(selected) : null, sq = sqFromEvent(e, own); if (!sq) { spin(); return; }
     if (e.button === 2) {
       if (premoves.length || selected) { premoves = []; selected = null; render(true); }
       const col = e.shiftKey ? "g" : (e.ctrlKey || e.metaKey) ? "b" : e.altKey ? "r" : "o";
@@ -1916,7 +1926,7 @@
     if (promoOpen) { closePromo(); return; }
     if (arrows.size || marks.size || hintArrow) { arrows.clear(); marks.clear(); hintArrow = null; drawArrows(); renderSquares(); }
     const who = interactColor();
-    if (!who) { if (selected) { selected = null; renderSquares(); } return; }
+    if (!who) { if (selected) { selected = null; renderSquares(); } spin(); return; }
     altHeld = e.altKey;
     if (S.moveMethod !== "drag" && selected && selected !== sq && destinations(selected).includes(sq)) { const from = selected; selected = null; tryMove(from, sq, false); return; }
     const p = pieceForInteraction(sq);
@@ -1928,6 +1938,7 @@
       selected = null;
       if (premoves.length && isPremoveTurn()) { premoves = []; render(true); toast("Premoves cancelled", 1200); }
       else renderSquares();
+      spin();
     }
   });
   boardEl.addEventListener("pointermove", e => {
@@ -1936,14 +1947,15 @@
     if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
     if (!drag.moved) {
       drag.moved = true;
-      drag.ghost = drag.el.cloneNode(true); drag.ghost.classList.add("ghost"); pcLayer.appendChild(drag.ghost);
+      if (!solid()) { drag.ghost = drag.el.cloneNode(true); drag.ghost.classList.add("ghost"); pcLayer.appendChild(drag.ghost); }
       drag.el.classList.add("drag");
     }
+    const at3 = solid() ? solid().carry(drag.el, e) : null; if (solid()) drag.over = at3;
     const [x, y] = boardPoint(e);
     drag.tx = x; drag.ty = y;
-    if (S.movePhys !== false && fxLevel() >= 1) { if (!drag.raf) dragLoop(drag); }       // (Settings, Smoothness: pieces feel physical)
+    if (solid()) { /* carried in 3D */ } else if (S.movePhys !== false && fxLevel() >= 1) { if (!drag.raf) dragLoop(drag); }       // (Settings, Smoothness: pieces feel physical)
     else drag.el.style.transform = `translate(${x * 800 - 50}%, ${y * 800 - 50}%) scale(${S.dragGrow ? 1.14 : 1})`;
-    const sq = sqFromEvent(e);
+    const sq = solid() ? at3 : sqFromEvent(e);
     if (sq !== drag.hover) { if (drag.hover) sqEls[drag.hover].classList.remove("hover"); drag.hover = sq; if (sq) sqEls[sq].classList.add("hover"); }
   });
   // a dragged piece follows the pointer with a little give, and leans into the direction it is carried
@@ -1975,19 +1987,20 @@
     d.el.classList.remove("drag");
     if (d.ghost) d.ghost.remove();
     if (d.hover) sqEls[d.hover].classList.remove("hover");
-    const sq = sqFromEvent(e);
+    const sq = solid() && d.moved ? d.over : sqFromEvent(e);
     altHeld = altHeld || e.altKey;
     if (!d.moved && S.moveMethod === "drag") { selected = null; renderSquares(); return; }      // drag only: a click does nothing
     if (d.moved) {
-      if (sq && sq !== d.sq && destinations(d.sq).includes(sq)) { selected = null; tryMove(d.sq, sq, true); }
-      else { const pe = pieceEls.find(p => p.el === d.el); if (pe) place(pe.el, pe.sq); if (sq !== d.sq) selected = null; renderSquares(); }
+      if (sq && sq !== d.sq && destinations(d.sq).includes(sq)) { if (solid()) solid().drop(sq); selected = null; tryMove(d.sq, sq, true); }
+      else { if (solid()) solid().drop(null); const pe = pieceEls.find(p => p.el === d.el); if (pe) place(pe.el, pe.sq); if (sq !== d.sq) selected = null; renderSquares(); }
     } else if (d.was) { selected = null; renderSquares(); }
   }
   boardEl.addEventListener("pointerup", endDrag);
-  boardEl.addEventListener("pointercancel", () => {
-    if (drag) { if (drag.raf) cancelAnimationFrame(drag.raf); const pe = pieceEls.find(p => p.el === drag.el); drag.el.classList.remove("drag"); if (drag.ghost) drag.ghost.remove(); if (pe) place(pe.el, pe.sq); drag = null; }
+  boardEl.addEventListener("pointercancel", cancelDrag);
+  function cancelDrag() {
+    if (drag) { if (drag.hover) sqEls[drag.hover].classList.remove("hover"); if (solid()) solid().drop(null); if (drag.raf) cancelAnimationFrame(drag.raf); const pe = pieceEls.find(p => p.el === drag.el); drag.el.classList.remove("drag"); if (drag.ghost) drag.ghost.remove(); if (pe) place(pe.el, pe.sq); drag = null; }
     rdown = null; tempArrow = null; drawArrows();
-  });
+  }
 
   function tryMove(from, to, dragged) {
     const pre = isPremoveTurn();
@@ -2013,10 +2026,11 @@
     box.style.left = c * 12.5 + "%"; box.style.top = down ? "0" : "auto"; box.style.bottom = down ? "auto" : "0";
     const order = down ? ["q", "n", "r", "b"] : ["b", "r", "n", "q"];
     box.innerHTML = order.map(t => `<button data-t="${t}" aria-label="${t}">${pieceSvg(color, t)}</button>`).join("");
-    box.hidden = false;
-    box.onclick = ev => { const b = ev.target.closest("button"); if (!b) return; ev.stopPropagation(); closePromo(true); cb(b.dataset.t); };
-    box.onpointerdown = ev => ev.stopPropagation();
-    closePromo.restore = () => { const pe = pieceAt(from); if (pe) place(pe.el, pe.sq); };
+    box.hidden = false; if (solid()) solid().ask(box, to, down);
+    let own = false;                    // (the tap that opened the box ends in a click on it: that one is no choice yet)
+    box.onclick = ev => { const b = ev.target.closest("button"); if (!b) return; ev.stopPropagation(); if (!own && ev.detail) return; closePromo(true); cb(b.dataset.t); };
+    box.onpointerdown = ev => { ev.stopPropagation(); own = true; };
+    closePromo.restore = () => { const pe = pieceAt(from); if (pe) place(pe.el, pe.sq); if (solid()) solid().men(pieceEls, { ms: 200 }); };
   }
   function closePromo(chosen) { promoOpen = false; $("#promo").hidden = true; if (!chosen && closePromo.restore) closePromo.restore(); renderSquares(); }
 
@@ -3996,11 +4010,12 @@
     if (!rationed("hint")) { toast(S.hints === "off" ? "Hints are off for games (Settings)" : "No hints left in this game", 1800); return; }
     if (mode === "play") { meta.assist = true; meta.hintUsed = (meta.hintUsed || 0) + 1; if (S.hints === "limit") setTimeout(() => toast(`${rationLeft("hint")} hint${rationLeft("hint") === 1 ? "" : "s"} left`, 1400), 1300); } go("hint", { mode: "time", movetime: Math.min(2, Math.max(0.3, +S.movetime || 1)) }); toast("Finding a hint…", 1200); }
   function moveNow() { if (thinking && cur && cur.purpose === "move") stopSearch(true); }
-  function flipNow() { orient = other(orient); buildSquares(); pieceEls.forEach(p => noAnim(p.el, () => place(p.el, p.sq))); render(false); }
+  function flipNow() { orient = other(orient); buildSquares(); pieceEls.forEach(p => noAnim(p.el, () => place(p.el, p.sq))); if (solid()) solid().turn(orient === "b"); render(false); }
   // Settings, Animation: the board turns round when flipped (a quarter turn out, the sides swap, a quarter turn back)
   let turning = false;
   function flip() {
     if (turning) return;
+    if (solid()) { flipNow(); return; }
     if (S.animFlip === false || fxLevel() < 1 || !boardEl.animate || !boardEl.offsetWidth) {
       orient = other(orient); buildSquares(); pieceEls.forEach(p => place(p.el, p.sq)); render(false);       // (as it always was)
       return;
@@ -4628,11 +4643,11 @@
 
   // Shortcuts: action -> key. S.keys holds only the ones you changed.
   const KEYS = { moveNow: " ", flip: "f", newGame: "n", hint: "h", analyse: "a", watch: "w", threat: "t", autoplay: "p", help: "?",
-                 zen: "z", takeback: "Backspace", menu: "m", why: "y", settings: ",", review: "r", playArrow: "b", future: "v", evalBar: "e" };
+                 zen: "z", takeback: "Backspace", menu: "m", why: "y", settings: ",", review: "r", playArrow: "b", future: "v", evalBar: "e", solid: "d", solidView: "c" };
   const KEY_LABEL = { moveNow: "Make the bot move now", flip: "Flip the board", newGame: "New game", hint: "Hint", analyse: "Analysis board",
                       watch: "Watch two bots", threat: "Threat mode (analysis)", autoplay: "Play through the game", help: "Keyboard shortcuts",
                       zen: "Focus mode", takeback: "Take back", menu: "Menu", why: "Why this move?", settings: "Settings", review: "Game review",
-                      playArrow: "Play the move on the arrow", future: "Future sight (hold)", evalBar: "Evaluation bar on or off" };
+                      playArrow: "Play the move on the arrow", future: "Future sight (hold)", evalBar: "Evaluation bar on or off", solid: "Board in 3D, or flat", solidView: "Next view of the 3D board" };
   if (SITE) for (const a of SITE.noKeys) delete KEYS[a];
   const keyFor = act => (S.keys && S.keys[act] !== undefined ? S.keys[act] : KEYS[act]);
   const keyEq = (a, b) => !!a && !!b && (a.length === 1 && b.length === 1 ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -4643,7 +4658,7 @@
     watch: () => (mode === "watch" ? setMode("watch") : openWatchSheet()), threat: () => toggleThreat(), autoplay: () => autoplayToggle(),
     help: () => { renderKeysSheet(); $("#keysSheet").hidden = false; }, zen: () => toggleZen(), takeback,
     review: () => { if (!$("#aReview").disabled) { showTab("review"); runReview(); } },
-    playArrow: () => playArrow(), evalBar: () => toggleEvalBar(),
+    playArrow: () => playArrow(), evalBar: () => toggleEvalBar(), solid: () => Tabula.solidFlip && Tabula.solidFlip(), solidView: () => Tabula.solidNext && Tabula.solidNext(),
     future: () => emit("future", true),          // held: static/features/future.js shows the likely moves until the key is let go
   };
   // The move on the arrow: the engine's best line in analysis (the big arrow), or the hint's arrow in a game.
@@ -4892,7 +4907,9 @@
     fenAt, livePly, moveNo, knownOf, clsOf, labelRank: LABEL_RANK, anaNodes: p => (anaCache[p] ? anaCache[p].nodes : 0), renderBadges: () => renderBadges(), fxLevel: () => fxLevel(),
     thinkInfo: () => (thinking && cur && (cur.purpose === "move") ? { t0: cur.t0, expect: cur.expect || 0, color: thinkingColor(), id: cur.id } : null),
     pieceElAt: sq => { const p = pieceEls.find(x => x.sq === sq); return p ? p.el : null; }, playerName, botName, botFor, isEngineSide,
-    colRow, selected: () => selected, boardEl: () => boardEl, inTour, oppName, clocks: () => ({ w: clocks.w, b: clocks.b, on: clockMode, started: clockStarted }),
+    colRow, sqAtPoint: e => sqFromEvent(e), pieces: () => pieceEls, cancelDrag,
+    sqRect: sq => { if (solid()) return solid().rect(sq); const b = sqLayer.getBoundingClientRect(), [c, r] = colRow(sq), w = b.width / 8; return { left: b.left + c * w, top: b.top + r * w, width: w, height: w }; },
+    selected: () => selected, boardEl: () => boardEl, inTour, oppName, clocks: () => ({ w: clocks.w, b: clocks.b, on: clockMode, started: clockStarted }),
     render, renderSquares, drawArrows, toggleMaiaOnly, maiaOnly, kinglessGame, maiaMode, setMaiaMode, flip, navTo, showTab,
     setDeep, deepActive, deepPart, toggleDeep: () => setDeep(!S.deep),
     setArrows(id, list) { if (list && list.length) extArrows.set(id, list); else extArrows.delete(id); drawArrows(); },

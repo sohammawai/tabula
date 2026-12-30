@@ -230,6 +230,16 @@ hybrid chips, so three engines running at once still share the same few (`engine
 reaches the same depth at lower levels, only more slowly. The command-line scripts and `nightly.bat` are not
 held back.
 
+### The board in 3D
+Tabula has a real 3D board with its own carved pieces. Switch it on with the **3D** button under the board, the D key or
+**Settings, Board, Board in 3D**; the same button leads back to the flat board, which is what you start with. Drag an
+empty square to turn the board, scroll to zoom, and press C for the next view (your seat, low, from above). The pieces
+come in wood, ivory and ebony, marble or glass, or follow the room you are in. **3D picture** chooses between the best
+look and a lighter one for slower graphics chips. The Play page has the same board, for every variant.
+
+Every piece is a formula in `carving/carve.py`, which writes `static/men3d.bin`. `static/board3d.js` draws the board and
+is only fetched once somebody switches it on.
+
 ### Deep analysis: Stockfish gets the whole computer
 
 One switch (`static/features/deep.js`, `deep_plan` in `server.py`; Settings → Analysis & review, the button in the comparison panel on the analysis board, or `Ctrl+K`

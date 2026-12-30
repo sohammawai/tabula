@@ -128,7 +128,7 @@ KEEP = ("chess.js", "pieces.js", "features/brilcore.js", "features/audiokit.js",
         "features/alerts.js", "features/feedback.js", "features/playlink.js", "features/coach.js", "features/ladder.js", "features/progress.js",
         "features/trainer.js", "features/editor.js", "features/bots.js", "features/settings.js", "features/smooth.js", "features/palette.js",
         "features/thinking.js", "features/motion.js", "features/music.js", "features/soundstudio.js", "features/home.js", "features/light.js",
-        "features/prism.js", "features/studio.js", "features/photo.js", "features/shell.js")
+        "features/prism.js", "features/studio.js", "features/photo.js", "features/shell.js", "features/solid.js")
 # only fetched when the look needs them (static/site/after.js)
 LATER = ("features/stage3d.js", "features/crystal.js")
 # these need the PC: its engines and networks, its files, your keys
@@ -138,10 +138,12 @@ AWAY = ("presence.js", "cardset.js", "voicebox.js", "boothvoice.js", "features/t
         "features/novelty.js", "features/threecheck.js", "features/desktop.js", "features/importer.js", "features/deep.js", "features/power.js", "features/usage.js",
         "features/landscape.js")
 AWAY_CSS = ("threecheck.css", "futures.css", "tourney.css", "power.css", "cardgames.css", "usage.css")
+# fetched by a script under the script's own stamp: when one of them changes, the stamp has to change too
+CARRIES = {"features/solid.js": ("board3d.js", "men3d.js", "men3d.bin")}
 OWN = ("site/sacrifice.js", "site/engine.js", "site/site.js")       # before app.js
 LAST = ("site/after.js",)                                            # after everything
 FOLDERS = ("sounds/", "music/", "vision/", "fonts/", "vendor/")
-EXTRA = ("icon.svg", "brilliants.json", "site/site.css", "features/prism-glsl.js")
+EXTRA = ("icon.svg", "brilliants.json", "site/site.css", "features/prism-glsl.js", "board3d.js", "men3d.js", "men3d.bin")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".woff2": "font/woff2", ".ogg": "audio/ogg", ".mp3": "audio/mpeg",
          ".wav": "audio/wav", ".bin": "application/octet-stream", ".txt": "text/plain; charset=utf-8", ".wasm": "application/wasm", ".png": "image/png", ".webp": "image/webp"}
 ABOUT = "Play chess against Stockfish at any strength, analyse your games and get every move reviewed, all in your browser. Free, nothing to install."
@@ -164,7 +166,10 @@ _STYLE = re.compile(r'^<link rel="stylesheet" href="/static/([^"?]+)(\?[^"]*)?">
 
 def _stamp(rel: str) -> str:
     """Goes on a file's address and changes with its contents, so that a browser may keep the file for good."""
-    return (_sha(os.path.join(STATIC, *rel.split("/"))) or "0")[:10]
+    own = _sha(os.path.join(STATIC, *rel.split("/"))) or "0"
+    if rel in CARRIES:
+        own = hashlib.sha256("".join([own] + [_sha(os.path.join(STATIC, r)) or "0" for r in CARRIES[rel]]).encode()).hexdigest()
+    return own[:10]
 
 
 def build_page() -> str:
@@ -204,7 +209,7 @@ _NEWEST = [0.0, None]
 def _newest():
     """When the page's files last changed: looked up every other second at most."""
     if _NEWEST[1] is None or time.monotonic() - _NEWEST[0] > 2:
-        files = [os.path.join(STATIC, *r.split("/")) for r in ("index.html", "site/site.css") + KEEP + LATER + OWN + LAST]
+        files = [os.path.join(STATIC, *r.split("/")) for r in ("index.html", "site/site.css") + KEEP + LATER + OWN + LAST + sum(CARRIES.values(), ())]
         files += [os.path.join(STATIC, n) for n in os.listdir(STATIC) if n.endswith(".css")] + [os.path.join(FISH, n) for n in FISH_FILES]
         _NEWEST[:] = [time.monotonic(), max(os.path.getmtime(p) for p in files)]
     return _NEWEST[1]

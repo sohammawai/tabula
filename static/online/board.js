@@ -7,6 +7,7 @@
      bd.allow(mode, legal, side)         mode "move" | "pre" (premoves) | "none"; legal as text ("e2e4", "N@f3", "e7e8q")
      bd.on.move = uci => ...             a move was chosen (Duck Chess: without the duck, then bd.placeDuck)
      bd.arrows([{ from, to, kind }])     kind: best, alt, hint, threat; from "N@" for a drop
+     bd.solid(options | null)            the same board in 3D (static/board3d.js), or flat again. Everything above works the same way
 */
 window.PlayBoard = (() => {
   "use strict";
@@ -49,7 +50,7 @@ window.PlayBoard = (() => {
   class Board {
     constructor(host, { demo = false } = {}) {
       this.host = host; host._board = this; this.demo = demo; this.flipped = false; this.view = null; this.men = new Map();
-      this.on = {}; this.mode = "none"; this.legal = []; this.side = "w"; this.sel = null; this.held = null; this.pre = null; this.stage = null; this.pick = null; this.lines = []; this.mine = []; this.badge = null;
+      this.on = {}; this.mode = "none"; this.legal = []; this.side = "w"; this.sel = null; this.held = null; this.pre = null; this.stage = null; this.pick = null; this.lines = []; this.mine = []; this.badge = null; this.deep = null;
       this.speed = 200; this.look = { dots: true, last: true, coords: "in", queen: false, danger: true };
       host.classList.add("bd"); if (demo) host.classList.add("demo");
       host.innerHTML = `<div class="bd-grid"></div><div class="bd-hl"></div><div class="bd-dots"></div><div class="bd-pcs"></div><canvas class="bd-fog" width="${demo ? 192 : 512}" height="${demo ? 192 : 512}" hidden></canvas><svg class="bd-ar" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="bd-co" aria-hidden="true"></div><div class="bd-top"></div>`;
@@ -59,20 +60,41 @@ window.PlayBoard = (() => {
     // ------------------------------------------------ squares
     xy(s) { const f = FILES.indexOf(s[0]), r = +s[1] - 1; return this.flipped ? [7 - f, r] : [f, 7 - r]; }
     name(x, y) { return this.flipped ? FILES[7 - x] + (y + 1) : FILES[x] + (8 - y); }
-    at(e) { const b = this.host.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / b.width * 8), y = Math.floor((e.clientY - b.top) / b.height * 8); return x < 0 || y < 0 || x > 7 || y > 7 ? null : this.name(x, y); }
-    spot(s) { const b = this.host.getBoundingClientRect(), [x, y] = this.xy(s); return [b.left + (x + 0.5) * b.width / 8, b.top + (y + 0.5) * b.height / 8, b.width / 8]; }
+    at(e) { if (this.deep) { const p = this.deep.pick(e.clientX, e.clientY); return p && FILES[p.f] + (p.r + 1); } const b = this.host.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / b.width * 8), y = Math.floor((e.clientY - b.top) / b.height * 8); return x < 0 || y < 0 || x > 7 || y > 7 ? null : this.name(x, y); }
+    /** In 3D a tall man hides part of the squares behind him. If he is no answer himself, the square one sees "through" him counts. */
+    meant(e) { const s = this.at(e); if (!this.deep || !s || !(this.stage || this.sel || (this.held && this.held.drop))) return s; const t = this.targets(); if (t.has(s) || (!this.stage && this.code(s)[0] === this.side)) return s; const p = this.deep.pick(e.clientX, e.clientY, false), g = p && FILES[p.f] + (p.r + 1); return g && t.has(g) ? g : s; }
+    spot(s) { const b = this.host.getBoundingClientRect(), [x, y] = this.xy(s); if (this.deep) { const p = this.deep.project(...fr(s), 0.3); return [b.left + p.x * b.width, b.top + p.y * b.height, b.width / 8 * p.k]; } return [b.left + (x + 0.5) * b.width / 8, b.top + (y + 0.5) * b.height / 8, b.width / 8]; }
     put(e, s) { const [x, y] = this.xy(s); e.style.transform = `translate(${x * 100}%, ${y * 100}%)`; }
-    cell(cls, s, layer = this._hl) { const e = make("cell " + cls), [x, y] = this.xy(s); e.style.left = x * 12.5 + "%"; e.style.top = y * 12.5 + "%"; layer.appendChild(e); return e; }
+    cell(cls, s, layer = this._hl) { const e = make("cell " + cls), [x, y] = this.xy(s); e.style.left = x * 12.5 + "%"; e.style.top = y * 12.5 + "%"; layer.appendChild(e); if (this.deep && layer === this._top) this.stand(e, s); return e; }
+    /** In 3D: something upright over a square, h above the board, dx to its right. It keeps its place when the board turns. */
+    stand(e, s, h = 0.02, dx = 0, small = false) { e._stand = [s, h, dx, small]; const p = this.deep.project(...fr(s), h, dx); e.style.left = p.x * 100 - (small ? 0 : 6.25) + "%"; e.style.top = p.y * 100 - (small ? 0 : 6.25) + "%"; e.style.scale = p.k.toFixed(3); }
     coords() {
-      const c = this._co; c.innerHTML = ""; c.className = "bd-co " + (this.look.coords || "off"); if (this.look.coords === "off" || this.demo) return;
+      const c = this._co; c.innerHTML = ""; c.className = "bd-co " + (this.look.coords || "off") + (this.deep ? " b3p" : ""); if (this.look.coords === "off" || this.demo) return;
       for (let k = 0; k < 8; k++) {
         const r = make("r" + ((k % 2) ? " d" : "")), f = make("f" + ((k % 2) ? "" : " d"));
         r.textContent = this.name(0, k)[1]; r.style.top = k * 12.5 + "%"; f.textContent = this.name(k, 7)[0]; f.style.left = k * 12.5 + "%"; c.append(r, f);
       }
     }
-    turnTo(flipped) { if (this.flipped === !!flipped) return; this.flipped = !!flipped; this.coords(); this.men.forEach((m, s) => this.put(m.el, s)); this.lights(); this.dots(); this.drawArrows(); this.fog(false); this.showBadge(); }
+    turnTo(flipped) { if (this.flipped === !!flipped) return; this.flipped = !!flipped; if (this.deep) this.deep.turn(this.flipped); this.coords(); this.men.forEach((m, s) => this.put(m.el, s)); this.lights(); this.dots(); this.drawArrows(); this.fog(false); this.showBadge(); }
     redress() { this.men.forEach(m => (m.el.innerHTML = man(m.c))); }
     code(s) { const m = this.men.get(s); return m ? m.c : ""; }
+
+    // ------------------------------------------------ in 3D: board3d.js draws the men and the wood, this board stays the one that knows
+    /** o: { base, three, finish, quality, room, light, dark, view, moved(), turned(), failed() }, or null for the flat board. */
+    async solid(o) {
+      const want = o ? JSON.stringify([o.quality]) : "", look = o ? JSON.stringify([o.finish, o.room, o.light, o.dark]) : ""; if (want === (this._want || "")) { if (this.deep && look !== this._look) { this._look = look; this.deep.dress(o); } return this.deep; }
+      this._want = want; if (this.deep) { const d = this.deep; this.deep = null; d.close(); this.host.querySelectorAll(".bd-top > *").forEach(e => (e.style.scale = "")); this.men.forEach((m, s) => this.put(m.el, s)); this.flatAgain(); } if (!o) return null;
+      let d; try { const M = await import(o.base); if (this._want !== want || !this.host.isConnected) return null; const pad = () => parseFloat(getComputedStyle(this.host).getPropertyValue("--fp")) || 0;
+        d = await M.open({ board: this.host, three: () => import(o.three), men: o.men, room: o.room, light: o.light, dark: o.dark, finish: o.finish, quality: o.quality, view: o.view, flipped: this.flipped, pad, still, low: [this._hl, this._dots, this._fog, this._ar, this._co], hide: [this._grid, this._pcs],
+          onview: () => this._top.querySelectorAll(":scope > *").forEach(e => e._stand && this.deep && this.stand(e, ...e._stand)), cancel: () => { this.drop(); if (this.ink) { this.ink = null; this.drawArrows(); } if (this.sel) this.clear(); }, onturn: () => o.turned && o.turned(d), lost: () => { this.solid(null); if (o.failed) o.failed(); } });
+      } catch (e) { if (this._want === want) { this._want = ""; if (o.failed) o.failed(e); } return null; }
+      if (this._want !== want || !this.host.isConnected) { d.close(); return null; }
+      d.turn(this.flipped, true); this.solidMen({ animate: false }, d); await d.ready();
+      if (this._want !== want || !this.host.isConnected) { d.close(); return null; }
+      this.drop(); this._look = look; this.deep = d; d.turn(this.flipped, true); this.solidMen({ animate: false }); this.flatAgain(); return d;
+    }
+    flatAgain() { this.lights(); this.dots(); this.drawArrows(); this.showBadge(); }
+    solidMen(o, d = this.deep) { d.set([...this.men].map(([s, m]) => { const [f, r] = fr(s); return { key: m.el, c: m.c === "duck" ? "x" : m.c[0], t: m.c === "duck" ? "duck" : m.c[1], f, r }; }), o); }
 
     // ------------------------------------------------ a position; the pieces glide from the one before
     show(view, { animate = true, blast = null, wait = 0.8 } = {}) {
@@ -112,6 +134,7 @@ window.PlayBoard = (() => {
           a.finished.then(() => { e.classList.remove("go"); if (!same) e.innerHTML = man(c); }, () => { if (!same) e.innerHTML = man(c); });
         } else { if (!same && m) e.innerHTML = man(c); e.animate([{ opacity: 0, transform: now + " scale(1.5)" }, { opacity: 1, transform: now + " scale(1)" }], { duration: ms, easing: "cubic-bezier(.2,1.2,.4,1)" }); }
       }
+      if (this.deep) this.solidMen({ animate: !!ms, ms, blast: blast && fr(blast), wait });
       this.fog(!!ms); this.lights(); this.dots(); this.showBadge();
     }
     fog(fade) {
@@ -134,7 +157,7 @@ window.PlayBoard = (() => {
       for (const [s, col] of this.mine.filter(a => !a[2]).map(a => [a[0], a[3]])) this.cell("mark " + col, s);
       if (v.check && this.look.danger) { const k = [...this.men].find(([, m]) => m.c === v.turn + "K"); if (k) this.cell("check", k[0]); }
       if (this.pre) { const [a, b] = ends(this.pre); if (a) this.cell("pre", a); this.cell("pre", b); }
-      if (this.sel) this.cell("sel", this.sel);
+      if (this.sel) this.cell("sel", this.sel); if (this.deep) { const q = this.sel && fr(this.sel); this.deep.select(q ? { f: q[0], r: q[1] } : null); }
       if (this.stage) { if (!this.stage.spell) this.cell("last", ends(this.stage.move)[1]); else if (this.stage.first) this.cell("sel", this.stage.first); }
     }
     targets() {                                            // where what is picked up may go: square -> moves
@@ -178,7 +201,7 @@ window.PlayBoard = (() => {
       g.innerHTML = h;
     }
     label(sq, kind, glyph) { this.badge = sq ? { sq, kind, glyph } : null; this.showBadge(); this.lights(); }
-    showBadge() { const o = this._top.querySelector(".label"); if (o) o.remove(); if (!this.badge) return; const b = this.badge, e = make("label " + b.kind), [x, y] = this.xy(b.sq); e.textContent = b.glyph; e.style.left = (x + 1) * 12.5 + "%"; e.style.top = y * 12.5 + "%"; if (x === 7) e.classList.add("in"); if (y === 0) e.classList.add("low"); this._top.appendChild(e); }
+    showBadge() { const o = this._top.querySelector(".label"); if (o) o.remove(); if (!this.badge) return; const b = this.badge, e = make("label " + b.kind), [x, y] = this.xy(b.sq); e.textContent = b.glyph; e.style.left = (x + 1) * 12.5 + "%"; e.style.top = y * 12.5 + "%"; if (x === 7) e.classList.add("in"); if (y === 0) e.classList.add("low"); this._top.appendChild(e); if (this.deep) { e.classList.add("up"); this.stand(e, b.sq, (this.deep.high(...fr(b.sq)) || 0.1) + 0.06, 0.34, true); } }
 
     // ------------------------------------------------ what the player may do
     allow(mode, legal = [], side = "w") { this.mode = mode; this.legal = legal; this.side = side; if (mode === "none" && !this.stage) this.clear(); if (mode === "move") this.dots(); }
@@ -190,19 +213,19 @@ window.PlayBoard = (() => {
     aimAt(free, first, done, stop, colour) { this.clear(); this.stage = { spell: true, free: new Set(free), first, done, stop }; this.host.style.setProperty("--el", colour || "#5FE1FF"); this.host.classList.add("ducking", "aiming"); this.lights(); this.dots(); }
     /** The square under a card that is being dragged onto the board, or null. */
     /** The square where the analysis would play a card: [square, the card's picture, its colour], or null. */
-    plan(s, icon, el) { const o = this._top.querySelector(".cell.plan"); if (o) o.remove(); if (s) { const c = this.cell("plan", s, this._top); c.innerHTML = icon || ""; c.style.setProperty("--el", el || "#5FE1FF"); } }
-    under(s) { const o = this._top.querySelector(".cell.under"); if (o) o.remove(); if (s) this.cell("under", s, this._top); }
-    endDuck() { if (!this.stage) return; this.stage = null; this.host.classList.remove("ducking", "aiming"); const g = this._top.querySelector(".ghost"); if (g) g.remove(); this.lights(); this.dots(); }
+    plan(s, icon, el) { const o = this.host.querySelector(".cell.plan"); if (o) o.remove(); if (s) { const c = this.cell("plan", s, this.deep ? this._co : this._top); c.innerHTML = icon || ""; c.style.setProperty("--el", el || "#5FE1FF"); } }
+    under(s) { const o = this.host.querySelector(".cell.under"); if (o) o.remove(); if (s) this.cell("under", s, this.deep ? this._co : this._top); }
+    endDuck() { if (!this.stage) return; this.stage = null; this.host.classList.remove("ducking", "aiming"); const g = this._top.querySelector(".ghost"); if (g) g.remove(); if (this.deep) this.deep.ghost(null); this.lights(); this.dots(); }
 
     listen() {
       const h = this.host;
       h.addEventListener("pointerdown", e => this.down(e)); h.addEventListener("pointermove", e => this.over(e));
-      h.addEventListener("pointerup", e => this.up(e)); h.addEventListener("pointercancel", () => this.drop());
-      h.addEventListener("pointerleave", () => { const g = this._top.querySelector(".ghost"); if (g && !this.held) g.hidden = true; });
+      h.addEventListener("pointerup", e => this.up(e)); h.addEventListener("pointercancel", () => { this.drop(); if (this.ink) { this.ink = null; this.drawArrows(); } });
+      h.addEventListener("pointerleave", () => { const g = this._top.querySelector(".ghost"); if (g && !this.held) g.hidden = true; if (this.deep) this.deep.ghost(null); });
       h.addEventListener("contextmenu", e => e.preventDefault());
     }
     down(e) {
-      const s = this.at(e); if (!s) return;
+      const s = this.meant(e), spin = () => { if (this.deep && !e.button) this.deep.orbit(e); }; if (!s) return spin();
       if (this.on.touch) this.on.touch();
       if (e.button === 2) {                                // the right button: marks and arrows, or a step back
         if (this.pick) { this.closePick(); return; } if (this.held) { this.drop(); this.clear(); return; } if (this.pre) { this.setPre(null); if (this.on.pre) this.on.pre(null); return; }
@@ -213,46 +236,49 @@ window.PlayBoard = (() => {
       if (this.mine.length) { this.mine = []; this.drawArrows(); this.lights(); }
       if (this.pick) { this.closePick(); this.clear(); return; }
       if (this.stage) { const st = this.stage; st.press = s; if (st.free.has(s)) this.ghost(s); else if (st.spell) { this.endDuck(); st.stop(); } else if (this.on.no) this.on.no("duck"); return; }
-      if (this.mode === "none") return;
+      if (this.mode === "none") return spin();
       if (this.pre) { this.setPre(null); if (this.on.pre) this.on.pre(null); }
       const t = this.targets();
       if ((this.sel || (this.held && this.held.drop)) && t.has(s) && s !== this.sel) { this.choose(t.get(s), s); return; }
       if (this.sel && this.barred && this.mode === "move" && (this.barred.get(this.sel) || []).includes(s) && this.on.no) this.on.no("barred", this.sel, s);      // (a square that your drawback forbids: say so)
       if (this.held && this.held.drop) { this.held = null; if (this.on.hand) this.on.hand(null); this.dots(); }
-      const c = this.code(s); if (!c || c === "duck" || c[0] !== this.side) { this.clear(); return; }
+      const c = this.code(s); if (!c || c === "duck" || c[0] !== this.side) { this.clear(); return spin(); }       // (in 3D: from here the board can be turned)
       const again = this.sel === s; this.sel = s; this.lights(); this.dots();
       if (this.mode === "move" && !this.legal.some(u => u.slice(0, 2) === s && u[1] !== "@") && this.on.no) this.on.no("stuck", s);
       this.held = { sq: s, el: this.men.get(s).el, x: e.clientX, y: e.clientY, again, on: false }; try { this.host.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
     }
     over(e) {
-      if (this.stage) { const s = this.at(e); if (e.pointerType === "mouse" || e.buttons) this.ghost(s && this.stage.free.has(s) ? s : null); return; }
+      if (this.stage) { const s = this.meant(e); if (e.pointerType === "mouse" || e.buttons) this.ghost(s && this.stage.free.has(s) ? s : null); return; }
+      if (this.ink) { const s = this.at(e) || this.ink.from; if (s !== this.ink.to) { this.ink.to = s; this.drawArrows(); } return; }
       const h = this.held; if (!h || !h.el) return;
       const dx = e.clientX - h.x, dy = e.clientY - h.y; if (!h.on && Math.hypot(dx, dy) < 5) return;
-      if (!h.on) { h.on = true; h.el.classList.add("drag"); }
+      if (!h.on) { h.on = true; h.el.classList.add("drag"); if (this.deep) this.deep.grab(h.el, h.x, h.y); }
       const b = this.host.getBoundingClientRect(), w = b.width / 8, lift = e.pointerType === "touch" ? w * 0.55 : 0;       // (a finger covers the piece: hold it a little above)
-      h.el.style.transform = `translate(${e.clientX - b.left - w / 2}px, ${e.clientY - b.top - w / 2 - lift}px) scale(${lift ? 1.5 : 1.12})`;
-      const s = this.at(e); if (s !== h.over) { h.over = s; this._hl.querySelectorAll(".aim").forEach(x => x.remove()); if (s && this.targets().has(s)) this.cell("aim", s); }
+      if (this.deep) { const p = this.deep.carry(e.clientX, e.clientY); h.under = p && FILES[p.f] + (p.r + 1); }
+      else h.el.style.transform = `translate(${e.clientX - b.left - w / 2}px, ${e.clientY - b.top - w / 2 - lift}px) scale(${lift ? 1.5 : 1.12})`;
+      const s = this.deep ? h.under : this.at(e); if (s !== h.over) { h.over = s; this._hl.querySelectorAll(".aim").forEach(x => x.remove()); if (s && this.targets().has(s)) this.cell("aim", s); }
     }
     up(e) {
       if (this.ink) {
         const k = this.ink, s = this.at(e); this.ink = null; if (!s) return; const same = this.mine.findIndex(a => a[0] === k.from && a[1] === s && a[3] === k.col);
         if (same >= 0) this.mine.splice(same, 1); else this.mine.push([k.from, s, s !== k.from, k.col]); this.drawArrows(); this.lights(); return;
       }
-      if (this.stage) { const s = this.at(e), st = this.stage; if (s && st.free.has(s) && (st.press === s || e.pointerType !== "mouse")) { this.endDuck(); st.done(s); } return; }
+      if (this.stage) { const s = this.meant(e), st = this.stage; if (s && st.free.has(s) && (st.press === s || e.pointerType !== "mouse")) { this.endDuck(); st.done(s); } return; }
       const h = this.held; if (!h || !h.el) return; this.held = null; h.el.classList.remove("drag"); this._hl.querySelectorAll(".aim").forEach(x => x.remove());
       if (!h.on) { if (h.again) this.clear(); return; }
-      const s = this.at(e), t = this.targets(); if (s && this.barred && this.mode === "move" && !t.has(s) && (this.barred.get(h.sq) || []).includes(s) && this.on.no) this.on.no("barred", h.sq, s); if (s && s !== h.sq && t.has(s)) { this.put(h.el, s); this.choose(t.get(s), s, h.el); return; }
-      const now = h.el.style.transform; this.put(h.el, h.sq); if (!still()) h.el.animate([{ transform: now }, { transform: h.el.style.transform }], { duration: 160, easing: "ease-out" });
+      const s = this.deep ? h.under : this.at(e), t = this.targets(); if (s && this.barred && this.mode === "move" && !t.has(s) && (this.barred.get(h.sq) || []).includes(s) && this.on.no) this.on.no("barred", h.sq, s); if (s && s !== h.sq && t.has(s)) { if (this.deep) this.deep.drop(fr(s)); this.put(h.el, s); this.choose(t.get(s), s, h.el); return; }
+      if (this.deep) this.deep.drop(null);
+      const now = h.el.style.transform; this.put(h.el, h.sq); if (!still() && !this.deep) h.el.animate([{ transform: now }, { transform: h.el.style.transform }], { duration: 160, easing: "ease-out" });
       if (s === h.sq && !h.again) return; this.clear();
     }
-    drop() { const h = this.held; if (h && h.el && h.el.isConnected && h.sq) { h.el.classList.remove("drag"); if (this.men.get(h.sq) && this.men.get(h.sq).el === h.el) this.put(h.el, h.sq); } this.held = null; }
-    ghost(s) { if (this.stage && this.stage.spell) return; let g = this._top.querySelector(".ghost"); if (!s) { if (g) g.hidden = true; return; } if (!g) { g = make("ghost"); g.innerHTML = man("duck"); this._top.appendChild(g); } g.hidden = false; const [x, y] = this.xy(s); g.style.left = x * 12.5 + "%"; g.style.top = y * 12.5 + "%"; }
+    drop() { const h = this.held; if (h && h.el && h.el.isConnected && h.sq) { h.el.classList.remove("drag"); if (this.men.get(h.sq) && this.men.get(h.sq).el === h.el) this.put(h.el, h.sq); if (this.deep && this.deep.holding) this.deep.drop(null); } this.held = null; }
+    ghost(s) { if (this.stage && this.stage.spell) return; if (this.deep) { this.deep.ghost(s && fr(s)); return; } let g = this._top.querySelector(".ghost"); if (!s) { if (g) g.hidden = true; return; } if (!g) { g = make("ghost"); g.innerHTML = man("duck"); this._top.appendChild(g); } g.hidden = false; const [x, y] = this.xy(s); g.style.left = x * 12.5 + "%"; g.style.top = y * 12.5 + "%"; }
     choose(list, s, el) {
-      if (this.mode === "pre") { const u = list[0]; this.held = null; this.sel = null; if (el) this.men.forEach((m, q) => { if (m.el === el) this.put(el, q); }); this.setPre(u); this.dots(); if (this.on.hand) this.on.hand(null); if (this.on.pre) this.on.pre(u); return; }
+      if (this.mode === "pre") { const u = list[0]; this.held = null; this.sel = null; if (el) this.men.forEach((m, q) => { if (m.el === el) this.put(el, q); }); if (this.deep) this.solidMen({ ms: 200 }); this.setPre(u); this.dots(); if (this.on.hand) this.on.hand(null); if (this.on.pre) this.on.pre(u); return; }
       const go = u => { this.held = null; this.sel = null; this.lights(); this.dots(); if (this.on.hand) this.on.hand(null); if (this.on.move) this.on.move(u, !!el); };
       if (list.length > 1 && list[0].length > 4) {
         const q = list.find(u => u[4] === "q"); if (this.look.queen && q) { go(q); return; }
-        this.openPick(list, s, go, () => { this.men.forEach((m, k) => this.put(m.el, k)); this.clear(); }); return;
+        this.openPick(list, s, go, () => { this.men.forEach((m, k) => this.put(m.el, k)); if (this.deep) this.solidMen({ ms: 200 }); this.clear(); }); return;
       }
       go(list[0]);
     }
@@ -264,6 +290,7 @@ window.PlayBoard = (() => {
         b.addEventListener("click", e => { e.stopPropagation(); if (!own && e.detail) return; this.closePick(true); go(u); }); box.appendChild(b);
       }
       this.pick = { box, stop }; this._top.appendChild(box); this.host.classList.add("picking");
+      if (this.deep) { const p = this.deep.project(...fr(s), 0), n = box.children.length * 12.5, t = up ? p.y * 100 - 4 : p.y * 100 + 4 - n; box.style.left = Math.max(0, Math.min(87.5, p.x * 100 - 6.25)) + "%"; box.style.bottom = "auto"; box.style.top = Math.max(0, Math.min(100 - n, t)) + "%"; }
     }
     closePick(done) { if (!this.pick) return; const p = this.pick; this.pick = null; p.box.remove(); this.host.classList.remove("picking"); if (!done) p.stop(); }
     /** Crazyhouse: a piece picked up from the hand, by a click (then a square) or by dragging it onto the board. */
@@ -271,10 +298,11 @@ window.PlayBoard = (() => {
       if (this.mode === "none") return; this.clear(); this.held = { drop: letter }; if (this.on.hand) this.on.hand(letter); this.dots();
       const g = make("flying"); g.innerHTML = man(this.side + letter); const w = this.host.getBoundingClientRect().width / 8; g.style.width = g.style.height = w + "px"; let on = false; const x0 = e.clientX, y0 = e.clientY;
       const mv = m => { if (!on && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return; if (!on) { on = true; document.body.appendChild(g); } g.style.transform = `translate(${m.clientX - w / 2}px, ${m.clientY - w / 2}px)`; };
-      const end = m => { removeEventListener("pointermove", mv); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); g.remove(); if (!on) return; const s = this.at(m), t = this.targets(); if (s && t.has(s)) this.choose(t.get(s), s); else { this.held = null; if (this.on.hand) this.on.hand(null); this.dots(); } };
+      const end = m => { removeEventListener("pointermove", mv); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); g.remove(); if (!on) return; const s = this.meant(m), t = this.targets(); if (s && t.has(s)) this.choose(t.get(s), s); else { this.held = null; if (this.on.hand) this.on.hand(null); this.dots(); } };
       addEventListener("pointermove", mv); addEventListener("pointerup", end); addEventListener("pointercancel", end); if (button && button.releasePointerCapture) try { button.releasePointerCapture(e.pointerId); } catch (x) { /* fine */ }
     }
   }
+  const fr = s => [FILES.indexOf(s[0]), +s[1] - 1];
   const ends = u => (u[1] === "@" ? [null, u.slice(2, 4)] : [u.slice(0, 2), u.slice(2, 4)]);
   /** For premoves: every square a piece could ever go to from here, whatever stands in between now. */
   function reach(c, s, sideways) {

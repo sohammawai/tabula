@@ -189,7 +189,7 @@
 
   // ---------------------------------------------------------------- where things are
   function boardRect() { const b = T.boardEl && T.boardEl(); return b ? b.getBoundingClientRect() : { left: W / 2 - 200, top: H / 2 - 200, width: 400, height: 400 }; }
-  function sq(s) { const b = boardRect(), [c, r] = T.colRow(s), q = b.width / 8; return { x: b.left + (c + 0.5) * q, y: b.top + (r + 0.5) * q, q }; }
+  function sq(s) { const r = T.sqRect(s); return { x: r.left + r.width / 2, y: r.top + r.height / 2, q: r.width }; }
   const mid = () => { const b = boardRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, q: b.width / 8, w: b.width, h: b.height, b }; };
   const centre = el => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, r } : null; };
   // a stream of light along a curve from a to b (Tempo flowing, cards flying)

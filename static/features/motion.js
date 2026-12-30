@@ -24,12 +24,7 @@
   // ------------------------------------------------------------ a piece you can move lifts under the pointer
   const board = $("#board"), FILES = "abcdefgh";
   let hov = null;
-  function sqAt(e) {
-    const r = board.getBoundingClientRect(); if (!r.width) return null;
-    const c = Math.floor(((e.clientX - r.left) / r.width) * 8), row = Math.floor(((e.clientY - r.top) / r.height) * 8);
-    if (c < 0 || c > 7 || row < 0 || row > 7) return null;
-    return T.state().orient === "w" ? FILES[c] + (8 - row) : FILES[7 - c] + (row + 1);
-  }
+  const sqAt = e => T.sqAtPoint(e);
   function movable(sq) {
     const st = T.state(), pos = st.viewPly == null ? st.game : null; if (!pos) return false;
     const p = pos.get(sq); if (!p || st.over) return false;
