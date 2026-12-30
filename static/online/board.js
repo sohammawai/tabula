@@ -258,7 +258,11 @@ window.PlayBoard = (() => {
     }
     openPick(list, s, go, stop) {
       const [x, y] = this.xy(s), up = y < 4, box = make("pick" + (up ? "" : " up")), order = "qrbnkf"; box.style.left = x * 12.5 + "%"; if (up) box.style.top = y * 12.5 + "%"; else box.style.bottom = (7 - y) * 12.5 + "%";
-      for (const u of [...list].sort((a, b) => order.indexOf(a[4]) - order.indexOf(b[4]))) { const b = make("", "button"); b.innerHTML = man(this.side + u[4].toUpperCase()); b.setAttribute("aria-label", "Promote to " + u[4].toUpperCase()); b.addEventListener("pointerdown", e => { e.stopPropagation(); }); b.addEventListener("click", e => { e.stopPropagation(); this.closePick(true); go(u); }); box.appendChild(b); }
+      for (const u of [...list].sort((a, b) => order.indexOf(a[4]) - order.indexOf(b[4]))) {
+        const b = make("", "button"); b.innerHTML = man(this.side + u[4].toUpperCase()); b.setAttribute("aria-label", "Promote to " + u[4].toUpperCase()); let own = false; b.addEventListener("pointerdown", e => { e.stopPropagation(); own = true; });
+        // the tap that opened the box ends with a click under the same finger: that one is no choice
+        b.addEventListener("click", e => { e.stopPropagation(); if (!own && e.detail) return; this.closePick(true); go(u); }); box.appendChild(b);
+      }
       this.pick = { box, stop }; this._top.appendChild(box); this.host.classList.add("picking");
     }
     closePick(done) { if (!this.pick) return; const p = this.pick; this.pick = null; p.box.remove(); this.host.classList.remove("picking"); if (!done) p.stop(); }
