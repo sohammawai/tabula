@@ -240,9 +240,10 @@ def test_against_a_bot_and_on_one_screen():
     r.choose("b", r.game.offers["b"][0]); k = r.snapshot("b")["think"]; assert k["view"]["start"].endswith(f'{r.game.has["w"]}:-') and k["view"]["pool"] == DB.pool("light")
     assert r.bot("b", {"uci": r.game.legal()[0], "ply": 0}) and len(r.game.moves) == 1
     r = ONL.create("local", "drawback", None, "w", "Ann"); s = r.snapshot("both"); assert s["secret"]["offers"] == r.game.offers["w"]
-    r.choose("both", r.game.offers["w"][0]); s = r.snapshot("both"); assert s["secret"]["offers"] == r.game.offers["b"] and hush(s, r.game.has["w"])
+    r.choose("both", r.game.offers["w"][0]); s = r.snapshot("both"); assert s["secret"]["offers"] == r.game.offers["b"]
+    s["secret"]["offers"] = []; assert hush(s, r.game.has["w"])         # (Black may be offered the same one: that says nothing about White)
     r.choose("both", r.game.offers["b"][1]); assert r.choosing() == [] and r.snapshot("both")["secret"]["mine"] == r.game.has["w"]
-    r.move("both", r.game.legal()[0]); s = r.snapshot("both"); assert s["secret"]["mine"] == r.game.has["b"] and hush(s, r.game.has["w"])
+    r.move("both", r.game.legal()[0]); s = r.snapshot("both"); assert s["secret"]["mine"] == r.game.has["b"] and (r.game.has["w"] == r.game.has["b"] or hush(s, r.game.has["w"]))
     with pytest.raises(ValueError):
         ONL.create("friend", "drawback", None, "w", "Ann", weights=["none", "none"])
     with pytest.raises(ValueError):
