@@ -273,11 +273,31 @@
       lampH: 100, pool: 100, glints: true, tilt: true,
     },
   };
+  // How much graphics (Settings, Graphics). DEF above is "high": everything Tabula was made with. A level sets the switches
+  // named in `smooth` and nothing else, and each of them can still be changed by hand. Tabula starts smooth.
+  const GFX = {
+    smooth: { fx: "subtle", fbTrail: false, fbRings: false, fbLight: false, fbShards: false, fbCracks: false, fbBoard: false, fbAfter: false, fbParticles: false, fbZoom: false, fbShimmer: false,
+      thinkRing: "classic", thinkBob: false, thinkAura: false, animHover: false, animPicked: false, movePhys: false, captureFly: false, landSettle: false, cardsParticles: false, cardsTilt: false,
+      three: false, crystalLive: false, gfxQuality: "low", gfxFps: "60", gfxHaze: false, gfxBurst: false, gfxKings: false, gfxBlur: false, light: "off" },
+    balanced: { fbLight: false, fbCracks: false, fbParticles: false, fbShimmer: false, thinkAura: false, cardsParticles: false, gfxQuality: "medium", gfxHaze: false, gfxBurst: false, gfxBlur: false },
+    high: {}, ultra: { fbBoard: true, fbZoom: true, gfxQuality: "ultra", gfxFps: "120", light: "pointer" },
+  };
+  for (const k of Object.keys(GFX.smooth)) GFX.high[k] = DEF[k];
+  for (const id of ["balanced", "ultra"]) GFX[id] = { ...GFX.high, ...GFX[id] };
+  Object.assign(DEF, GFX.smooth);
   if (SITE) Object.assign(DEF, SITE.defaults, SITE.fixed);
-  let S = JSON.parse(JSON.stringify(DEF)), beenHere = false;
+  let S = JSON.parse(JSON.stringify(DEF)), beenHere = false, gfxMoved = false;
   try {
     const saved = JSON.parse(localStorage.getItem("tabula.settings.v3") || "{}");
     beenHere = Object.keys(saved).length > 0;
+    if (beenHere && !saved.gfxV1) {                      // smooth from now on, once; a mix of your own is kept as "My own"
+      const was = { ...GFX.high }; for (const k of Object.keys(was)) if (k in saved) was[k] = saved[k];
+      const same = o => Object.keys(o).every(k => o[k] === was[k]);
+      gfxMoved = !same(GFX.smooth);
+      if (gfxMoved && !["high", "balanced", "ultra"].some(id => same(GFX[id]))) saved.gfxMine = was;
+      Object.assign(saved, GFX.smooth, { gfxV1: 1 });
+      try { localStorage.setItem("tabula.settings.v3", JSON.stringify(saved)); } catch {}
+    }
     for (const [k, v] of Object.entries(saved)) {        // nested options merge, so a new sub-option gets its default
       if (v && typeof v === "object" && !Array.isArray(v) && S[k] && typeof S[k] === "object" && !Array.isArray(S[k])) Object.assign(S[k], v);
       else S[k] = v;
@@ -307,6 +327,7 @@
     if (S.panels) S.panels.moveInput = false;
     if (!beenHere) S.hallPrev = null;
   }
+  S.gfxV1 = 1;
   if (!S.cleanV1) { if (S.px && S.px.head === "unbounded") S.px.head = "auto"; S.cleanV1 = 1; }      // the plain headline face in the rooms, once
   if (!PIECESETS[S.pieces]) S.pieces = "tabula";
   if (SITE) Object.assign(S, JSON.parse(JSON.stringify(SITE.fixed)));      // (what the web version has no choice in)
@@ -314,6 +335,8 @@
   if (!offered(S.watchW)) S.watchW = ANY_STRONG;
   if (!offered(S.watchB)) S.watchB = ANY_STRONG;
   if (!BOARDS[S.board] && S.board !== "custom") S.board = "graphite";
+  /** Runs `f` a moment after the page has opened, when the browser has nothing else to do. */
+  const whenQuiet = (f, ms = 900) => { const go = () => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : f()), ms); if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true }); };
   const save = () => { try { localStorage.setItem("tabula.settings.v3", JSON.stringify(S)); } catch (e) { /* ignore */ } };
 
   // ------------------------------------------------------------------ state
@@ -1568,9 +1591,11 @@
   // details card, the margin band and the glow beside the bar all ride with it, one frame at a time.
   const evs = { x: 0.5, v: 0, t: 0.5, raf: 0, last: 0, m: null };
   function evApply() {
-    const bar = $("#evalbar"), row = bar.parentElement, s = evs.x, edge = orient === "b" ? 1 - s : s;
+    const s = evs.x, edge = orient === "b" ? 1 - s : s;
     $("#evalfill").style.height = (s * 100).toFixed(2) + "%";
-    row.style.setProperty("--e", edge.toFixed(4));
+    // (on the parts that ride with the edge, never on the row around the board: whatever stands on the row is worked out
+    // again for each of the 1,200 elements inside it, on every frame of the glide)
+    for (const el of evs.ride || (evs.ride = [$("#evaltext"), $("#evalcard"), $(".evalglow")].filter(Boolean))) el.style.setProperty("--e", edge.toFixed(4));
     const txt = $("#evaltext");
     txt.classList.toggle("onw", s >= 0.5); txt.classList.toggle("below", edge >= 0.5);
     // the margin: from the best move's evaluation to the second-best's (how precise the side to move must be)
@@ -1638,7 +1663,7 @@
     if (be && S.evalbar) {
       const w = whitePov(be), bs = Math.min(0.97, Math.max(0.03, w.mate ? (w.mate > 0 ? 1 : 0) : (w.v + 1) / 2));
       const txt = evalStr(w, true), mv = comparison.moves?.brilliant?.san || "";
-      mk.style.setProperty("--b", bs.toFixed(4)); row.style.setProperty("--be", (orient === "b" ? 1 - bs : bs).toFixed(4));
+      mk.style.setProperty("--b", bs.toFixed(4)); tag.style.setProperty("--be", (orient === "b" ? 1 - bs : bs).toFixed(4));
       mk.hidden = false; tag.hidden = false;
       tag.innerHTML = `<i></i>${esc(txt)}`; tag.title = `Mr. Brilliant's evaluation${mv ? ` after ${mv}` : ""}: ${txt}`;
       brow = `<div class="ec-brill"><i></i><span>Mr. Brilliant${mv ? ` (${esc(mv)})` : ""}</span><b>${esc(evalStr(w))}</b></div>`;
@@ -3648,6 +3673,12 @@
     }
     return false;
   }
+  // The first sound of a page opens the sound device, and that holds the page still for up to a third of a second:
+  // it is done while nothing is happening, a moment after the page has opened, and not in the middle of the first move.
+  whenQuiet(() => {
+    if (!S.sound || +S.volume <= 0 || S.soundPack === "silent") return;
+    try { if (AK && SAMPLED[S.soundPack]) AK.ensure(); else actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no sound here */ }
+  });
   function sound(kind, force, info) {
     if (!S.sound || +S.volume <= 0 || S.soundPack === "silent") return;
     if (!force && S.snd && S.snd[kind] === false) return;
@@ -3655,6 +3686,7 @@
     try {
       if (SAMPLED[S.soundPack] && boardSound(kind, info)) return;
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume();         // (opened before the first click: browsers hold it until then)
       sxGain = sxShape(kind, info).gain;
       if (kind === "move") { click(1500, 0.06, 1.7); click(400, 0.05, 0.9); }
       else if (kind === "capture") { click(800, 0.1, 2.6); click(2600, 0.04, 0.9, 0.012); }
@@ -4924,7 +4956,7 @@
     startAnalysis() { if (!drill) startAnalysis(); },
     pauseWatch() { if (mode === "watch") { meta.paused = true; stopSearch(); renderStatus(); renderPill(); } },
     resumeWatch() { if (mode !== "watch") return; meta.paused = false; if (!over && !thinking) engineMove(); },
-    DEF, BOARDS, PIECESETS, KEYS, KEY_LABEL, keyFor, keyName, actionFor, renderKeysSheet,
+    DEF, GFX, gfxMoved, BOARDS, PIECESETS, KEYS, KEY_LABEL, keyFor, keyName, actionFor, renderKeysSheet,
     apply: { theme: applyTheme, board: applyBoard, pieces: applyPieces, layout: applyLayout, anim: applyAnim, defs },
     boardColours, renderEval, drawArrows, renderToolbar, buildSquares: () => { buildSquares(); render(false); },
     bots: () => CUSTOM.slice(), BOT_BASE, CUSTOM_LINE, botLevel,

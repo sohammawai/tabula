@@ -1,6 +1,6 @@
 /* AudioKit: the one audio engine the board sounds and the music share (loaded before app.js).
 
-   - One AudioContext, made on the first click (browsers only play sound after one).
+   - One AudioContext, made a moment after the page has opened; it plays from the first click on (browsers' rule).
    - Two buses, "sfx" (move sounds) and "music", each with its own volume, into a gentle limiter.
    - Samples from static/sounds (rendered by scripts/make_sounds.py): fetched and decoded once, kept.
    - The board: wood(kind) plays one of several takes of that sound (never the same take twice in a row),
@@ -59,7 +59,8 @@
       verbIn.connect(verb); verb.connect(verbOut); verbOut.connect(music);
       load(room === "dry" ? "room" : room).then(b => { if (b) verb.buffer = b; });
     }
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    // (before the first click or key a browser would only refuse, and say so in its log)
+    if (ctx.state === "suspended" && !(navigator.userActivation && !navigator.userActivation.hasBeenActive)) ctx.resume().catch(() => {});
     return ctx;
   }
   function load(name) {

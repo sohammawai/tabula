@@ -291,3 +291,15 @@ body.hide-material .player .captured .adv { display: none !important; }
 #watchTc { margin-bottom: 8px; align-items: center; }
 #watchTc .wtcc { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; }
 #watchTc .wtcc input { width: 64px; margin-left: 6px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--sep); background: var(--surface); color: inherit; }
+
+/* ---------------------------------------------------------------- how much graphics (Settings, Graphics) */
+.gfx-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.gfx-levels button { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--sep); background: var(--fill); color: var(--text); cursor: pointer; font: inherit; }
+.gfx-levels button:hover { background: var(--fill2, var(--fill)); }
+.gfx-levels button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gfx-levels button.on { border-color: var(--accent); background: var(--accent-soft); }
+.gfx-levels button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.gfx-levels b { font-size: 14.5px; font-weight: 700; }
+.gfx-levels span { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+/* blurring what is behind a window means drawing all of it again whenever something moves */
+:root[data-blur="off"] :is(.topbar, .side, .sheet, .toolbar, .hc, .sheet-wrap, .evalcard, .studio, .booth-strip, .cmdk-wrap, .fs-cap, .hh-bril figcaption, .sq) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }

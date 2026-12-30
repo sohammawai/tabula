@@ -193,7 +193,7 @@
     lines: { stockfish: [9, 15, 14, 13, 12, 11, 10], styles: [], signature: [], easy: [6, 5, 4, 3, 2, 1, 0] },
     level: 2, strong: 15,                // the opponent to begin with; and the one instead of a bot that is not here
     // what a new visitor gets where the PC version begins differently, and what cannot be changed here
-    defaults: { level: 2, movetime: 2, reviewNodes: phone ? 120 : 250, spotter: !phone, watchW: 14, watchB: 13, siteTables: true, three: !phone && !sparing },
+    defaults: { level: 2, movetime: 2, reviewNodes: phone ? 120 : 250, spotter: !phone, watchW: 14, watchB: 13, siteTables: true },
     fixed: { engine: "stockfish", maiaOff: true, maiaOnly: false, deep: false, brillMax: false, booth: "off", cmpShow: [], voiceBots: false, voiceEngine: "browser", smooth: false },
     reviewAhead: 8,
     bots(LEVELS) {

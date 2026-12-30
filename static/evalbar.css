@@ -60,10 +60,11 @@
   -webkit-mask: linear-gradient(90deg, #000, rgba(0, 0, 0, .55) 50%, #000); mask: linear-gradient(90deg, #000, rgba(0, 0, 0, .55) 50%, #000); }
 .evalbar.flip .evalmargin { bottom: auto; top: var(--lo, 50%); }
 /* a slow sheen of light travelling through the bar (full effects only) */
-.evalbar.ev-fx .evalfill::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
-  background: linear-gradient(180deg, transparent 0 42%, color-mix(in srgb, var(--edge) 28%, transparent) 50%, transparent 58% 100%) 0 0 / 100% 320%;
+.evalbar.ev-fx .evalfill::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 320%; pointer-events: none; opacity: .55; will-change: transform;
+  background: linear-gradient(180deg, transparent 0 42%, color-mix(in srgb, var(--edge) 28%, transparent) 50%, transparent 58% 100%);
   animation: evalsheen 7s linear infinite; }
-@keyframes evalsheen { from { background-position: 0 100%; } to { background-position: 0 0%; } }
+@keyframes evalsheen { from { transform: translateY(-68.75%); } to { transform: none; } }      /* (moved, not repainted: nothing to work out on every frame) */
+.evalbar.ev-fx .evalfill { overflow: hidden; }
 /* the lead changed hands: the level line flares and the whole bar breathes once */
 .evalbar.cross .evalticks i.mid { animation: evalcross 1.4s ease-out; }
 .evalbar.cross { animation: evalbreathe 1.4s ease-out; }

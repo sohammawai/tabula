@@ -218,7 +218,7 @@ Tabula and the whole computer are using.
 
 | | Eco (20) | Balanced (55) | Full (100) |
 |---|---|---|---|
-| Processor threads, in total | 4 of 18 | 10 of 18 | all |
+| Processor threads for the engines | 4 of 18 | 10 of 18 | 14 of 18 |
 | Priority | below your programs, Windows efficiency mode | below your programs | normal |
 | Stockfish memory | 96 MB | 288 MB | 1 GB |
 | Nemesis study, Novelty hunt, three-check sets | paused | slow | normal |
@@ -230,6 +230,11 @@ hybrid chips, so three engines running at once still share the same few (`engine
 reaches the same depth at lower levels, only more slowly. The command-line scripts and `nightly.bat` are not
 held back.
 
+**Keep the board smooth** (a switch on the same page, on from the start) leaves whole fast cores, up to a quarter of
+the threads, to the page at every level. Before, an engine always shared each fast core with the browser, and at Full
+the board stuttered while several engines searched. Switched off, the engines get those cores too and search a little
+faster. Deep analysis gets them either way.
+
 ### The board in 3D
 Tabula has a real 3D board with its own carved pieces. Switch it on with the **3D** button under the board, the D key or
 **Settings, Board, Board in 3D**; the same button leads back to the flat board, which is what you start with. Drag an
@@ -239,6 +244,22 @@ look and a lighter one for slower graphics chips. The Play page has the same boa
 
 Every piece is a formula in `carving/carve.py`, which writes `static/men3d.bin`. `static/board3d.js` draws the board and
 is only fetched once somebody switches it on.
+
+### Graphics: smooth from the start, and as rich as you like
+
+**Settings, Graphics, How much graphics** is one choice for every effect in Tabula:
+
+| | What you get |
+|---|---|
+| **Smooth** (from the start) | The board, the labels and the sounds, without the heavy effects |
+| **Balanced** | Labels with rings and glow, pieces that lift and land, medium 3D scenes |
+| **High** | Particles, blurred glass, 3D scenes, light in the air |
+| **Ultra** | Everything at its finest, up to 120 frames a second, and a lamp that follows the pointer |
+
+Every effect keeps its own switch. Change one by hand and your mix appears as **My own**, which stays there while you
+try a level. The first time you open this version Tabula goes to Smooth once; what you had before is High or **My own**.
+Your board, pieces and room stay as they are. The 3D board has its own switch (Settings, Board). The Play page has the
+same choice under Settings, Look: Lightest, Smooth, 3D, and 3D at its finest.
 
 ### Deep analysis: Stockfish gets the whole computer
 

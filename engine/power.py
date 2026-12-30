@@ -26,6 +26,11 @@ kept for the web server itself and the Maia helper (engine/human.py), so the pag
 Move for a rating answer at once even while every engine works flat out. The server and that helper are
 not limited by the level at all (they need little); only the engines are.
 
+FAST CORES FOR THE PAGE (`page`, on unless switched off). One logical processor is not a whole core: on
+chips that run two threads on each fast core its twin was still an engine's, so the browser never had a
+fast core to itself and the board stuttered while the engines worked. With `page` on, whole fast cores (up
+to a quarter of the processors) are left to the browser at every level. Deep analysis still gets them all.
+
 The keeper (a thread started with the server) applies the affinity, priority and efficiency mode to
 the engines (every process the server has started, but the helpers it was told to spare), every two seconds and at once when the level changes,
 and measures how much of the processor Tabula and the whole computer are using.
@@ -178,6 +183,8 @@ if WINDOWS:
         idle, kern, user = _ft(i), _ft(k), _ft(u)
         return kern + user - idle, kern + user          # busy, total (kernel time includes idle)
 
+    _TWINS: Dict[int, int] = {}             # logical processor -> its physical core (filled by _cpu_order)
+
     def _cpu_order() -> List[int]:
         """Logical processors, the most efficient first (from Windows' CPU sets), else in order."""
         n = logical_cpus()
@@ -195,6 +202,7 @@ if WINDOWS:
                 group, lpi, eff = int.from_bytes(raw[off + 12:off + 14], "little"), raw[off + 14], raw[off + 18]
                 if group == 0 and lpi < 64:
                     cpus.append((eff, lpi))
+                    _TWINS[lpi] = raw[off + 15]
                 off += size
             if len(cpus) >= 2:
                 return [lpi for _, lpi in sorted(cpus)]
@@ -206,6 +214,20 @@ if WINDOWS:
 # ---------------------------------------------------------------------------------------------------
 # Linux (and the test machine): affinity and nice
 # ---------------------------------------------------------------------------------------------------
+
+def _whole_cores(order: List[int], twins: Dict[int, int]) -> List[int]:
+    """The fast cores left to the page: whole ones, the most capable first, up to a quarter of the processors.
+    `order`: logical processors, the most efficient first. `twins`: logical processor -> its physical core."""
+    room, out = len(order) // 4, []
+    for c in reversed(order):
+        if c in out:
+            continue
+        core = [x for x in order if twins.get(x, x) == twins.get(c, c)]
+        if len(out) + len(core) > room:
+            break
+        out += core
+    return sorted(out)
+
 
 def _linux_children() -> Dict[int, List[int]]:
     kids: Dict[int, List[int]] = {}
@@ -238,6 +260,7 @@ def _descendants(kids: Dict[int, List[int]], root: int) -> List[int]:
 class Governor:
     def __init__(self):
         self.level = PRESETS["full"]
+        self.page = True              # whole fast cores are left to the browser (see the top of the file)
         self.changed = threading.Event()
         self._lock = threading.Lock()
         self.usage = {"tabula": None, "system": None, "processes": 0}
@@ -245,12 +268,15 @@ class Governor:
         self._prev_cpu: Dict[int, int] = {}
         try:
             with open(PATH, encoding="utf-8") as f:
-                self.level = max(0, min(100, int(json.load(f).get("level", 100))))
+                saved = json.load(f)
+            self.level = max(0, min(100, int(saved.get("level", 100))))
+            self.page = bool(saved.get("page", True))
         except Exception:
             pass
         self._order = _cpu_order() if WINDOWS else list(range(logical_cpus()))
         # the most capable logical processor is kept for Tabula itself (server + Maia helper), never for an engine
         self.reserved = self._order[-1] if len(self._order) >= 3 else None
+        self.kept = _whole_cores(self._order, _TWINS if WINDOWS else {})
         self.halt = False             # the page's "Engines off": background work waits too
         self.deep_until = 0.0         # Deep analysis (the page): background work waits, the engines get every core
         self._exempt = set()
@@ -284,15 +310,26 @@ class Governor:
             level = PRESETS.get(level, 100)
         with self._lock:
             self.level = max(0, min(100, int(level)))
-            try:
-                os.makedirs(os.path.dirname(PATH), exist_ok=True)
-                with open(PATH, "w", encoding="utf-8") as f:
-                    json.dump({"level": self.level}, f)
-            except Exception:
-                pass
+            self._save()
         self.changed.set()
         self.apply()
         return self.status()
+
+    def set_page(self, on: bool) -> Dict:
+        """Leave whole fast cores to the browser, or give them to the engines."""
+        with self._lock:
+            self.page = bool(on)
+            self._save()
+        self.apply()
+        return self.status()
+
+    def _save(self):
+        try:
+            os.makedirs(os.path.dirname(PATH), exist_ok=True)
+            with open(PATH, "w", encoding="utf-8") as f:
+                json.dump({"level": self.level, "page": self.page}, f)
+        except Exception:
+            pass
 
     def status(self) -> Dict:
         p = self.plan()
@@ -304,12 +341,16 @@ class Governor:
         p["engine_cpus"] = len(self.engine_cpus(p))
         p["reserved"] = self.reserved is not None
         p["deep"] = self.deep
+        p["page"] = self.page
+        p["page_cores"] = len(self.kept)
         return p
 
     # --- what the code asks ----------------------------------------------------------------------
     def threads(self, want: int) -> int:
         """Threads for an engine that would like `want`."""
-        return max(1, min(int(want), self.plan()["threads"]))
+        p = self.plan()
+        # (never more than the processors the engines are held to: more would only queue)
+        return max(1, min(int(want), p["threads"], len(self.engine_cpus(p))))
 
     def hash_mb(self, want: int) -> int:
         return max(16, min(int(want), self.plan()["hash_mb"]))
@@ -362,9 +403,10 @@ class Governor:
         self._exempt.add(int(pid))
 
     def engine_cpus(self, p) -> List[int]:
-        """The logical processors the engines may use: the level's share, never the reserved one."""
+        """The logical processors the engines may use: the level's share, never the reserved one, nor the page's fast cores."""
         # (Deep analysis at full power: the reserved one too, since Maia and the other engines are paused)
-        pool = list(self._order) if self.deep and p["level"] >= 100 else [c for c in self._order if c != self.reserved]
+        keep = {self.reserved, *(self.kept if self.page and not self.deep else ())}
+        pool = list(self._order) if self.deep and p["level"] >= 100 else [c for c in self._order if c not in keep]
         return pool[:max(1, min(p["cpus"], len(pool)))]
 
     def _mask(self, cpus: List[int]) -> int:

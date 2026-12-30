@@ -255,7 +255,7 @@ window.PlayReview = (() => {
       if (this.deep && one) { if (!this.branch) return; this.hold = true; if (this.rev) this.rev.stop(); }                  // (one engine for everything: the deep look waits while you try something)
       const me = ++this.turnNo, mine = () => me === this.turnNo && !this.gone, had = this.keep.get(key);
       const main = this.main = () => { this.idle = false; const j = this.job = Brain.think({ v: this.v, fen: this.start, moves: path, ms: 1000 * (this.S.anaTime || 20), lines: this.S.lines || 3 }, x => {
-        if (!mine()) return; const had = this.keep.get(key), deeper = !had || had.over || x.depth >= had.depth || (x.depth >= had.depth - 2 && x.lines.length > had.lines.length); if (deeper) { this.info = x; this.paintLines(); this.paintBar(); this.paintArrows(); } this.learn(key, x); this.badge();
+        if (!mine()) return; const had = this.keep.get(key), deeper = !had || had.over || x.depth >= had.depth || (x.depth >= had.depth - 2 && x.lines.length > had.lines.length); if (deeper) { this.info = x; this.paintSoon(); } this.learn(key, x); this.badge();
       }); j.done.then(() => { if (this.job === j && mine()) this.idle = true; }); this.later(me, one ? 1500 : 500); };
       // the position before the last move was never looked at: a short look first, so that the move gets its label
       const before = path.slice(0, -1); if (path.length && this.S.labels !== false && !this.label() && !this.enough(this.keep.get(before.join(" ")))) { this.job = Brain.think({ v: this.v, fen: this.start, moves: before, ms: one ? 350 : 700, lines: 2 }); this.job.done.then(x => { if (!mine()) return; if (x) this.learn(before.join(" "), { ...x, done: true }); main(); }); } else main();
@@ -288,6 +288,11 @@ window.PlayReview = (() => {
     }
     // ------------------------------------------------ painting
     lines() { return (this.info && this.info.lines) || []; }
+    /** What the engine says, at most ten times a second: it says it far more often than anyone can read. */
+    paintSoon() {
+      const paint = () => { this.wait = 0; this.painted = performance.now(); if (!this.gone && this.info) { this.paintLines(); this.paintBar(); this.paintArrows(); } }, left = 100 - (performance.now() - (this.painted || 0));
+      if (this.wait) return; if (left <= 0) paint(); else this.wait = setTimeout(paint, left);
+    }
     paintLines() {
       const L = this.lines(), t = this.turn() === "w" ? 1 : -1, p = this.here(), over = this.info && this.info.over; this.$("#anEng").textContent = this.on ? `${Brain.name(this.v)}${this.info && this.info.depth ? `, depth ${this.info.depth}` : ""}` : "Engine off";
       if (over) { this.$("#anLines").innerHTML = `<div class="ln end">${over.winner ? (over.winner === "w" ? "White" : "Black") + " wins: " : "Draw: "}${esc(over.why)}</div>`; return; }

@@ -32,7 +32,7 @@
     const bg = { pause: "Paused while this level is on", slow: `Run slowly (${p.bg_threads} thread${p.bg_threads === 1 ? "" : "s"})`, run: `Run normally (${p.bg_threads} threads)` }[p.background];
     const g = p.fps ? `At most ${p.fps} frames a second${p.quality ? `, ${p.quality} quality` : ""}` : "Your own graphics settings";
     return [
-      ["Processor", `${p.engine_cpus || p.cpus} of ${p.logical} threads for the engines, shared by all of them${p.cores_order === "efficiency cores first" && p.engine_cpus < p.logical - 1 ? " (efficiency cores first)" : ""}${p.reserved ? ". One more is kept for Tabula itself, so the page and the purple arrow always answer at once" : ""}`],
+      ["Processor", `${p.engine_cpus || p.cpus} of ${p.logical} threads for the engines, shared by all of them${p.cores_order === "efficiency cores first" && p.level < 100 ? " (efficiency cores first)" : ""}${p.page && p.page_cores && !p.deep ? ". The fastest cores are left to the page" : p.reserved ? ". One more is kept for Tabula itself, so the page and the purple arrow always answer at once" : ""}`],
       ["Priority", p.priority === "low" ? `Below your other programs${p.efficient ? ", in Windows' efficiency mode" : ""}` : "Normal"],
       ["Engine memory", `${p.hash_mb} MB for Stockfish's search`],
       ["Background work", `${bg}: Nemesis's study, the Novelty hunt, three-check sets`],
@@ -57,6 +57,7 @@
       (showSlider ? `<label class="pw-slider"><span>Light</span><input type="range" min="0" max="100" step="5" value="${p.level}" data-pw-level aria-label="How much Tabula may use"><span>Everything</span><output>${p.level}</output></label>` : "") +
       `<p class="pw-lede">${{ eco: "For working on something else at the same time. Analysis reaches the same depth, just more slowly.", balanced: "About half of the computer, below your other programs.", full: "Everything Tabula can use." }[p.preset] || "Your own level, between Eco and Full."}</p>` +
       `<dl class="pw-list">${lines(p).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` +
+      (p.page_cores && p.controls_processes ? `<label class="pw-page"><input type="checkbox" data-pw-page ${p.page ? "checked" : ""}><span><b>Keep the board smooth</b>Leaves the ${p.page_cores} fastest threads to the page while the engines think. Off: the engines get them too and search a little faster, but the board can stutter. Deep analysis gets them either way.</span></label>` : "") +
       meter(p) +
       `${p.controls_processes ? "" : `<p class="pw-note">On this system Tabula can set its engines' threads but not hold its processes to a share of the processor.</p>`}` +
       `</div>`;
@@ -123,6 +124,7 @@
     clearTimeout(sendT);
     sendT = setTimeout(() => { custom = true; choose({ level: v }); }, 220);
   });
+  document.addEventListener("change", e => { const c = e.target.closest("[data-pw-page]"); if (c) choose({ page: c.checked }); });
   async function poll() {
     clearTimeout(pollT);
     const open = !pop.hidden || document.querySelector(".pw-host");

@@ -74,6 +74,7 @@
     root.dataset.corners = S.corners || "rounded";
     root.dataset.frame = S.frame || "glow";
     root.dataset.blind = S.blind || "off";
+    root.dataset.blur = S.gfxBlur === false ? "off" : "on";
     root.dataset.pshadow = S.pieceShadow === false ? "off" : "on";
     root.dataset.skin = S.skin || "hall";
     root.dataset.font = S.font || "system"; loadFont(S.font);
@@ -777,6 +778,31 @@
     remember(`Mode: ${m.name}`); applySettings(m.s);
     T.toast(`${m.name}: ${n} setting${n === 1 ? "" : "s"} changed (Undo in Settings, Presets and backup)`, 2400);
   }
+  // ---------------------------------------------------------------- how much graphics: one choice for all of it (GFX in app.js)
+  const GFX = T.GFX, GFX_KEYS = Object.keys(GFX.smooth), GFX_SAY = [
+    ["smooth", "Smooth", "The quickest. The board, the labels and the sounds are all here; the heavy effects rest."],
+    ["balanced", "Balanced", "Labels with rings and glow, and pieces that lift and land. Fine on most laptops."],
+    ["high", "High", "Particles, glass, 3D scenes and light in the air. Better with a good graphics chip."],
+    ["ultra", "Ultra", "Everything at its finest, up to 120 frames a second, with the lamp following the pointer."]];
+  const gfxPick = () => Object.fromEntries(GFX_KEYS.map(k => [k, S[k]]));
+  const gfxNow = () => (GFX_SAY.find(([id]) => GFX_KEYS.every(k => GFX[id][k] === S[k])) || ["own"])[0];
+  const gfxHtml = () => { const now = gfxNow(), list = now === "own" || S.gfxMine ? [...GFX_SAY, ["own", "My own", now === "own" ? "The switches below as you set them. Kept here if you choose a level." : "Your own mix from before."]] : GFX_SAY;
+    return `<div class="gfx-levels" role="radiogroup" aria-label="How much graphics">${list.map(([id, n, d]) => `<button type="button" role="radio" aria-checked="${id === now}" class="${id === now ? "on" : ""}" data-box="gfxLevel" data-id="${id}"><b>${n}</b><span>${d}</span></button>`).join("")}</div>`; };
+  function gfxUse(id) {
+    const now = gfxNow(); if (id === now || (id !== "own" && !GFX[id]) || (id === "own" && !S.gfxMine)) return;
+    if (now === "own") S.gfxMine = gfxPick();
+    applySettings(id === "own" ? S.gfxMine : GFX[id]);
+    const b = document.querySelector(`.gfx-levels [data-id="${id}"]`); if (b) b.focus({ preventScroll: true });
+    T.toast(`Graphics: ${id === "own" ? "my own" : GFX_SAY.find(x => x[0] === id)[1]}`, 1400);
+  }
+  const gfxPaint = () => document.querySelectorAll(".gfx-levels").forEach(e => { e.outerHTML = gfxHtml(); });
+  T.on("settings", k => { if (GFX_KEYS.includes(k)) gfxPaint(); });
+  T.gfx = { now: gfxNow, use: gfxUse };
+  if (T.gfxMoved) setTimeout(() => T.toast("Tabula is now set to run smooth. More graphics: Settings, Graphics", 5200), 3000);
+  const gfxBox = box("gfxLevel", "How much graphics", gfxHtml, null, { wide: true, keys: [], kw: "level smooth balanced high ultra low quality effects performance fast lag slow fps speed preset",
+    help: "One choice for every effect. Each switch can still be changed by hand afterwards, here and on the pages Animation, Thinking, Smoothness, and Analysis and review. The 3D board has its own switch on the page Board.",
+    click: (e, b) => gfxUse(b.dataset.id) });
+
   const modesBox = box("modes", "Modes", () => `<div class="st-modes">${MODES.map(m => { const n = changesOf(m);
       return `<div class="st-mode${n ? "" : " on"}"><b>${esc(m.name)}</b><p>${esc(m.desc)}</p><span class="acts"><button class="${n ? "primary" : ""}" data-box="modes" data-id="${m.id}"${n ? "" : " disabled"}>${n ? "Use" : "In use"}</button>` +
         `<small>${n ? `changes ${n} setting${n === 1 ? "" : "s"}` : "nothing to change"}</small></span></div>`; }).join("")}</div>`,
@@ -1004,6 +1030,7 @@
       tog("px.intro", "Pieces drop in when Home opens", { kw: "animation" }),
     ] },
     { id: "graphics", title: "Graphics", icon: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/>', help: "The ray-traced Home scene, the lamp over the board and the 3D moments. Higher settings look better and ask more of the graphics chip.", items: [
+      gfxBox,
       tog("crystalLive", "Live ray-traced pieces", { help: "With the Prism crystal pieces: trace them on the board in real time, lit by the lamp, with shadows and the light they focus. Off: the same pieces as still pictures.", kw: "ray tracing 3d pieces crystal glass refraction" }),
       tog("three", "3D scenes", { help: "The ray-traced board behind Home, the burst of light for a brilliant move, and the kings at the end of a game." }),
       seg("gfxQuality", "Quality", [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]], { show: () => Tabula.S.three !== false, help: "Sets everything below that says \"From quality\": resolution, reflections, shadow detail and shading in the creases." }),
@@ -1023,6 +1050,7 @@
       tog("px.glints", "Glints on cards and buttons", { kw: "shine hover light" }),
       tog("px.tilt", "Home board leans toward the mouse", { kw: "tilt 3d" }),
       seg("light", "Lamp over the board", [["pointer", "Follows the pointer"], ["fixed", "Fixed"], ["off", "Off"]], { help: "A light above the board: every piece casts its own shadow away from it and the squares under it glow. It also puts a glint on the card or button under the mouse.", kw: "light lighting shadow raytracing glow mouse cursor tilt" }),
+      tog("gfxBlur", "Blurred glass behind windows", { help: "What is behind an open window or a glass panel is blurred. It looks fine and costs a lot on a large screen.", kw: "backdrop frosted transparent blur" }),
       tog("gfxBurst", "Brilliant-move burst", { show: () => Tabula.S.three !== false }),
       tog("gfxKings", "Kings at the end of a game", { show: () => Tabula.S.three !== false }),
     ] },
@@ -1552,13 +1580,13 @@
 
   const matches = it => { if (!query) return true; const h = `${it.label} ${it.help || ""} ${it.kw || ""} ${(SECTIONS.find(s => s.id === it.sec) || {}).title}`.toLowerCase(); return query.split(/\s+/).every(w => h.includes(w)); };
   // the list on the left: every page under one of a few headings
-  const NAV = [["Look", ["page", "board", "pieces", "marks", "crystal", "prismlook", "homescene"]], ["Playing", ["games", "moving", "bots", "thinking"]], ["Analysis", ["analysis", "brilliant"]], ["Sound", ["sound", "commentary", "voices"]],
-    ["Motion and speed", ["animation", "smooth", "graphics", "performance"]], ["Modes", ["spellcards", "conquest", "variantboard", "features"]], ["Layout and data", ["layout", "keys", "presets", "desktop"]]];
+  const NAV = [["Graphics and speed", ["graphics", "performance", "smooth", "animation"]], ["Look", ["page", "board", "pieces", "marks", "crystal", "prismlook", "homescene"]], ["Playing", ["games", "moving", "bots", "thinking"]], ["Analysis", ["analysis", "brilliant"]], ["Sound", ["sound", "commentary", "voices"]],
+    ["Modes", ["spellcards", "conquest", "variantboard", "features"]], ["Layout and data", ["layout", "keys", "presets", "desktop"]]];
   const secOn = sc => !sc.show || sc.show();
   // headings inside the long pages: where a new subject starts
   const SUBJECTS = {
     analysis: { evalbar: "On the board", maiaMode: "Who looks at the position", deep: "Deep analysis", anaLabels: "Labels while you analyse", fbStyle: "How a label looks and sounds", reviewNodes: "Review", clsModel: "What earns each label", brilPreset: "Brilliant and Great" },
-    graphics: { crystalLive: "3D", lampTone: "The lamp", gfxBurst: "Big moments" }, marks: { "hl.last": "Highlights", legal: "Legal moves", last: "", "arrowCol.o": "Arrows" }, games: { clockKind: "Clock and help", startPos: "The game", chat: "While you play" },
+    graphics: { crystalLive: "3D", lampTone: "The lamp", gfxBlur: "Windows and big moments" }, marks: { "hl.last": "Highlights", legal: "Legal moves", last: "", "arrowCol.o": "Arrows" }, games: { clockKind: "Clock and help", startPos: "The game", chat: "While you play" },
     bots: { botPace: "Thinking time", watchTc: "Watching two bots", shadowAdj: "Manners" }, smooth: { keepMoving: "Saving and resting", movePhys: "Moving pieces", toastPlace: "The page" },
     commentary: { booth: "The booth", usageChip: "Online services", askBtn: "Asking the commentator", champArrows: "The AI commentator", boothVoice: "Reading it aloud", boothDock: "On screen" },
     variantboard: { vbSlide: "Pieces", vbDots: "The board", vbSound: "Sound and analysis", vbList: "The panel", vbClock: "The clock" }, spellcards: { cardsOn: "Rules", cardsHeroes: "Heroes and collection", cardsBotSkill: "The bot", cardsLegend: "Cards at the start", cardsAnim: "Look and sound" },

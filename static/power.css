@@ -38,3 +38,6 @@
 .pw-meter i.sys { background: linear-gradient(90deg, var(--muted) var(--v), var(--fill) var(--v)); }
 .pw-note { margin: 0; font-size: 12px; color: var(--muted); }
 .pw-host { width: 100%; max-width: 560px; }
+.pw-page { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); cursor: pointer; }
+.pw-page input { margin: 2px 0 0; flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
+.pw-page b { display: block; font-size: 13.5px; color: var(--text); }

@@ -54,9 +54,37 @@ def test_one_core_is_kept_for_tabula(monkeypatch, tmp_path):
     g = P.Governor()
     g._order = list(range(18))                    # most efficient first: the last is the most capable
     g.reserved = g._order[-1]
+    g.page = False
     for level in (0, 20, 55, 100):
         cpus = g.engine_cpus(P.plan(level))
         assert 17 not in cpus and len(cpus) >= 1   # the engines never get the reserved core
     assert len(g.engine_cpus(P.plan(100))) == 17 and len(g.engine_cpus(P.plan(20))) == 4
     g.exempt(1234)
     assert 1234 in g._exempt
+
+
+def test_whole_fast_cores_are_left_to_the_page(monkeypatch, tmp_path):
+    monkeypatch.setattr(os, "cpu_count", lambda: 18)
+    monkeypatch.setattr(P, "PATH", str(tmp_path / "power.json"))
+    order = [2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 0, 1, 10, 11, 12, 13, 14, 15]      # ten small cores, four fast ones with two threads each
+    twins = {c: c for c in order} | {1: 0, 11: 10, 13: 12, 15: 14}
+    assert P._whole_cores(order, twins) == [12, 13, 14, 15]
+    assert P._whole_cores(list(range(8)), {c: c // 2 for c in range(8)}) == [6, 7]
+    assert P._whole_cores(list(range(4)), {c: c // 2 for c in range(4)}) == []   # half of a small computer is too much
+    assert P._whole_cores([0], {}) == []
+    g = P.Governor()
+    g.apply = lambda: None
+    g._order, g.reserved, g.kept = order, 15, [12, 13, 14, 15]
+    assert g.page is True
+    full = P.plan(100)
+    assert not set(g.engine_cpus(full)) & {12, 13, 14, 15} and len(g.engine_cpus(full)) == 14
+    assert g.threads(16) == 14 and g.threads(2) == 2          # no more threads than processors to run on
+    st = g.set_page(False)
+    assert st["page"] is False and st["page_cores"] == 4 and len(g.engine_cpus(full)) == 17 and g.threads(16) == 16
+    g.set("balanced")
+    again = P.Governor()                                      # both choices are remembered
+    assert again.page is False and again.level == 55
+    g.set_page(True)
+    g.level = 100
+    g.set_deep(True)
+    assert len(g.engine_cpus(full)) == 18                     # Deep analysis: everything

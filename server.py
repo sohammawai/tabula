@@ -3138,6 +3138,8 @@ def api_power_set(q: dict):
     "Engines off" switch (background work waits while it is off)."""
     if "halt" in q and "preset" not in q and "level" not in q:
         return POWER.set_halt(bool(q["halt"]))
+    if "page" in q and "preset" not in q and "level" not in q:          # leave whole fast cores to the browser
+        return POWER.set_page(bool(q["page"]))
     return POWER.set(q.get("preset") if q.get("preset") else q.get("level", 100))
 
 
