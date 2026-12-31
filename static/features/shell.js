@@ -247,6 +247,7 @@
 
   // ================================================================ the rooms: the whole look, one click
   const ROOMS = {
+    aurora: { name: "Aurora", desc: "Forest green flowing into midnight blue, and a board to match", board: "aurora", pieces: "birch", c: ["#1C2F3D", "#2B4550", "#93D9B2"] },
     midnight: { name: "Midnight study", desc: "Ink blue, brass and a walnut board", board: "club", pieces: "birch", c: ["#0A0E1A", "#1A2339", "#F3C969"] },
     forest: { name: "Billiard room", desc: "Deep green and a baize board", board: "baize", pieces: "birch", c: ["#08120E", "#16291F", "#E9C46A"] },
     ember: { name: "Fireside", desc: "Warm brown, firelight, a garnet board", board: "garnet", pieces: "birch", c: ["#130C09", "#2B1D16", "#FFB35C"] },
@@ -256,7 +257,7 @@
     crystal: { name: "Crystal", desc: "Ray-traced glass pieces on a glass board", board: "prism", pieces: "prism", lamp: "pointer", c: ["#05070F", "#151C38", "#8EA6FF"] },
     daylight: { name: "Daylight", desc: "Bright and calm, for a sunny room", board: "club", pieces: "birch", light: true, c: ["#E9EEF7", "#FFFFFF", "#2F62D9"] },
   };
-  const roomNow = () => (S.skin === "hall" ? (S.theme === "light" ? "daylight" : ROOMS[S.room] && !ROOMS[S.room].light ? S.room : "midnight") : S.skin);
+  const roomNow = () => (S.skin === "hall" ? (S.theme === "light" ? "daylight" : ROOMS[S.room] && !ROOMS[S.room].light ? S.room : "aurora") : S.skin);
   /** Go to a room. withBoard: its board and pieces come along (otherwise only the colours of the room change). */
   function room(id, withBoard) {
     const r = ROOMS[id]; if (!r) return;
@@ -288,9 +289,9 @@
   };
 
   // ================================================================ keeping it all in step
-  function look() { root.dataset.room = S.skin === "hall" ? (S.theme === "light" || root.dataset.theme === "light" ? "daylight" : ROOMS[S.room] && !ROOMS[S.room].light ? S.room : "midnight") : "none"; root.dataset.rail = S.railNames === false ? "icons" : "names"; root.dataset.railside = S.railSide === "right" ? "right" : "left"; root.dataset.evalbar = S.evalbar === false ? "off" : "on"; rail.dataset.sound = S.sound || S.music ? "on" : "off";
+  function look() { root.dataset.room = S.skin === "hall" ? (S.theme === "light" || root.dataset.theme === "light" ? "daylight" : ROOMS[S.room] && !ROOMS[S.room].light ? S.room : "aurora") : "none"; root.dataset.rail = S.railNames === false ? "icons" : "names"; root.dataset.railside = S.railSide === "right" ? "right" : "left"; root.dataset.evalbar = S.evalbar === false ? "off" : "on"; rail.dataset.sound = S.sound || S.music ? "on" : "off";
     // text on a filled accent: dark on a light colour, white on a dark one
-    const hex = S.accent || (S.skin === "hall" ? (ROOMS[root.dataset.room] || ROOMS.midnight).c[2] : "#5B7CFF"), n = parseInt(hex.slice(1), 16), lum = (.299 * (n >> 16 & 255) + .587 * (n >> 8 & 255) + .114 * (n & 255)) / 255; root.style.setProperty("--on-accent", lum > .56 ? "#1E1504" : "#FFFFFF"); root.dataset.accentTone = lum > .56 ? "light" : "dark"; }
+    const hex = S.accent || (S.skin === "hall" ? (ROOMS[root.dataset.room] || ROOMS.aurora).c[2] : "#5B7CFF"), n = parseInt(hex.slice(1), 16), lum = (.299 * (n >> 16 & 255) + .587 * (n >> 8 & 255) + .114 * (n & 255)) / 255; root.style.setProperty("--on-accent", lum > .56 ? "#1E1504" : "#FFFFFF"); root.dataset.accentTone = lum > .56 ? "light" : "dark"; }
   T.on("render", () => { sync(); placeLive(); }); T.on("halt", () => sync()); T.on("settings", () => { look(); sync(); placeLive(); if (flyId === "sound") rail.dataset.sound = S.sound || S.music ? "on" : "off"; });
   addEventListener("keydown", e => { if (e.key === "Escape" && flyId) shut(); });
   T.shell = { entries: groupEntries, line, ROOMS, room, roomNow, roomCard, welcome, BAR, CAN, NAMES, barOf, sync, show, shut, I, ico, place, GROUPS, RENAME, tile, analyse };

@@ -26,6 +26,7 @@ const CSS = `.b3on { overflow: visible !important; clip-path: inset(calc(-1 * va
 
 /** The light, the frame and the men that suit each room (static/features/shell.js and static/online/online.js name the rooms). */
 export const ROOMS = {
+  aurora: { finish: "wood", warm: "#FFF0DA", cool: "#A9D8E0", wall: "#1C3440", line: "#A6D9C2" },
   midnight: { finish: "wood", warm: "#FFE9CC", cool: "#AFC4FF", wall: "#1E2436", line: "#D2A862" },
   forest: { finish: "wood", warm: "#FFE7C0", cool: "#CFE8D6", wall: "#1B2C22", line: "#D8B25E" },
   ember: { finish: "wood", warm: "#FFD9A6", cool: "#FFDFC2", wall: "#33211A", line: "#E0A860" },

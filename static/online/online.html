@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0A0E1A">
+<meta name="theme-color" content="#1C2F3D">
 <meta name="description" content="More than twenty ways to play chess: against a bot, with a friend by a link, or two on one screen.">
 <title>Tabula Play</title>
 <link rel="icon" href="/play/f/icon.svg?v={v}" type="image/svg+xml">
@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/play/f/cards.css?v={v}">
 <link rel="stylesheet" href="/play/f/drawbacks.css?v={v}">
 <link rel="stylesheet" href="/play/f/agents.css?v={v}">
-<script>/* the room before the first paint (online.js, ROOMS) */ try { const s = JSON.parse(localStorage.getItem("tabula.play.settings") || "{}"), a = JSON.parse(localStorage.getItem("tabula.settings.v3") || "null"), r = s.room && s.room !== "auto" ? s.room : a && a.skin === "hall" ? (a.theme === "light" ? "daylight" : a.room) : ""; if (r) document.documentElement.dataset.room = r; } catch (e) { /* private window */ }</script>
+<script>/* the room before the first paint (online.js, ROOMS) */ try { const s = JSON.parse(localStorage.getItem("tabula.play.settings") || "{}"), a = JSON.parse(localStorage.getItem("tabula.settings.v3") || "null"), r = s.room && s.room !== "auto" ? s.room : a && a.skin === "hall" ? (a.theme === "light" ? "daylight" : a.room === "midnight" && a.board === "club" && !a.accent && !a.auroraV1 ? "aurora" : a.room) : "aurora"; document.documentElement.dataset.room = r || "aurora"; } catch (e) { /* private window */ }</script>
 <script>/* from another page of Tabula: that one stays until this one is ready */ if (document.referrer.indexOf(location.origin + "/") === 0) { const l = document.createElement("link"); l.rel = "expect"; l.href = "#allin"; l.setAttribute("blocking", "render"); document.head.append(l); }</script>
 </head>
 <body>

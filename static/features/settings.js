@@ -931,7 +931,7 @@
   }, null, { wide: true, keys: [], help: "The move on the board, step by step.",
     click: (e, b) => { if (b.dataset.k != null) { T.navTo(+b.dataset.k + 1); repaint(); } } });
   const roomsBox = box("rooms", "Room", () => { const sh = T.shell; if (!sh) return ""; const now = sh.roomNow(); return `<div class="roomgrid">${Object.keys(sh.ROOMS).map(id => sh.roomCard(id, id === now)).join("")}</div>`; },
-    null, { wide: true, keys: ["room"], kw: "theme look colours style skin dark light mode midnight forest fire crystal graphite daylight appearance", click: (e, b) => { if (!b.dataset.roomId) return; remember("Room"); T.shell.room(b.dataset.roomId, S.roomBoard !== false); repaint(); } });
+    null, { wide: true, keys: ["room"], kw: "theme look colours style skin dark light mode aurora green blue midnight forest fire crystal graphite daylight appearance", click: (e, b) => { if (!b.dataset.roomId) return; remember("Room"); T.shell.room(b.dataset.roomId, S.roomBoard !== false); repaint(); } });
   const SPOTS = [["play", "While you play"], ["over", "After a game"], ["analysis", "On the analysis board"], ["watch", "Watching two bots"]];
   const barBox = box("bar", "Buttons under the moves", () => { const sh = T.shell; if (!sh) return ""; return `<div class="st-bars">${SPOTS.map(([k, l]) => { const on = sh.barOf(k); return `<div><b>${l}</b><div class="chips">${[...new Set(on.concat(sh.CAN[k]))].map(id => `<button data-box="bar" data-spot="${k}" data-id="${id}" class="${on.includes(id) ? "on" : ""}" aria-pressed="${on.includes(id)}">${esc(sh.NAMES[id])}</button>`).join("")}</div></div>`; }).join("")}</div>${Object.keys(S.bar || {}).length ? '<div class="st-row"><button class="btn small" data-box="bar" data-spot="">Back to the usual buttons</button></div>' : ""}`; },
     null, { wide: true, keys: ["bar"], kw: "toolbar buttons actions hint take back draw resign flip commentator customise order", help: "Choose what is one click away in each situation. They appear in the order you switch them on; the others stay under More.",
@@ -984,7 +984,7 @@
     ] },
     { id: "board", title: "Board", icon: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>', items: [
       boardPicker, customColours,
-      seg("texture", "Texture", [["auto", "From the theme"], ["none", "None"], ["satin", "Fine grain"], ["wood", "Wood"], ["marble", "Marble"], ["stone", "Stone"], ["linen", "Linen"], ["metal", "Metal"], ["glass", "Glass"], ["neon", "Neon"], ["pixel", "8-bit"], ["prism", "Prism glass"]], { on: "board", help: "Painted over the square colours." }),
+      seg("texture", "Texture", [["auto", "From the theme"], ["none", "None"], ["flow", "Green to blue"], ["satin", "Fine grain"], ["wood", "Wood"], ["marble", "Marble"], ["stone", "Stone"], ["linen", "Linen"], ["metal", "Metal"], ["glass", "Glass"], ["neon", "Neon"], ["pixel", "8-bit"], ["prism", "Prism glass"]], { on: "board", help: "Painted over the square colours." }),
       seg("coordStyle", "Coordinates", [["inside", "Inside"], ["outside", "Outside"], ["all", "On every square"], ["off", "Off"]], { on: "layout", kw: "letters numbers files ranks" }),
       seg("corners", "Corners", [["rounded", "Rounded"], ["round", "Very round"], ["square", "Square"]]),
       tog("solid", "Board in 3D", { kw: "3d three dimensional carved wooden pieces perspective camera turn rotate zoom", help: "Carved pieces on a real board. Drag an empty square to turn it, scroll to zoom. Also with the 3D button under the board, or the D key." }),
@@ -1507,7 +1507,8 @@
 
   // ---------------------------------------------------------------- built-in presets: each changes only what it is about
   const BUILTIN = [
-    { name: "Midnight study (standard)", s: { skin: "hall", room: "midnight", board: "club", pieces: "birch", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
+    { name: "Aurora (standard)", s: { skin: "hall", room: "aurora", board: "aurora", pieces: "birch", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
+    { name: "Midnight study", s: { skin: "hall", room: "midnight", board: "club", pieces: "birch", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
     { name: "Crystal", s: { skin: "hall", room: "crystal", board: "prism", pieces: "prism", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", light: "pointer", three: true, crystalLive: true, px: clone(T.DEF.px), hl: clone(T.DEF.hl) } },
     { name: "Championship match", s: { skin: "hall", room: "midnight", board: "championship", pieces: "championship", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "square", font: "system", soundPack: "board", light: "off", coordStyle: "outside" } },
     { name: "Tournament hall", s: { skin: "hall", board: "tournament", pieces: "classic", theme: "light", bg: "plain", accent: "#1E8C58", texture: "auto", frame: "shadow", corners: "square", font: "system", soundPack: "tourn", fx: "subtle", coordStyle: "outside", light: "off" } },

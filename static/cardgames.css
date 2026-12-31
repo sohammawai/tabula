@@ -132,8 +132,8 @@ body.cardgame .app.tb-panel { --reserve: calc(184px * var(--ui) + 154px); }
 .cm-haste { bottom: 6px; background: #FFD36E; } .cm-cease svg, .cm-haste svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 
 /* bursts where a card lands */
-.cf { position: absolute; width: 12.5%; height: 12.5%; }
-.cf::before, .cf::after { content: ""; position: absolute; inset: 0; border-radius: 50%; }
+.cf:where(:not(.sq > *)) { position: absolute; width: 12.5%; height: 12.5%; }        /* (not the letters on the board, which are called .cf too) */
+.cf:where(:not(.sq > *))::before, .cf:where(:not(.sq > *))::after { content: ""; position: absolute; inset: 0; border-radius: 50%; }
 .cf-frost::before { background: radial-gradient(circle, rgba(220, 245, 255, .95), rgba(140, 210, 255, .4) 45%, transparent 70%); animation: cfBurst .9s ease-out forwards; }
 .cf-frost::after { border: 2px solid #D8F2FF; animation: cfRing .9s ease-out forwards; }
 .cf-aegis::before { background: radial-gradient(circle, rgba(255, 230, 160, .9), rgba(255, 190, 80, .35) 50%, transparent 72%); animation: cfBurst 1s ease-out forwards; }

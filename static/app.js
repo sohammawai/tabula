@@ -13,6 +13,7 @@
   const FILES = "abcdefgh";
   const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
   const BOARDS = {
+    aurora: ["#E2EAEB", "#4B7A88", "Aurora", "flow"],                    // (its dark squares go from green to blue: finish.css, "flow")
     club: ["#E7D3B0", "#A2774F", "Club walnut"], baize: ["#E9EBD2", "#5F8F62", "Green baize"], garnet: ["#F0DCC8", "#9C5A4A", "Garnet"], amethyst: ["#E4DBF2", "#8467B0", "Amethyst"],
     harbour: ["#DCE9EF", "#5E8CA3", "Harbour"], ash: ["#DADDE3", "#767D8A", "Ash"],
     travertine: ["#F1E4CC", "#AD9273", "Travertine", "stone"],
@@ -194,7 +195,7 @@
   const reviewNodes = () => Math.max(100, Math.round(+S.reviewNodes || 1200));
   const SMOOTH_NPS = 3000;      // lc0 positions/s while analysing in Smooth mode (about 2x Tabula's own search)
   const DEF = {
-    theme: "dark", board: "club", pieces: "birch", skin: "hall", room: "midnight", roomBoard: true, railNames: true, railHover: true, liveLines: true, bar: {}, crystalLive: true, anim: 200, size: 100, sound: true, premove: true, legal: true,
+    theme: "dark", board: "aurora", pieces: "birch", skin: "hall", room: "aurora", roomBoard: true, railNames: true, railHover: true, liveLines: true, bar: {}, crystalLive: true, anim: 200, size: 100, sound: true, premove: true, legal: true,
     last: true, coords: true, fig: false, queen: false, confirm: true, evalbar: true, engArrows: true, spoil: false,
     limit: "time", movetime: 3, nodes: 5000, level: 8, tc: "none", color: "w",
     custom: { youMin: 10, youInc: 5, engMin: 10, engInc: 5 },
@@ -329,9 +330,13 @@
   }
   if (!S.hallV1) {                                       // the new interface, once; your board and pieces are kept for the room chooser
     S.hallPrev = { skin: S.skin, board: S.board, pieces: S.pieces, texture: S.texture, frame: S.frame, accent: S.accent, font: S.font, theme: S.theme, bg: S.bg, light: S.light };
-    Object.assign(S, { skin: "hall", room: S.theme === "light" ? "daylight" : "midnight", players: "panel", toolbar: "panel", panel: 400, size: 100, frame: "table", font: "system", accent: "", texture: "auto", board: "club", pieces: "birch", light: "off", hallV1: 1 });
+    Object.assign(S, { skin: "hall", room: S.theme === "light" ? "daylight" : "aurora", players: "panel", toolbar: "panel", panel: 400, size: 100, frame: "table", font: "system", accent: "", texture: "auto", board: S.theme === "light" ? "club" : "aurora", pieces: "birch", light: "off", hallV1: 1 });
     if (S.panels) S.panels.moveInput = false;
     if (!beenHere) S.hallPrev = null;
+  }
+  if (!S.auroraV1) {                                     // the new standard room, once, for whoever had the old standard one as it was
+    if (S.skin === "hall" && S.room === "midnight" && S.theme !== "light" && S.board === "club" && !S.accent) Object.assign(S, { room: "aurora", board: "aurora", texture: "auto" });
+    S.auroraV1 = 1;
   }
   S.gfxV1 = 1;
   if (!S.cleanV1) { if (S.px && S.px.head === "unbounded") S.px.head = "auto"; S.cleanV1 = 1; }      // the plain headline face in the rooms, once

@@ -40,24 +40,26 @@
   const S = { ...DEF, ...store.get("settings", {}) };
   const save = () => { store.set("settings", S); dress(); };
   const THEMES = {
+    aurora: ["Aurora", "#E2EAEB", "#4B7A88"],
     walnut: ["Walnut", "#E7D3B0", "#A2774F"], championship: ["Championship", "#C6B79F", "#695A50"], tournament: ["Tournament", "#EEEBD8", "#6E9257"], ocean: ["Ocean", "#DCE7F2", "#5F8FB4"], slate: ["Slate", "#C9D1DC", "#5F6C80"], midnight: ["Midnight", "#8391B8", "#3A4670"],
     rose: ["Rose", "#F3DFE3", "#B06A7E"], sand: ["Sand", "#F2E8D5", "#C9A877"], plum: ["Plum", "#DDD3EA", "#8468A8"], mint: ["Mint", "#E3F0EA", "#67A190"], baize: ["Baize", "#E9EBD2", "#5F8F62"], garnet: ["Garnet", "#F0DCC8", "#9C5A4A"], harbour: ["Harbour", "#DCE9EF", "#5E8CA3"], coal: ["Coal", "#A9ADB5", "#4A4E57"], custom: ["Your own", null, null],
   };
   // the room: the main app's own choice (on the same computer), unless one is chosen here
   const SAME = (() => { try { return localStorage.getItem("tabula.settings.v3") ? "Same as Tabula" : "Standard"; } catch (e) { return "Standard"; } })();      // (a guest has no main app)
-  const ROOMS = { auto: [SAME], midnight: ["Midnight study", "#0A0E1A", "#1A2339", "#F3C969"], forest: ["Billiard room", "#08120E", "#16291F", "#E9C46A"], ember: ["Fireside", "#130C09", "#2B1D16", "#FFB35C"], amethyst: ["Amethyst", "#0E0A1A", "#231A41", "#D3A9FF"],
+  const ROOMS = { auto: [SAME], aurora: ["Aurora", "#1C2F3D", "#2B4550", "#93D9B2"], midnight: ["Midnight study", "#0A0E1A", "#1A2339", "#F3C969"], forest: ["Billiard room", "#08120E", "#16291F", "#E9C46A"], ember: ["Fireside", "#130C09", "#2B1D16", "#FFB35C"], amethyst: ["Amethyst", "#0E0A1A", "#231A41", "#D3A9FF"],
     harbour: ["Harbour", "#06121A", "#122C3D", "#74DFE6"], graphite: ["Graphite", "#0D0E10", "#202327", "#E6EAF2"], crystal: ["Crystal", "#05070F", "#151C38", "#8EA6FF"], daylight: ["Daylight", "#E9EEF7", "#FFFFFF", "#2F62D9"] };
-  const appRoom = () => { try { const a = JSON.parse(localStorage.getItem("tabula.settings.v3") || "null"); return a && a.skin === "hall" ? (a.theme === "light" ? "daylight" : ROOMS[a.room] && a.room !== "daylight" ? a.room : "midnight") : "midnight"; } catch (e) { return "midnight"; } };
+  const old = a => a.skin === "hall" && a.room === "midnight" && a.theme !== "light" && a.board === "club" && !a.accent && !a.auroraV1;      // (the old standard room: app.js changes it when the board page is next opened)
+  const appRoom = () => { try { const a = JSON.parse(localStorage.getItem("tabula.settings.v3") || "null"); return a && a.skin === "hall" && !old(a) ? (a.theme === "light" ? "daylight" : ROOMS[a.room] && a.room !== "daylight" ? a.room : "aurora") : "aurora"; } catch (e) { return "aurora"; } };
   // the main app's board colours and pieces, on the same computer
-  const tabula = () => { try { return JSON.parse(localStorage.getItem("tabula.settings.v3") || "null") || {}; } catch (e) { return {}; } }, appBoard = () => { try { const b = JSON.parse(localStorage.getItem("tabula.board.now") || "null"); return b && /^#[0-9a-f]{6}$/i.test(b[0]) && /^#[0-9a-f]{6}$/i.test(b[1]) ? b : null; } catch (e) { return null; } };
+  const tabula = () => { try { return JSON.parse(localStorage.getItem("tabula.settings.v3") || "null") || {}; } catch (e) { return {}; } }, appBoard = () => { try { if (old(tabula())) return null; const b = JSON.parse(localStorage.getItem("tabula.board.now") || "null"); return b && /^#[0-9a-f]{6}$/i.test(b[0]) && /^#[0-9a-f]{6}$/i.test(b[1]) ? b : null; } catch (e) { return null; } };
   const COLOUR = /^arrow(Best|Alt|Threat|Hint|C\d|Light|Tip|Mark)$/;           // (settings that are a colour, or empty)
-  const colours = k => (k === "auto" ? [SAME, ...(appBoard() || THEMES.walnut.slice(1))] : THEMES[k] || THEMES.walnut);
+  const colours = k => (k === "auto" ? [SAME, ...(appBoard() || THEMES.aurora.slice(1))] : THEMES[k] || THEMES.aurora);
   const pieceSet = k => { const own = x => window.TabulaPieces.sets.includes(x) && !["prism", "custom"].includes(x); return k !== "auto" && own(k) ? k : own(tabula().pieces) ? tabula().pieces : "birch"; };
   const roomNow = () => (S.room !== "auto" && ROOMS[S.room] ? S.room : appRoom());
   let screen = null;                                       // what is open now: { board, close(), key(e) }
   function dress() {
     const t = colours(S.theme), R = document.documentElement.style, b = document.body.classList;
-    const rm = roomNow(); document.documentElement.dataset.room = rm; const tc = $('meta[name="theme-color"]'); if (tc) tc.content = ROOMS[rm][1];
+    const rm = roomNow(); document.documentElement.dataset.room = rm; document.documentElement.dataset.flow = String(t[1]).toUpperCase() === THEMES.aurora[1] && String(t[2]).toUpperCase() === THEMES.aurora[2] ? "on" : "off"; const tc = $('meta[name="theme-color"]'); if (tc) tc.content = ROOMS[rm][1];
     R.setProperty("--light", t[1] || S.light); R.setProperty("--dark", t[2] || S.dark); R.setProperty("--size", S.size / 100); R.setProperty("--pc", S.scale + "%");
     b.toggle("square", !S.round); b.toggle("noshadow", !S.shadow); b.toggle("noglow", !S.glow); b.toggle("nosky", !S.sky); b.toggle("calm", !!S.calm); b.toggle("big", !!S.big); b.toggle("railed", !!S.rail && !$("#rail").hidden);
     const H = document.documentElement.dataset; H.back = DK.BACKS[S.cardBack] ? S.cardBack : "weave"; H.cards = S.cardSize; H.tempo = S.tempoLook; R.setProperty("--ca", S.calm ? 0.01 : Math.max(0.01, +S.cardAnim)); b.toggle("noready", !S.cardGlow); b.toggle("nonames", !S.cardNames);

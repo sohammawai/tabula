@@ -1,5 +1,5 @@
 /* The finish: what makes the rooms, windows and lists feel like one product. Loaded last, on top of shell.css; only the look, never the layout
-   of the board. Colours come from the room's own tokens (--accent, --t, --raise ...), so it fits all eight rooms. */
+   of the board. Colours come from the room's own tokens (--accent, --t, --raise ...), so it fits all nine rooms. */
 
 /* ---------------------------------------------------------------- the opponents' portraits (portraits.js; switch: Settings, Bots) */
 .bav.face { position: relative; overflow: hidden; background: linear-gradient(150deg, hsl(var(--h) 56% 64%), hsl(calc(var(--h) + 16) 50% 36%)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
@@ -80,7 +80,7 @@ html.room .levels button .bav { transition: transform .22s cubic-bezier(.2, .8, 
 /* ---- Watch: with two lines of opponents there is room for larger portraits; six odds in one row */
 @media (min-width: 1000px) { html.room #watchSheet .sheet:has(#watchW > :nth-child(-n + 3):last-child) { height: auto; } #watchSheet :is(#watchW, #watchB):has(> :nth-child(-n + 3):last-child) .levels button { padding-block: 13px 12px; } #watchSheet :is(#watchW, #watchB):has(> :nth-child(-n + 3):last-child) .levels button .bav { width: 56px; height: 56px; margin-bottom: 7px; } html.room #watchSheet .botlines { margin-bottom: 0; padding-bottom: 4px; } }
 html.room #watchSheet .oddside .chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; width: 100%; } html.room #watchSheet .oddside .chips button { min-width: 0; padding-inline: 2px; }
-/* ---- settings: a quiet search field, the eight rooms in full rows, the buttons below the preview in line */
+/* ---- settings: a quiet search field, the rooms in full rows, the buttons below the preview in line */
 :root .st-search:focus, :root .st-search:focus-visible { outline: none; border-color: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 .pvbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .pvbtns > .primary { grid-column: 1 / -1; min-height: 40px; } .pvbtns > .btn { min-width: 0; padding-inline: 6px; }
 /* ---- a screen with nothing in it yet: its sign on a lit disc, and air */
@@ -100,3 +100,27 @@ html.room #watchSheet .oddside .chips { display: grid; grid-template-columns: re
 :root[data-skin="hall"] .botline.sfl .blh b { color: var(--text); }
 @media (max-width: 680px) { html.room #newSheet .sheetbtns { grid-template-columns: 1fr 2fr !important; } html.room #newSheet #botHero { align-items: start; } }
 @media (max-width: 380px) { html.room #newSheet .levels button b, html.room #newSheet .botline.sfl .levels button b { font-size: 11px; letter-spacing: -.035em; } }
+
+/* ================================================================ Aurora, the standard room: two colours that flow into each other, forest green from the top left, midnight blue from the bottom right */
+:root[data-skin="hall"][data-room="aurora"] { --second: #A3B8F5; --rail-bg: linear-gradient(180deg, #17382F, #1E3344 55%, #22304C); --panel: #233B47; }
+:root[data-skin="hall"][data-room="aurora"][data-bg="midnight"] { --stage: radial-gradient(70vmax 60vmax at 0% 0%, var(--room-glow), transparent 72%), radial-gradient(70vmax 60vmax at 100% 100%, var(--room-far), transparent 72%), linear-gradient(125deg, #17382F, #1C2F3D 50%, #262E54); }
+:root[data-skin="hall"][data-room="aurora"] :is(.hm-mode, .hm-card, .hm-bril) { background: rgba(var(--t), .085); box-shadow: 0 10px 28px rgba(4, 12, 22, .13); }
+:root[data-skin="hall"][data-room="aurora"] .hm-mode:hover { background: rgba(var(--t), .14); }
+:root[data-skin="hall"][data-room="aurora"] .hm-hero { background: linear-gradient(115deg, rgba(44, 122, 92, .42), rgba(62, 79, 160, .42)); box-shadow: 0 10px 28px rgba(4, 12, 22, .13); }
+:root[data-skin="hall"][data-room="aurora"] .side { background: linear-gradient(180deg, #23483F, #213A49 45%, #2C3C68); }
+:root[data-skin="hall"][data-room="aurora"] .btn.primary { background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 94%, #fff), color-mix(in srgb, var(--accent) 66%, var(--second))); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34), 0 6px 16px -8px rgba(4, 12, 22, .5); }
+:root[data-skin="hall"][data-room="aurora"] :is(.rl-brand .b) { fill: var(--second); } :root[data-skin="hall"][data-room="aurora"] .rl::before { background: linear-gradient(180deg, var(--accent), var(--second)); }
+/* the room's own card: larger, first, and in both colours */
+.roomcard[data-room-id="aurora"] { grid-column: span 2; grid-row: span 2; grid-template-rows: minmax(0, 1fr) auto auto; } .roomcard[data-room-id="aurora"] .rc-pic { background: radial-gradient(80% 90% at 0 0, rgba(44, 122, 92, .55), transparent 72%), radial-gradient(80% 90% at 100% 100%, rgba(62, 79, 160, .6), transparent 72%), linear-gradient(125deg, #17382F, #1C2F3D 50%, #262E54); }
+@media (min-width: 681px) { .roomcard[data-room-id="aurora"] .rc-pic { aspect-ratio: auto; height: 100%; min-height: 0; } }
+.roomcard[data-room-id="aurora"] .rc-board { left: 12%; top: 50%; bottom: auto; width: 52%; translate: 0 -50%; background: conic-gradient(transparent 25%, var(--l) 0 50%, transparent 0 75%, var(--l) 0) 0 0 / 25% 25%, linear-gradient(125deg, #47856E, #4A7A8C 50%, #4F6BA6); }
+
+/* ---- the board "Aurora": one sheet of colour under all the dark squares, from green to blue. It stays where it is when the board is turned round */
+:root { --flow: linear-gradient(125deg, #47856E, #4A7A8C 50%, #4F6BA6); }
+:root[data-tex="flow"] .board:not(.b3on) > .squares { background: var(--flow); } :root[data-tex="flow"] .board:not(.b3on) > .squares > .sq.d { background-color: transparent; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .10); }
+:root[data-skin="hall"][data-tex="flow"] .squares::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(160deg, rgba(255, 255, 255, .11), transparent 42%, rgba(0, 0, 0, .09)); }
+:root[data-tex="flow"] .htable-q { background: radial-gradient(90% 80% at 62% 8%, rgba(255, 255, 255, .22), transparent 60%), linear-gradient(200deg, transparent 40%, rgba(0, 0, 0, .24)), conic-gradient(transparent 25%, var(--sq-light) 0 50%, transparent 0 75%, var(--sq-light) 0) 0 0 / 25% 25%, var(--flow); }
+:root[data-tex="flow"] .hb-sq { background: var(--flow); } :root[data-tex="flow"] .hb-sq i.d { background: transparent; }
+:root[data-tex="flow"][data-frame="table"] .boardrow::before { background: linear-gradient(150deg, #22363F, #131F2A 45%, #1D2A44); box-shadow: inset 0 0 0 1px rgba(200, 235, 230, .16), 0 24px 60px rgba(4, 10, 24, .45); }
+:root[data-tex="flow"] .htable-b::before { background: linear-gradient(150deg, #2A434C, #14202B 50%, #22304C); }
+:root[data-skin="hall"][data-tex="flow"] .sq.last::before { background: var(--hl-last, rgba(255, 214, 102, .6)); }

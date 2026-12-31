@@ -87,8 +87,9 @@ The buttons under the moves are yours to choose, and what is not there is one cl
 beside or above the board, the buttons under it, the panel to the left (Settings, Layout). On a phone the menu is a bar along the
 bottom, and a phone on its side gets the same table as a computer.
 
-**Rooms.** Eight looks, each with its own colours, board and pieces: Midnight study, Billiard room, Fireside, Amethyst, Harbour,
-Graphite, Crystal (ray-traced glass) and Daylight. Choose one in Settings, Room and theme, or in **Customise** (the Menu, Sound and
+**Rooms.** Nine looks, each with its own colours, board and pieces. The standard one is Aurora: forest green flows into midnight
+blue across the whole page, and the dark squares of its board do the same. The others are Midnight study, Billiard room, Fireside,
+Amethyst, Harbour, Graphite, Crystal (ray-traced glass) and Daylight. Choose one in Settings, Room and theme, or in **Customise** (the Menu, Sound and
 look), which stays open beside the board while you change the pieces, the board, the frame or the layout. The Play page follows.
 
 **Your games** (Games) lists every finished game with its last position, opening, result and accuracy: filter them, find one by
