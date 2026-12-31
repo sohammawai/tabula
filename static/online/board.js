@@ -202,7 +202,7 @@ window.PlayBoard = (() => {
         const ux = dx / L, uy = dy / L; return `<g class="${cls}"><path class="l"${ls} stroke-width="${w}" d="M${x1 + ux * 26} ${y1 + uy * 26}L${x2 - ux * (w * 2 + 6)} ${y2 - uy * (w * 2 + 6)}"/>${head(x2 - ux * 8, y2 - uy * 8, ux, uy)}</g>`;
       };
       for (const a of this.lines) {
-        if (a.from && a.from[1] === "@") { const [x, y] = mid(a.to); h += `<g class="${a.kind} dropin"><circle cx="${x}" cy="${y}" r="43"/><svg x="${x - 36}" y="${y - 38}" width="72" height="72" viewBox="0 0 45 45"><use href="#${set}-${a.side || "w"}${a.from[0]}"/></svg></g>`; }
+        if (a.from && a.from[1] === "@") { const [x, y] = mid(a.to); h += `<g class="${a.kind} dropin"><circle cx="${x}" cy="${y}" r="43"/><svg x="${x - 36}" y="${y - 38}" width="72" height="72" viewBox="0 0 45 45"><use href="#${set}-${a.side || "w"}${a.from[0] === "T" ? this.code(a.to)[1] || "N" : a.from[0]}"/></svg></g>`; }
         else h += one(a.from, a.to, a.kind || "best", a.w || 15);
         if (a.duck) { const [x, y] = mid(a.duck); h += `<g class="${a.kind} dropin duckat"><circle cx="${x}" cy="${y}" r="40"/><svg x="${x - 30}" y="${y - 32}" width="60" height="60" viewBox="0 0 48 48"><use href="#duck"/></svg></g>`; }
       }
@@ -252,7 +252,7 @@ window.PlayBoard = (() => {
       if ((this.sel || (this.held && this.held.drop)) && t.has(s) && s !== this.sel) { this.choose(t.get(s), s); return; }
       if (this.sel && this.barred && this.mode === "move" && (this.barred.get(this.sel) || []).includes(s) && this.on.no) this.on.no("barred", this.sel, s);      // (a square that your drawback forbids: say so)
       if (this.held && this.held.drop) { this.held = null; if (this.on.hand) this.on.hand(null); this.dots(); }
-      const c = this.code(s); if (!c || c === "duck" || c[0] !== this.side) { this.clear(); return spin(); }       // (in 3D: from here the board can be turned)
+      const c = this.code(s); if (!c || c === "duck" || c[0] !== this.side) { this.clear(); if (c && this.on.foe) this.on.foe(s); return spin(); }       // (in 3D: from here the board can be turned)
       const again = this.sel === s; this.sel = s; this.lights(); this.dots();
       if (this.mode === "move" && !this.legal.some(u => u.slice(0, 2) === s && u[1] !== "@") && this.on.no) this.on.no("stuck", s);
       this.held = { sq: s, el: this.men.get(s).el, x: e.clientX, y: e.clientY, again, on: false }; try { this.host.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }

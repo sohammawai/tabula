@@ -1082,6 +1082,26 @@ move, the accuracy of both sides and a graph. In the games with cards every card
 (`static/online/review.js`, `static/online/cardreview.js`). *Analysis* opens a free board for any variant; for the games with cards you
 also choose the hands. Games with cards are saved to an account like all the others.
 
+### Double Agent: one of their pieces works for you
+
+On the Play page, inside Tabula and on the site: against a bot, with a friend by a link, through the public lobby, or two players on one screen. Chess, with one
+secret on each side.
+
+- **Recruit.** Before the first move both players secretly choose one enemy knight or bishop. It plays for the other side until you turn it. In a game with a
+  friend you have 60 seconds, then the choice is random.
+- **Turn it**, once in a game, instead of a move: your spy changes to your colour where it stands. It must stand on your half of the board. Once one spy has
+  turned, the other one may turn anywhere. Turning can't give check, and your king must be safe afterwards; it may get you out of a check.
+- **Accuse**, once in a game: on your turn, and not in check, name one of your own knights or bishops on their half as the traitor. Right: it stays yours and
+  you still move. Wrong: you lose the turn.
+- There is no checkmate or stalemate while your spy can still turn. If you capture your own spy, it is lost.
+- **Beside the board** you see your spy and whether it can turn, and your own four suspects with their squares. A small mask on the board, which only you see, marks
+  your spy.
+- **At the end** both spies are shown. The review knows them and judges turning like any other move. On the analysis board you choose both spies yourself.
+- **Bots** don't know your spy. From level 3 on they suspect their own pieces by how you have played, like a person would, and may accuse one.
+
+Switches in Settings, Play: *Double Agent*, *Your suspects*, *How suspicious each one is*, *Mark your spy on the board*, *Ask before your spy turns*, *Show turns and
+accusations over the board*. The rules are in `engine/agents.py` (referee) and `static/online/vengine.js` (browser); `tests/agent.js` lets bots play each other.
+
 ### Drawback Chess: a secret rule for each side
 
 On the Play page, inside Tabula and on the site: against a bot, with a friend by a link, through the public lobby, or two players on one screen. Each side has a

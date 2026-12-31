@@ -1,4 +1,4 @@
-/* The variants engine: the rules of all eighteen variants, and a search that plays and analyses them.
+/* The variants engine: the rules of all nineteen variants, and a search that plays and analyses them.
    Runs anywhere JavaScript does: in the page (instant moves, premoves), in a Web Worker (analysis, hints, bots) and in Node
    (the tests, which play thousands of positions against the server's own rules in engine/variants_rt.py).
 
@@ -11,6 +11,7 @@
      VEngine.start("standard", fen, { w: ["e4"], b: [] })             chess with mines on the board (Spell Chess, Minefield)
      VEngine.start("standard", fen, { curses, hexes, hints })         chess with curses: Cursed below (Curse Chess)
      VEngine.start("drawback", fen + " gentle:-")                     Drawback Chess, White with a drawback: Bent below
+     VEngine.start("agent", fen + " g8:-")                            Double Agent, White's spy is the knight on g8: Agent below
      VEngine.start("standard", fen, { rites })                        chess with pieces that carry a ritual: Bound below (Ritual Chess)
      run({ twice: true })                                             two moves in a row (Haste): the lines begin with the best pair
      run({ twice: 3 })                                                three more after the first one (Sacrifice Chess)
@@ -35,7 +36,7 @@
   // ---------------------------------------------------------------- the variants, as switches
   const VARS = {
     standard: {}, blindfold: {}, nocastle: { fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1" }, chess960: { c960: 1 },
-    crazyhouse: { drops: 1 }, "3check": { checks: 1 }, koth: { hill: 1 }, duck: { duck: 1, free: 1 }, fog: { free: 1 }, drawback: { free: 1, secret: 1 },
+    crazyhouse: { drops: 1 }, "3check": { checks: 1 }, koth: { hill: 1 }, duck: { duck: 1, free: 1 }, fog: { free: 1 }, drawback: { free: 1, secret: 1 }, agent: { agent: 1 },
     atomic: { atomic: 1 }, racing: { racing: 1, fen: "8/8/8/8/8/8/krbnNBRK/qrbnNBRQ w - - 0 1" },
     horde: { horde: 1, fen: "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1" },
     giveaway: { anti: 1, fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1" },
@@ -106,7 +107,7 @@
   }
 
   // ---------------------------------------------------------------- a move is a number: from, to, piece (promotion or drop), kind, duck
-  const DOUBLE = 1, PASSANT = 2, CASTLE = 3, DROP = 4;
+  const DOUBLE = 1, PASSANT = 2, CASTLE = 3, DROP = 4, TURN = 5, BLAME = 6;
   const mv = (from, to, piece, kind) => from | to << 6 | piece << 12 | kind << 16;
   const FROM = m => m & 63, TO = m => m >> 6 & 63, PIECE = m => m >> 12 & 15, KIND = m => m >> 16 & 7, DUCKTO = m => (m >> 20 & 127) - 1;
 
@@ -561,6 +562,7 @@
   const ANY = new Int32Array(1024), WF = new Int8Array(10), BF = new Int8Array(10), WR = new Int8Array(10), BR = new Int8Array(10), PL = new Uint8Array(64);
   const PASSED = [0, 4, 9, 20, 44, 88, 150, 0], HANDS = [0, 118, 265, 255, 335, 600];
 
+  const WAIT = 0.55;                                       // how much less likely a piece is the spy after a turn in which it could have turned (people also wait for a better moment)
   /** A Chess960 start: bishops on opposite colours, the king between the rooks, the same for both sides. */
   function start960() {
     const r = Array(8).fill(""), any = l => l[Math.random() * l.length | 0], free = () => r.map((c, i) => (c ? -1 : i)).filter(i => i >= 0);
@@ -568,7 +570,7 @@
     return new Pos("chess960").load(`${w.toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${w} w KQkq - 0 1`);
   }
   function start(vid, fen, mines) {
-    const v = VARS[vid]; if (!v) throw new Error("unknown variant: " + vid); if (v.secret) return new Bent(vid).load(fen || START);
+    const v = VARS[vid]; if (!v) throw new Error("unknown variant: " + vid); if (v.secret) return new Bent(vid).load(fen || START); if (v.agent) return new Agent(vid).load(fen || START);
     if (mines && (mines.curses || mines.hexes)) return new Cursed(vid).load(fen || v.fen || START).lay(mines);
     if (mines && mines.rites) return new Bound(vid).load(fen || v.fen || START).tie(mines.rites);
     return mines && ((mines.w || []).length || (mines.b || []).length) ? new Mined(vid).load(fen || v.fen || START).lay(mines) : new Pos(vid).load(fen || v.fen || START);
@@ -809,11 +811,108 @@
     list() { return this.all.map(({ id, out }) => ({ id, out })); }
   }
 
+  // ---------------------------------------------------------------- Double Agent
+  const byHalf = (s, c) => (s < 32) === (c === 0);
+  /* Chess in which each side has recruited one enemy knight or bishop (AgentGame in engine/agents.py; tests/test_agents.py compares the two).
+     "T@c3": the spy on c3 turns. "A@f6": the side to move accuses its own piece on f6, wrongly. "e2e4,f6": a move after a right accusation.
+     The start has a word more than a FEN: where White's spy stands and Black's, "g8:-". "-" is one that this page doesn't know (or that is no more),
+     "+" one that has turned, and "!" behind it says that this side has accused already.
+     at: where the knights and bishops of the start stand (0..3 White's, 4..7 Black's), -1 once taken. spy[c]: which of them side c has recruited. */
+  class Agent extends Pos {
+    constructor(vid) { super(vid); this.at = new Int8Array(8).fill(-1); this.spy = new Int8Array(2).fill(-1); this.fl = 0; this.s1 = 0; this.s2 = 0; this.ak = new Int32Array(1100 * 6); this.found = -1; this.wary = new Int16Array(8); }
+    load(fen) {
+      super.load(fen); const w = (fen.trim().split(/\s+/)[6] || "-:-").split(":");
+      for (const c of [0, 1]) { let i = c * 4; for (const t of [N, B]) { let k = 0; for (let s = 0; s < 64 && k < 2; s++) if (this.b[s] === (t | c * BL)) { this.at[i + k] = s; k++; } i += 2; } }
+      for (const c of [0, 1]) {
+        const x = w[c] || "-", s = /^[a-h][1-8]/.test(x) ? square(x) : -1; if (x[0] === "+") this.flag(1 << c); if (x.endsWith("!")) this.flag(4 << c);
+        if (s >= 0 && this.b[s] >> 4 === (c ^ 1) && [N, B].includes(this.b[s] & 15)) { let i = this.at.indexOf(s); if (i < 0) { i = (c ^ 1) * 4; this.at[i] = s; } this.spy[c] = i; }
+      }
+      this.keys = [this.h1, this.h2]; return this.hash();
+    }
+    /** Turned (1, 2), accused (4, 8), found out (16, 32), known not to be a spy (256 and up). The first two are a part of the position. */
+    flag(bits) { for (let i = 0; i < 4; i++) if (bits >> i & 1 && !(this.fl >> i & 1)) { this.h1 ^= ZM1[100 + i]; this.h2 ^= ZM2[100 + i]; } this.fl |= bits; }
+    hidden(c) { return this.spy[c] >= 0 && this.at[this.spy[c]] >= 0 && !(this.fl >> c & 17); }
+    /** Where the spies stand: for the search, two positions that differ only in this are not the same. */
+    hash() { this.s1 = 0; this.s2 = 0; for (const c of [0, 1]) if (this.hidden(c)) { const i = c * 64 + this.at[this.spy[c]]; this.s1 ^= ZR1[i]; this.s2 ^= ZR2[i]; } return this; }
+    copy() { const p = super.copy(); p.at.set(this.at); p.spy.set(this.spy); p.wary.set(this.wary); p.fl = this.fl; p.s1 = this.s1; p.s2 = this.s2; p.found = this.found; return p; }
+    save() {
+      const k = this.sp / 14 * 6, a = this.at, o = this.ak; o[k] = a[0] + 1 | a[1] + 1 << 8 | a[2] + 1 << 16 | a[3] + 1 << 24; o[k + 1] = a[4] + 1 | a[5] + 1 << 8 | a[6] + 1 << 16 | a[7] + 1 << 24;
+      o[k + 2] = this.fl; o[k + 3] = this.spy[0] + 1 | this.spy[1] + 1 << 8; o[k + 4] = this.s1; o[k + 5] = this.s2; super.save();
+    }
+    undo() {
+      super.undo(); const k = this.sp / 14 * 6, a = this.at, o = this.ak; for (let i = 0; i < 4; i++) { a[i] = (o[k] >>> i * 8 & 255) - 1; a[i + 4] = (o[k + 1] >>> i * 8 & 255) - 1; }
+      this.fl = o[k + 2]; this.spy[0] = (o[k + 3] & 255) - 1; this.spy[1] = (o[k + 3] >> 8) - 1; this.s1 = o[k + 4]; this.s2 = o[k + 5];
+    }
+    /** May side c turn a spy that stands here? (Whether its own king is safe afterwards is seen once it is done, as with any move.) */
+    can(c, s) {
+      if (this.fl >> c & 17 || !(byHalf(s, c) || this.fl >> (c ^ 1) & 1)) return false;
+      const b = this.b, o = b[s], k = this.kings[c ^ 1]; b[s] = o & 15 | c * BL; const hit = k >= 0 && this.attacked(k, c); b[s] = o; return !hit;
+    }
+    gen(out, n, caps) { n = super.gen(out, n, caps); const us = this.turn, s = this.spy[us] >= 0 ? this.at[this.spy[us]] : -1; if (s >= 0 && this.can(us, s)) out[n++] = mv(s, s, 0, TURN); return n; }
+    make(m) {
+      const k = KIND(m), us = this.turn, from = FROM(m), to = TO(m), a = this.at;
+      if (k === TURN || k === BLAME) {
+        this.save(); this.passant(-1);
+        if (k === TURN) { this.half = 0; this.put(to, this.b[to] & 15 | us * BL); this.spy[us] = a.indexOf(to); this.flag(1 << us); } else { this.half++; this.flag(4 << us | 256 << a.indexOf(to)); }
+        this.turn = us ^ 1; this.h1 ^= ZT1; this.h2 ^= ZT2; if (us) this.full++;
+      } else { super.make(m); if (k !== CASTLE) for (let i = 0; i < 8; i++) if (a[i] === to) a[i] = -1; else if (a[i] === from) a[i] = to; }
+      this.hash();
+    }
+    uci(m) { const k = KIND(m); return k === TURN || k === BLAME ? (k === TURN ? "T@" : "A@") + name(TO(m)) : super.uci(m); }
+    /** The squares of the pieces that the side to move can accuse. */
+    accusable() { const us = this.turn; if (this.fl >> us & 4 || this.fl >> (us ^ 1) & 1 || this.check(us)) return []; return Array.from(this.at.subarray(us * 4, us * 4 + 4)).filter(s => s >= 0 && !byHalf(s, us)).map(name); }
+    /** A right accusation: the piece stays, and this side still moves. */
+    blame(sq) { const us = this.turn, s = square(sq); if (!this.accusable().includes(sq)) throw new Error("illegal accusation: " + sq); this.found = s; this.spy[us ^ 1] = this.at.indexOf(s); this.flag((4 << us) | 16 << (us ^ 1)); return this.hash(); }
+    read(u) {
+      u = u.split(",")[0]; if (u[1] !== "@") return super.read(u);
+      const us = this.turn, s = square(u.slice(2)), i = this.at.indexOf(s); if (i < 0) return null;
+      if (u[0] === "A") return this.found < 0 && this.accusable().includes(name(s)) && this.spy[us ^ 1] !== i ? mv(s, s, 0, BLAME) : null;
+      if (u[0] !== "T" || i >> 2 === us || this.fl >> 8 + i & 1 || (this.spy[us] >= 0 && this.spy[us] !== i) || !this.can(us, s)) return null;
+      const m = mv(s, s, 0, TURN); this.make(m); const bad = this.illegal(us); this.undo(); return bad ? null : m;
+    }
+    play(u) { const q = u.split(",")[1]; if (q && this.found < 0) this.blame(q); super.play(u); if (this.found >= 0) { this.played[this.played.length - 1] += "," + name(this.found); this.found = -1; } return this; }
+    san(u) {
+      const q = typeof u === "string" && u.split(",")[1]; if (q && this.found < 0) return this.copy().blame(q).san(u);
+      const m = typeof u === "number" ? u : this.read(u), man = s => LETTER[this.b[s] & 15] + name(s); if (m === null) return u;
+      const k = KIND(m); return (this.found >= 0 ? `caught ${man(this.found)}, ` : "") + (k === TURN ? "turn " + man(TO(m)) : k === BLAME ? "accuse " + man(TO(m)) : super.san(m));
+    }
+    fen() { return `${super.fen()} ${[0, 1].map(c => (this.hidden(c) ? name(this.at[this.spy[c]]) : this.fl >> c & 1 ? "+" : "-") + (this.fl >> c & 4 ? "!" : "")).join(":")}`; }
+    /** A spy that can still turn is worth something, more once it stands where it can. `wary`: what a bot fears of its own pieces that may be the other side's. */
+    evaluate() {
+      let e = 0; for (const c of [0, 1]) if (this.hidden(c)) e += (c ? -1 : 1) * (this.fl >> (c ^ 1) & 1 || byHalf(this.at[this.spy[c]], c) ? 190 : 70);
+      const w = this.wary; for (let i = 0; i < 8; i++) if (w[i] && this.at[i] >= 0 && !(this.fl >> (i >> 2 ^ 1) & 17)) e -= (i > 3 ? -1 : 1) * (byHalf(this.at[i], i >> 2) ? w[i] >> 2 : w[i]);
+      return super.evaluate() + (this.turn ? -e : e);
+    }
+  }
+  /* What a side can tell from the game about which of its own pieces is the other side's spy: how likely each of the four is (0 to 1), in the order of `at`.
+     A piece that could have turned with profit and didn't is less likely, and so is one that the other side has taken itself. */
+  function suspicion(fen, moves, me, wait = WAIT) {
+    const p = start("agent", fen), them = me ^ 1, w = new Float64Array(8); for (let i = 0; i < 4; i++) w[me * 4 + i] = i < 2 ? 0.23 : 0.27;
+    for (const u of moves) {
+      const turn = p.turn, was = p.at.slice();
+      if (turn === them && !(p.fl >> them & 17)) for (let i = me * 4; i < me * 4 + 4; i++) {
+        const s = p.at[i]; if (s < 0 || !w[i] || u === "T@" + name(s) || !p.can(them, s)) continue;
+        const m = mv(s, s, 0, TURN), old = p.spy[them]; p.make(m); const bad = p.illegal(them), lost = p.attacked(s, me) && !p.attacked(s, them); p.undo(); p.spy[them] = old; if (!bad) w[i] *= lost ? 0.85 : wait;
+      }
+      p.play(u); if (turn === them) for (let i = me * 4; i < me * 4 + 4; i++) if (was[i] >= 0 && p.at[i] < 0) w[i] *= 0.12;
+      for (let i = me * 4; i < me * 4 + 4; i++) if (p.fl >> 8 + i & 1) w[i] = 0;
+    }
+    if (p.fl >> them & 17) w.fill(0); const all = w.reduce((a, b) => a + b, 0); return { p, w: all ? w.map(x => x / all) : w };
+  }
+  /** A bot in Double Agent: it knows its own spy, and suspects its own pieces as a person would (from level 3). { accuse } or { move }. */
+  const DARE = 0.3, FEAR = 520;                            // (measured with tests/agent.js)
+  function agentMove(view, moves, level, most) {
+    const me = moves.length & 1, { p, w } = suspicion(view.start, moves, me);
+    if (level > 2 && !view.found && (view.accuse || []).length) { let best = null, top = level > 4 ? DARE : DARE + 0.1; for (const q of view.accuse) { const i = p.at.indexOf(square(q)); if (i >= 0 && w[i] >= top) { top = w[i]; best = q; } } if (best) return { accuse: best }; }
+    if (view.found) p.blame(view.found); else if (level > 2) for (let i = 0; i < 8; i++) p.wary[i] = Math.round(w[i] * FEAR);
+    return { move: botMove(p, level, most) };
+  }
+
   // ================================================================ the search
   const TTBITS = 19, TTN = 1 << TTBITS, TTM = TTN - 1;
   class Search {
     constructor(pos) {
-      this.p = pos; this.v = pos.v; this.nodes = 0; this.end = Infinity; this.cap = Infinity;
+      this.p = pos; this.v = pos.v; this.sly = pos.s1 !== undefined; this.nodes = 0; this.end = Infinity; this.cap = Infinity;
       this.tk = new Int32Array(TTN); this.tm = new Int32Array(TTN); this.ts = new Int16Array(TTN); this.td = new Int8Array(TTN); this.tf = new Uint8Array(TTN); this.tl = new Int32Array(TTN);
       this.buf = new Int32Array(MAXPLY * 600); this.sc = new Int32Array(MAXPLY * 600);
       this.kill = new Int32Array(MAXPLY * 2); this.hist = new Int32Array(32 * 64); this.answer = new Int32Array(32 * 64);
@@ -879,7 +978,7 @@
     longer(pv, most) {
       const p = this.p.copy(), out = []; out.own = 0;       // (own: how many of the first moves are followed by another one of the same side)
       for (let k = 0; k < Math.max(pv.length, most); k++) {
-        let m = pv[k]; const known = () => { const a = p.v.secret ? p.h1 ^ p.s1 : p.h1, b = p.v.secret ? p.h2 ^ p.s2 : p.h2, i = a & TTM; return this.tk[i] === b && this.tl[i] === a ? this.tm[i] : 0; };
+        let m = pv[k]; const known = () => { const a = p.s1 !== undefined ? p.h1 ^ p.s1 : p.h1, b = p.s1 !== undefined ? p.h2 ^ p.s2 : p.h2, i = a & TTM; return this.tk[i] === b && this.tl[i] === a ? this.tm[i] : 0; };
         if (m === undefined) m = known();
         if (!m || p.ended()) break;
         const u = p.moves().find(x => x === (m & 0xFFFFF)); if (u === undefined) break;
@@ -936,7 +1035,7 @@
       const struck = p.hn ? p.hn[us] > 0 : !!v.secret && p.forced(us); if (d <= 0 && struck && p.hn && p.must()) d = 1;
       if (d <= 0) return this.quiet(a, z, ply, 0);
       const extra = this.more - ply, held = ply && ply <= Math.max(1, this.more) ? this.bind : null, odd = held || (!ply && (this.twice || this.bind));      // (a card decides here: nothing the table knows holds)
-      const more = ply && extra > 0 ? extra : 0, h1 = more ? p.h1 ^ ZM1[more] : v.secret ? p.h1 ^ p.s1 : p.h1, h2 = more ? p.h2 ^ ZM2[more] : v.secret ? p.h2 ^ p.s2 : p.h2;      // (with moves still to come in the same turn, a position is another one)
+      const more = ply && extra > 0 ? extra : 0, h1 = more ? p.h1 ^ ZM1[more] : this.sly ? p.h1 ^ p.s1 : p.h1, h2 = more ? p.h2 ^ ZM2[more] : this.sly ? p.h2 ^ p.s2 : p.h2;      // (with moves still to come in the same turn, a position is another one)
       const pvn = z - a > 1, i = h1 & TTM; let tm = odd && !ply ? this.rootBest : 0, hit = !odd && this.tk[i] === h2 && this.tl[i] === h1;
       if (hit) {
         tm = this.tm[i]; let s = this.ts[i]; if (s > WIN) s -= ply; else if (s < -WIN) s += ply;
@@ -1245,6 +1344,7 @@
         post({ ...show(r), done: true });
       } else if (job.do === "bot") {
         const t0 = Date.now(); let u;
+        if (VARS[job.v].agent) { post({ id: job.id, ...agentMove(job.secret, job.moves, job.level, job.most), done: true }); return; }
         if (job.view) { const k = job.room || "x"; if (!minds[k] || job.view.ply <= 1) minds[k] = new FogMind(); u = fogMove(minds[k], job.view, job.level); }
         else {
           // Drawback Chess: the bot knows its own drawback. The good ones also work out what the other side can still have, as a person would, and count on it when one is left
@@ -1265,5 +1365,5 @@
     return { score: l.score, mate: l.mate, moves, sans, ...(l.two ? { two: true, own: l.own } : {}) };
   }
 
-  return { start, start960, between, Pos, Mined, Cursed, Bound, Bent, BENTS: BENTS.slice(1).map(d => d.id), Suspects, CURSES, HARM, Search, VARS, botMove, FogMind, fogMove, serve, lineText, LEVELS, MATE, WIN, name, square };
+  return { start, start960, between, Pos, Mined, Cursed, Bound, Bent, Agent, suspicion, agentMove, DARE, FEAR, BENTS: BENTS.slice(1).map(d => d.id), Suspects, CURSES, HARM, Search, VARS, botMove, FogMind, fogMove, serve, lineText, LEVELS, MATE, WIN, name, square };
 });

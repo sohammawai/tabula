@@ -15,6 +15,7 @@ from typing import Dict, Optional
 
 import chess
 
+from engine import agents as AG
 from engine import drawbacks as DB
 from engine import spells as SP
 from engine import variants_rt as VR
@@ -23,7 +24,9 @@ ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MAX_ROOMS = 60                 # (a public site raises it: engine/play_server.py)
 ROOMS: Dict[str, "Room"] = {}
 MODES = ("bot", "local", "friend")
-VARIANTS = {*VR.V, *SP.GAMES, "drawback"}   # the games with cards have rules of their own (engine/spells.py), and so has Drawback Chess (engine/drawbacks.py)
+VARIANTS = {*VR.V, *SP.GAMES, "drawback", "agent"}   # the games with cards have rules of their own (engine/spells.py), and so have Drawback Chess and Double Agent (engine/drawbacks.py, agents.py)
+SECRETS = ("drawback", "agent")                    # each side knows something about itself that the other is told only when the game is over
+SPY_MS = 60000                 # Double Agent, with a friend: the time to recruit a spy, then it is one at random
 PICK_MS, AWAY_MS, BOT_MS = 30000, 60000, 12000          # Draft Chess: the time for a pick, for one who has lost the connection, and for a bot
 other = lambda c: "b" if c == "w" else "w"
 
@@ -77,6 +80,11 @@ class Room:
             for c, s in self.seats.items():
                 if s["kind"] == "bot" and c in self.game.waits:
                     self.game.choose(c, random.choice(self.game.offers[c]))
+        elif self.variant == "agent":
+            self.game = AG.AgentGame()
+            for c, s in self.seats.items():
+                if s["kind"] == "bot":
+                    self.game.choose(c, AG.anyone(c))
         else:
             self.game = SP.GAMES[self.variant](self.tc is not None) if self.variant in SP.GAMES else VR.Game(self.variant)
         if self.variant in SP.GAMES:
@@ -137,7 +145,7 @@ class Room:
         return self.mode == "bot" and not self.result and not self.choosing() and self.seats[self.game.turn()]["kind"] == "bot"
 
     def choosing(self) -> list:
-        """Who still has to choose their cards or their drawback (the game begins when both have)."""
+        """Who still has to choose their cards, their drawback or their spy (the game begins when both have)."""
         return sorted(getattr(self.game, "waits", ()))
 
     # ------------------------------------------------ the clock
@@ -150,18 +158,26 @@ class Room:
         return t
 
     def pick_left(self) -> Optional[float]:
-        """Draft Chess: the time left for this pick (ms), or None when nobody has to pick now."""
-        if self.variant != "draft" or self.result or not self.choosing() or not self.ready() or not self.conns:
+        """Draft Chess: the time left for this pick (ms), or None when nobody has to pick now. In Double Agent both recruit at the same time."""
+        spies = self.variant == "agent" and self.mode == "friend"
+        if not (self.variant == "draft" or spies) or self.result or not self.choosing() or not self.ready() or not self.conns:
             self.pick_from = None                           # (the time runs only while somebody is at the table)
             return None
         if self.pick_from is None:
             self.pick_from = _now_ms()
+        if spies:
+            return SPY_MS - (_now_ms() - self.pick_from)
         c = self.choosing()[0]
         return (BOT_MS if self.seats[c]["kind"] == "bot" else PICK_MS if self.online(c) else AWAY_MS) - (_now_ms() - self.pick_from)
 
     def flag(self) -> bool:
         """True if the side to move has run out of time (the game is then over), or a pick was made for a side that let its time run out."""
         late = self.pick_left()
+        if late is not None and late < 0 and self.variant == "agent":
+            for c in self.choosing():
+                self.game.choose(c, AG.anyone(c))
+            self.pick_from = None
+            return True
         if late is not None and late < 0:
             self.game.pick(self.choosing()[0], self.game.suggest())
             self.pick_from = _now_ms()
@@ -178,7 +194,7 @@ class Room:
         g = self.game
         if g.kind == "pc" and g.b.has_insufficient_material(chess.WHITE if w == "w" else chess.BLACK):
             self._end(None, "time ran out, but not enough material to win")
-        elif g.kind in ("spell", "drawback") and chess.popcount(g.b.occupied_co[w == "w"]) == 1:
+        elif g.kind in ("spell", *SECRETS) and chess.popcount(g.b.occupied_co[w == "w"]) == 1:
             self._end(None, "time ran out, but not enough material to win")
         else:
             self._end(w, "time ran out")
@@ -194,7 +210,7 @@ class Room:
                 self.score[self.person(c)] += 0.5 if winner is None else 1.0 if winner == c else 0.0
 
     # ------------------------------------------------ actions
-    def move(self, seat: str, u: str, spent=None):
+    def move(self, seat: str, u: str, spent=None, judged: bool = False):
         """`spent`: how long the player's own page says the move took (ms). What the network added is not charged, up to
         half a second a move, so that a friend far away doesn't lose on the clock to the distance."""
         if self.result:
@@ -206,6 +222,11 @@ class Room:
             raise ValueError("Your friend isn't here yet.")
         if self.flag():
             return
+        if self.game.kind == "agent" and not judged:        # (an accusation is judged in one place only: a refusal must not say that it was right)
+            u = u.split(",")[0]
+            if u.startswith("A@"):
+                self.accuse(seat, u[2:])
+                return
         now = _now_ms()
         self.game.push(u)                                   # (raises ValueError for an illegal move)
         if self.clock:
@@ -222,6 +243,26 @@ class Room:
         if self.game.over:
             self._end(self.game.over["winner"], self.game.over["why"])
         self.active = time.time()
+
+    def accuse(self, seat: str, sq):
+        """Double Agent: this side names one of its own pieces. When it is right, it still moves; when it is wrong, that was its move."""
+        if self.variant != "agent":
+            raise ValueError("There are no spies here.")
+        if self.result:
+            raise ValueError("The game is over.")
+        c = self.game.turn()
+        if seat not in (c, "both"):
+            raise ValueError("It isn't your move.")
+        if not self.ready():
+            raise ValueError("Your friend isn't here yet.")
+        if self.flag():
+            return
+        t = self.game.copy()
+        if t.accuse(c, sq):
+            self.game.accuse(c, sq)
+            self.offer, self.active = None, time.time()
+        else:
+            self.move(seat, "A@" + sq, judged=True)
 
     def _at_cards(self, seat: str, what: str = "SpellGame") -> bool:
         """May this seat do something with its cards now? False when its time has just run out."""
@@ -281,8 +322,8 @@ class Room:
     def choose(self, seat: str, cards, bots=None):
         """What this player begins with: six cards, or in Curse Chess the first curse and its square; `cards` None: they want to choose
         again. It can be done while the friend is still on the way. `bots`: what this player's page has picked for the bot (without
-        it, something at random). In Drawback Chess it is one of the three drawbacks; two people on one screen choose one after the other."""
-        if self.variant == "drawback":
+        it, something at random). In Drawback Chess it is one of the three drawbacks, in Double Agent the piece to recruit; two people on one screen choose one after the other."""
+        if self.variant in SECRETS:
             if self.result or seat not in ("w", "b", "both"):
                 raise ValueError("The game is over." if self.result else "Only the players choose.")
             c = seat if seat != "both" else "w" if "w" in self.choosing() else "b"
@@ -328,6 +369,9 @@ class Room:
                 return True
         elif int(m.get("ply", -1)) != len(g.moves):
             return False
+        elif g.kind == "agent" and m.get("accuse") is not None:
+            self.accuse(me, m["accuse"])
+            return True
         self.move(me, str(m.get("uci", ""))[:12])
         return True
 
@@ -375,7 +419,7 @@ class Room:
         if self.mode != "friend" or seat not in ("w", "b"):
             raise ValueError("Only a player at the board can take a move back.")
         if not self._can_take_back(seat, True):
-            raise ValueError("The cards are face up now: this game can't go on." if self.result and self.game.kind == "spell" else "The drawbacks are out: this game can't go on." if self.result and self.game.kind == "drawback" else "There is nothing to take back.")
+            raise ValueError("The cards are face up now: this game can't go on." if self.result and self.game.kind == "spell" else "The drawbacks are out: this game can't go on." if self.result and self.game.kind == "drawback" else "Both spies are known now: this game can't go on." if self.result and self.game.kind == "agent" else "There is nothing to take back.")
         self._grant("takeback", seat)
         self.rematch = set()
         self.backs = {"n": self.backs["n"] + 1, "by": seat}
@@ -384,7 +428,7 @@ class Room:
     def _can_take_back(self, seat: str, host: bool = False) -> bool:
         n = len(self.game.moves)
         # (a game that is over goes on again only if the board ended it, and with a friend only for the host and if nothing hidden has been shown)
-        if self.result and (not self.game.over or (self.mode == "friend" and (not host or self.game.kind in ("spell", "fog", "drawback")))):
+        if self.result and (not self.game.over or (self.mode == "friend" and (not host or self.game.kind in ("spell", "fog", *SECRETS)))):
             return False
         if self.game.kind == "spell":
             return self.game.can_go_back(seat)
@@ -451,7 +495,7 @@ class Room:
     # ------------------------------------------------ what a player sees
     def snapshot(self, seat: str) -> dict:
         pov = seat if seat in ("w", "b") else (self.game.turn() if seat == "both" else "spectator")
-        secret = self.game.kind == "drawback"
+        secret = self.game.kind in SECRETS
         if secret and seat == "both" and self.choosing():
             pov = "w" if "w" in self.choosing() else "b"
         v = self.game.view(pov)

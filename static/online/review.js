@@ -129,7 +129,8 @@ window.PlayReview = (() => {
     if (BAD.includes(kind) && more.prev && more.prev.loss >= 10 && has >= 35 && loss >= Math.max(5, 0.5 * more.prev.loss)) return { kind: "miss", loss };
     return { kind, loss };
   }
-  const same = (a, b) => a === b || (a.includes(",") && a.split(",")[0] === b.split(",")[0] && a === b);
+  const same = (a, b) => a === b || (a.includes(",") !== b.includes(",") && a.split(",")[0] === b.split(",")[0]);      // (Double Agent: a move after a right accusation is still that move)
+  const said = s => window.PlayAgents.text(s);             // (a move as it is written; Double Agent has small pictures in it)
   /** Accuracy, by the published method the main review uses: a mean weighted by how sharp the game was, and a harmonic mean. */
   function accuracy(wins, colors) {
     const N = colors.length, acc = []; if (!N) return { w: null, b: null };
@@ -230,6 +231,7 @@ window.PlayReview = (() => {
     paintHands(v) {
       const h = this.$("#anHands"), M = window.PlayBoard.man, order = this.bd.flipped ? ["w", "b"] : ["b", "w"];
       if (this.here().v.secret) { h.innerHTML = window.PlayDrawbacks.panel(this.here(), !this.game); h.querySelectorAll("select").forEach(s => (s.onchange = () => this.reset(window.PlayDrawbacks.withOne(this.pos[0].fen(), +s.dataset.side, s.value)))); return; }
+      if (this.here().v.agent) { const A = window.PlayAgents; h.innerHTML = A.panel(this.here(), !this.game); h.querySelectorAll("select").forEach(s => (s.onchange = () => this.reset(A.withOne(this.pos[0].fen(), +s.dataset.side, s.value)))); h.querySelectorAll("[data-turn]").forEach(b => (b.onclick = () => this.play(b.dataset.turn))); return; }
       h.innerHTML = v.pockets ? order.map(c => `<div class="hand ${v.turn === c ? "" : "off"}">${["P", "N", "B", "R", "Q"].map(l => { const n = v.pockets[c][l] || 0; return `<button data-drop="${l}" ${n ? "" : "disabled"} aria-label="${l}, ${n} in hand">${M(c + l)}${n > 1 ? `<b>${n}</b>` : ""}</button>`; }).join("")}</div>`).join("")
         : v.checks ? `<p class="an-checks">Checks given: White ${v.checks.w}, Black ${v.checks.b}</p>` : "";
     }
@@ -299,7 +301,7 @@ window.PlayReview = (() => {
       const want = this.S.lines || 3, h = [];
       for (let i = 0; i < want; i++) {
         const l = L[i]; if (!l) { h.push(`<div class="ln off"><b>\u2026</b><span></span></div>`); continue; }
-        const q = p.copy(), out = []; let n = q.full, w = q.turn === 0; for (const u of l.moves.slice(0, 10)) { const m = q.read(u); if (m === null) break; const s = q.san(m); out.push(`${w ? `<em>${n}.</em>` : out.length ? "" : `<em>${n}\u2026</em>`}${esc(s)}`); q.go(m); if (!w) n++; w = !w; }
+        const q = p.copy(), out = []; let n = q.full, w = q.turn === 0; for (const u of l.moves.slice(0, 10)) { const m = q.read(u); if (m === null) break; const s = q.san(m); out.push(`${w ? `<em>${n}.</em>` : out.length ? "" : `<em>${n}\u2026</em>`}${said(s)}`); q.go(m); if (!w) n++; w = !w; }
         const s = l.score * t, mt = l.mate == null ? null : l.mate * t; h.push(`<button class="ln" data-line="${i}"><b class="${(mt != null ? mt > 0 : s >= 0) ? "w" : "b"}">${text(s, mt)}</b><span>${out.join(" ")}</span></button>`);
       }
       this.$("#anLines").innerHTML = this.on ? h.join("") : "";
@@ -313,8 +315,8 @@ window.PlayReview = (() => {
     paintMoves() {
       const M = this.$("#anMoves"), b = this.branch, h = [], first = this.pos[0].turn ? 1 : 0; if (!this.moves.length && !b) { M.innerHTML = '<p class="hintline">Move the pieces: the engine follows.</p>'; return; }
       const keys = []; let key = ""; this.moves.forEach((u, i) => { key += (i ? " " : "") + u; keys.push(key); }); const tag = l => (l && SHOW.includes(l.kind) ? `<i style="--k:${KIND[l.kind][2]}" title="${KIND[l.kind][0]}">${KIND[l.kind][1]}</i>` : "");
-      const cell = (i) => { const l = this.labels[i] || this.marks.get(keys[i]); return `<button data-ply="${i + 1}" class="${!b && this.at === i + 1 ? "cur" : ""}">${esc(this.sans[i])}${tag(l)}</button>`; };
-      const N = this.moves.length; let i = 0, n = this.pos[0].full; const side = () => (b ? `<div class="br"><span>${b.sans.map((s, k) => `<button data-br="${k + 1}" class="${b.at === k + 1 ? "cur" : ""}">${esc(s)}${tag(this.marks.get([...this.moves.slice(0, b.from), ...b.moves.slice(0, k + 1)].join(" ")))}</button>`).join("")}</span><button class="btn small" data-do="game">Back to the game</button></div>` : "");
+      const cell = (i) => { const l = this.labels[i] || this.marks.get(keys[i]); return `<button data-ply="${i + 1}" class="${!b && this.at === i + 1 ? "cur" : ""}">${said(this.sans[i])}${tag(l)}</button>`; };
+      const N = this.moves.length; let i = 0, n = this.pos[0].full; const side = () => (b ? `<div class="br"><span>${b.sans.map((s, k) => `<button data-br="${k + 1}" class="${b.at === k + 1 ? "cur" : ""}">${said(s)}${tag(this.marks.get([...this.moves.slice(0, b.from), ...b.moves.slice(0, k + 1)].join(" ")))}</button>`).join("")}</span><button class="btn small" data-do="game">Back to the game</button></div>` : "");
       if (b && b.from === 0) h.push(side());
       if (first && N) { h.push(`<div class="row"><span>${n}.</span><button disabled>\u2026</button>${cell(0)}</div>`); i = 1; n++; if (b && b.from === 1) h.push(side()); }
       for (; i < N; i += 2, n++) { h.push(`<div class="row"><span>${n}.</span>${cell(i)}${i + 1 < N ? cell(i + 1) : ""}</div>`); if (b && (b.from === i + 1 || b.from === i + 2)) h.push(side()); }
@@ -325,7 +327,7 @@ window.PlayReview = (() => {
     paintNote(m = this.lately(), l = this.label(m)) {
       const n = this.$("#anNote"); if (!l || !m) { n.innerHTML = ""; n.hidden = true; return; }
       const K = KIND[l.kind], e = m.i >= 0 && this.evals[m.i], to = (e && e.best) || l.best, bad = BAD.includes(l.kind), best = to && m.from.read(to) !== null ? m.from.san(to) : "", san = m.from.san(m.u);
-      n.hidden = false; n.style.setProperty("--k", K[2]); n.innerHTML = `<i>${K[1]}</i><p><b>${esc(san)}</b> ${{ brilliant: "is brilliant: it gives up material, and it works.", best: "is the best move.", great: "is the only move that holds everything together.", forced: "was the only legal move.", excellent: "is excellent.", good: "is good.", inaccuracy: "is an inaccuracy.", mistake: "is a mistake.", miss: "lets the chance go that the last move gave.", blunder: "is a blunder." }[l.kind]}${best && best !== san && !["brilliant", "best", "great", "forced"].includes(l.kind) && (bad || l.loss > 1) ? ` Best was <button data-do="game" class="bestwas">${esc(best)}</button>.` : ""}${m.from.v.secret ? ` ${esc(this.shelter(m))}` : ""}</p>`;
+      n.hidden = false; n.style.setProperty("--k", K[2]); n.innerHTML = `<i>${K[1]}</i><p><b>${said(san)}</b> ${{ brilliant: "is brilliant: it gives up material, and it works.", best: "is the best move.", great: "is the only move that holds everything together.", forced: "was the only legal move.", excellent: "is excellent.", good: "is good.", inaccuracy: "is an inaccuracy.", mistake: "is a mistake.", miss: "lets the chance go that the last move gave.", blunder: "is a blunder." }[l.kind]}${best && best !== san && !["brilliant", "best", "great", "forced"].includes(l.kind) && (bad || l.loss > 1) ? ` Best was <button data-do="game" class="bestwas">${said(best)}</button>.` : ""}${m.from.v.secret ? ` ${esc(this.shelter(m))}` : ""}</p>`;
       const w = n.querySelector(".bestwas"); if (w) w.onclick = ev => { ev.stopPropagation(); const b = this.branch; if (b && b.at > 1) { b.at--; b.moves.length = b.sans.length = b.at; b.pos.length = b.at + 1; } else { this.at = b ? b.from : m.i; this.branch = null; } this.play(to); };
     }
     paintRep() {
