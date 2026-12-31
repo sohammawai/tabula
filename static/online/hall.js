@@ -10,7 +10,7 @@ window.PlayHall = (() => {
     const make = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
     try { let m = localStorage.getItem("tabula.play.me"); if (!/^[0-9a-f]{32}$/.test(m || "")) localStorage.setItem("tabula.play.me", m = make()); return m; } catch (e) { return make(); }
   })();
-  const self = type => ({ type, name: X.S.name, photo: X.S.photo, invites: X.S.invites, at: place, away: document.hidden });
+  const self = type => ({ type, name: X.S.name, photo: X.S.photo, rated: X.S.rated, invites: X.S.invites, at: place, away: document.hidden });
   const send = o => { if (ws && ws.readyState === 1 && live) { ws.send(JSON.stringify(o)); return true; } X.toast("Not connected right now."); return false; };
 
   // ================================================================ the connection
@@ -51,7 +51,7 @@ window.PlayHall = (() => {
     if (!H) return '<p class="none">Connecting to the lobby</p>';
     const you = H.you, rows = [...H.requests].sort((a, b) => (b.id === you.post) - (a.id === you.post)).map(r => {
       const g = X.GU.of(r.variant), own = r.id === you.post;
-      return `<div class="asks ${own ? "own" : ""}" style="--hue:${g.hue}"><span class="em">${g.emblem}</span><span class="what"><b>${g.name}</b><small>${own ? `Waiting for a player, ${clock(r.clock)}` : `${X.esc(r.name)}${tag(r)}<span>${clock(r.clock)}, ${yours(turned(r.color))}</span>`}${r.weights ? `<span>${window.PlayDrawbacks.said(r.weights, !own)}</span>` : ""}</small></span>${own ? btn("withdraw", r.id, "Take back") : `${you.owner ? btn("unpost", r.id, "Take down") : ""}${you.may ? btn("accept", r.id, "Play", "gold") : ""}`}</div>`; }).join("");
+      return `<div class="asks ${own ? "own" : ""}" style="--hue:${g.hue}"><span class="em">${g.emblem}</span><span class="what"><b>${g.name}</b><small>${own ? `Waiting for a player, ${clock(r.clock)}` : `${X.esc(r.name)}${X.ACC.elo(r.elo)}${tag(r)}<span>${clock(r.clock)}, ${yours(turned(r.color))}</span>`}${r.weights ? `<span>${window.PlayDrawbacks.said(r.weights, !own)}</span>` : ""}</small></span>${own ? btn("withdraw", r.id, "Take back") : `${you.owner ? btn("unpost", r.id, "Take down") : ""}${you.may ? btn("accept", r.id, "Play", "gold") : ""}`}</div>`; }).join("");
     const shut = !you.may ? (H.open ? `<p class="none">Sign in to play in the lobby.${X.ACC.on && !X.ACC.user ? ' <button class="btn small gold" data-acc="in">Sign in</button>' : ""}</p>` : '<p class="none">The lobby is closed right now.</p>') : "";
     return (shut || (rows ? "" : '<p class="none">Nobody is waiting. Choose a game below and post a request: whoever accepts it plays you.</p>')) + (rows ? `<div class="askrows">${rows}</div>` : "") + (you.owner && !H.open ? '<p class="none">The lobby is closed for everyone but you. You can open it on the Online page.</p>' : "");
   }
@@ -65,7 +65,7 @@ window.PlayHall = (() => {
     if (!H.you.owner) return `<div class="lost"><h1>For the owner</h1><p>This page belongs to the owner of the site. If that is you, sign in and choose <b>I own this site</b> in Settings, Account.</p><a class="btn gold big" href="/play">Back to Play</a></div>`;
     const you = H.you.id, others = H.people.filter(p => p.id !== you).length;
     const row = p => { const self = p.id === you, g = p.do === "playing", asked = H.sent.includes(p.id);
-      return `<div class="man">${faceOf(p)}<span class="what"><b><span>${X.esc(p.name)}</span>${tag(p)}${p.owner ? "" : `<i class="tag">${p.signed ? "Google" : "Guest"}</i>`}</b><small>${self ? "You" : X.esc(does(p))}<span>since ${time(p.since)}</span>${p.google && p.google !== p.name ? `<span>${X.esc(p.google)} on Google</span>` : ""}</small></span>${self ? "" : `<span class="do">${g ? `<a class="btn small" href="/play?room=${p.code}">Watch</a>` : asked ? btn("uninvite", p.id, "Take back") : p.invites ? btn("invite", p.id, "Invite to play", "gold") : '<small class="off">Invitations off</small>'}${p.owner ? "" : btn("remove", p.id, "Remove")}</span>`}</div>`; };
+      return `<div class="man">${faceOf(p)}<span class="what"><b><span>${X.esc(p.name)}</span>${X.ACC.elo(p.elo)}${tag(p)}${p.owner ? "" : `<i class="tag">${p.signed ? "Google" : "Guest"}</i>`}</b><small>${self ? "You" : X.esc(does(p))}<span>since ${time(p.since)}</span>${p.google && p.google !== p.name ? `<span>${X.esc(p.google)} on Google</span>` : ""}</small></span>${self ? "" : `<span class="do">${g ? `<a class="btn small" href="/play?room=${p.code}">Watch</a>` : asked ? btn("uninvite", p.id, "Take back") : p.invites ? btn("invite", p.id, "Invite to play", "gold") : '<small class="off">Invitations off</small>'}${p.owner ? "" : btn("remove", p.id, "Remove")}</span>`}</div>`; };
     const game = g => { const v = X.GU.of(g.variant); return `<div class="man" style="--hue:${v.hue}"><span class="em">${v.emblem}</span><span class="what"><b><span>${X.esc(g.players.w)} and ${X.esc(g.players.b)}</span></b><small>${v.name}, ${g.over ? "finished" : `move ${g.move}`}${g.watching ? `<span>${g.watching} watching</span>` : ""}</small></span><span class="do"><a class="btn small" href="/play?room=${g.code}">Watch</a>${btn("end", g.code, "End")}</span></div>`; };
     const sw = (k, l, h) => `<label class="tog"><span>${l}<small>${h}</small></span><input type="checkbox" data-sw="${k}" ${H[k] ? "checked" : ""}><i></i></label>`;
     return `<div class="phead"><div><h1>Online now</h1><p>${others ? `${many(others, "other person", "other people")} on the Play page` : "Nobody else is here right now"}</p></div><a class="btn" href="/play?lobby">Public lobby</a></div>
@@ -88,7 +88,7 @@ window.PlayHall = (() => {
 
   function paint() {
     if (!X) return; const you = H && live ? H.you : null, b = $("#btnPeople");
-    b.hidden = !(you && you.owner); if (you && you.owner) put(b, `<i class="dot"></i><span>${H.online} online</span>`);
+    b.hidden = !(you && you.owner); if (you && you.owner) put(b, `<i class="dot"></i><span>${H.online}<em> online</em></span>`);
     const small = $('.mode[data-mode="hall"] small'); if (small) small.textContent = H && H.requests.length ? many(H.requests.length, "open request", "open requests") : "Play someone online";
     put($("#hallCount"), H && live ? `<i class="dot"></i>${H.online} online` : ""); put($("#hallRows"), lobbyHtml()); put($("#hallLink"), linkHtml()); put($("#people"), peopleHtml());
     const f = $("#hallFine"); if (f) f.hidden = !!(you && you.owner);
@@ -99,7 +99,7 @@ window.PlayHall = (() => {
   function card(a) {
     let c = $("#invited"); if (!a) { if (c) c.remove(); heard = ""; return; } if (heard === a.id && c) return;
     if (!c) { c = document.createElement("div"); c.id = "invited"; c.setAttribute("role", "alert"); document.body.appendChild(c); } if (heard !== a.id) X.snd("chat"); heard = a.id; const g = X.GU.of(a.variant);
-    put(c, `<span class="face big">${X.ACC.face(a.photo, a.name)}</span><div><b>${X.esc(a.name)} invites you</b><small>${g.name}, ${clock(a.clock)}, ${yours(a.color)}${a.weights ? `, ${window.PlayDrawbacks.said(a.weights, true)}` : ""}</small></div><div class="row">${btn("no", a.id, "Not now")}${btn("yes", a.id, "Play", "gold")}</div>`);
+    put(c, `<span class="face big">${X.ACC.face(a.photo, a.name)}</span><div><b>${X.esc(a.name)}${X.ACC.elo(a.elo)} invites you</b><small>${g.name}, ${clock(a.clock)}, ${yours(a.color)}${a.weights ? `, ${window.PlayDrawbacks.said(a.weights, true)}` : ""}</small></div><div class="row">${btn("no", a.id, "Not now")}${btn("yes", a.id, "Play", "gold")}</div>`);
   }
 
   // ================================================================ the owner's two questions

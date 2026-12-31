@@ -70,6 +70,7 @@ class Person:
         self.key, self.id = key, secrets.token_hex(6)
         self.name, self.photo, self.google = "Guest", "", ""     # (google: the name of the account, for the owner)
         self.signed = self.owner = False
+        self.elo, self.rated = None, True                        # (the rating, and whether they want it to be seen)
         self.invites = True
         self.marks = set()
         self.tabs: Dict[WebSocket, dict] = {}
@@ -192,10 +193,17 @@ class Hall:
     # ------------------------------------------------ what everyone is shown
     def _post(self, r: dict) -> dict:
         p = r["by"]
-        return {"id": r["id"], "by": p.id, "name": p.name, "photo": p.photo, "owner": p.owner, "signed": p.signed, "variant": r["variant"], "clock": r["clock"], "color": r["color"], "at": int(r["at"]), **({"weights": r["weights"]} if "weights" in r else {})}
+        return {"id": r["id"], "by": p.id, "name": p.name, "photo": p.photo, "owner": p.owner, "signed": p.signed, "elo": p.elo if p.rated else None, "variant": r["variant"], "clock": r["clock"], "color": r["color"], "at": int(r["at"]), **({"weights": r["weights"]} if "weights" in r else {})}
 
     def may(self, p: Person) -> bool:
         return p.owner or (self.open and (self.guests or p.signed))
+
+    def rated(self, elo: dict) -> None:
+        """After a game: {account: rating}."""
+        for p in self.people.values():
+            for m in p.marks & set(elo):
+                p.elo = elo[m]
+        self.soon()
 
     def _views(self):
         """(connection, tab, what it is shown) for every page."""
@@ -206,7 +214,7 @@ class Hall:
             mine = next((r["id"] for r in self.posts.values() if r["by"] is p), None)
             ask = next((a for a in self.asked.values() if a["to"] is p), None)
             you = {"id": p.id, "owner": p.owner, "signed": p.signed, "post": mine, "may": self.may(p),
-                   "invite": {"id": ask["id"], "name": ask["by"].name, "photo": ask["by"].photo, "variant": ask["variant"], "clock": ask["clock"],
+                   "invite": {"id": ask["id"], "name": ask["by"].name, "photo": ask["by"].photo, "elo": ask["by"].elo if ask["by"].rated else None, "variant": ask["variant"], "clock": ask["clock"],
                               "color": {"w": "b", "b": "w"}.get(ask["color"], "r"), "wait": ANSWER, **({"weights": ask["weights"]} if "weights" in ask else {})} if ask else None}
             out = {**base, "you": you}
             if p.owner:
@@ -222,7 +230,7 @@ class Hall:
             if r["ends"] == FOR_EVER or r["ends"] > now:
                 g = groups.setdefault(r["group"], {"id": r["group"], "name": r["name"], "ends": r["ends"]})
                 g["ends"] = FOR_EVER if FOR_EVER in (g["ends"], r["ends"]) else max(g["ends"], r["ends"])
-        return {"people": [{"id": p.id, "name": p.name, "photo": p.photo, "google": p.google, "signed": p.signed, "owner": p.owner, "invites": p.invites, "since": int(p.since), **self._doing(p, seats)}
+        return {"people": [{"id": p.id, "name": p.name, "photo": p.photo, "google": p.google, "signed": p.signed, "elo": p.elo if p.rated else None, "owner": p.owner, "invites": p.invites, "since": int(p.since), **self._doing(p, seats)}
                            for p in sorted(here, key=lambda p: (not p.owner, p.since))],
                 "games": [{"code": r.code, "variant": r.variant, "players": {c: s["name"] for c, s in r.seats.items()}, "move": len(r.game.moves) // 2 + 1, "over": bool(r.result),
                            "watching": sum(c["seat"] == "spectator" for c in r.conns.values())}
@@ -451,6 +459,7 @@ class Hall:
         if p is None:
             p = self.people[key] = Person(key)
         p.owner, p.signed, p.google = owner, bool(u), u["name"] if u and not u["local"] else ""
+        p.elo = u["elo"] if u else None
         p.marks |= marks
         p.tabs[ws] = {"where": where, "address": at, "cookie": cookie, "photo": u["photo"] if u else "", "at": "lobby", "away": False, "last": ""}
         self._told(p, ws, m)
@@ -464,7 +473,7 @@ class Hall:
         tab["away"] = bool(m.get("away"))
         p.name = ONL.clean(m.get("name"), 20) or p.google or ("The owner" if p.owner else "Guest")
         p.photo = tab["photo"] if m.get("photo", True) else ""
-        p.invites = bool(m.get("invites", True))
+        p.invites, p.rated = bool(m.get("invites", True)), bool(m.get("rated", True))
 
     async def _do(self, p: Person, ws, m: dict):
         kind = m.get("type")

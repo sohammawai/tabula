@@ -17,6 +17,7 @@ import chess
 
 from engine import agents as AG
 from engine import drawbacks as DB
+from engine import ratings as RT
 from engine import spells as SP
 from engine import variants_rt as VR
 
@@ -70,6 +71,8 @@ class Room:
         self.bot_here = False           # True: this room's bot is played by the player's own browser (static/online/vengine.js)
         self.games = 0
         self.backs = {"n": 0, "by": None}             # how often the host has taken a move back, and who that was
+        self.help = 0                                 # the number of the last game in which a hint or a move back helped against the bot
+        self.elo = {}                                 # account -> [rating before, after] of the game that has just ended (engine/accounts.py)
         self.score = {"host": 0.0, "other": 0.0}      # the match so far, by person
         self.owner = None               # (a public site: whose room it is, for its limits)
         self._new_game()
@@ -89,6 +92,7 @@ class Room:
             self.game = SP.GAMES[self.variant](self.tc is not None) if self.variant in SP.GAMES else VR.Game(self.variant)
         if self.variant in SP.GAMES:
             self.game.past = []         # (moves can be taken back: against a bot, and when the host is at the table)
+        self.elo = {}
         self.added = []                 # what cards have put on a clock: (length of the story, seat, ms)
         self.result = None
         self.clock = {"w": self.tc[0] * 1000.0, "b": self.tc[0] * 1000.0} if self.tc else None
@@ -140,6 +144,11 @@ class Room:
         """The seats of whoever runs this page: the person at this computer inside Tabula, the owner on the web site (engine/play_server.py
         marks their connections). They may take moves back in a game with a friend, and the others are told so."""
         return sorted({v["seat"] for v in self.conns.values() if v["seat"] in ("w", "b") and (v.get("host") or v.get("owner"))}) if self.mode == "friend" else []
+
+    def helped(self, c: str) -> bool:
+        """Against a bot: this player had a hint, a move back, or the lighter drawback."""
+        w = {k: DB.WEIGHTS.index(s["weight"]) for k, s in self.seats.items()} if self.game.kind == "drawback" else {"w": 0, "b": 0}
+        return self.help == self.games or w[c] < w[other(c)]
 
     def bot_turn(self) -> bool:
         return self.mode == "bot" and not self.result and not self.choosing() and self.seats[self.game.turn()]["kind"] == "bot"
@@ -444,6 +453,7 @@ class Room:
             for c in ("w", "b"):
                 self.score[self.person(c)] -= 0.5 if w is None else 1.0 if w == c else 0.0
         self.result = None
+        self.help = self.games                             # (against a bot, this game can't raise a rating any more)
         if self.clock and self.running == by and self.since is not None:
             self.clock[by] = max(1000.0, self.left(by))    # (the time the asker has thought is spent all the same)
         # back to the asker's own move: one ply when the other side is to move, otherwise two
@@ -504,8 +514,8 @@ class Room:
         fogged = self.game.kind == "fog" and not self.result
         out = {**v, "type": "state", "code": self.code, "mode": self.mode, "variant": self.variant, "you": seat, "game": self.games, "ply": len(self.game.moves),
                "start": self.game.told(pov) if secret else self.game.start_fen, "level": self.level, "ready": self.ready(), "result": self.result,
-               "players": {c: {"name": s["name"], "online": self.online(c), "bot": s["kind"] == "bot", "joined": bool(s["token"]) or s["kind"] == "bot", "photo": (s.get("user") or {}).get("photo", ""),
-                               "score": self.score[self.person(c)] if self.mode != "local" else 0, **({"weight": s["weight"], "host": self.mode == "local" or self.person(c) == "host"} if secret else {})} for c, s in self.seats.items()},
+               "players": {c: {"name": s["name"], "online": self.online(c), "bot": s["kind"] == "bot", "joined": bool(s["token"]) or s["kind"] == "bot", "photo": (s.get("user") or {}).get("photo", ""), **self._elo(s),
+                               "score": self.score[self.person(c)] if self.mode != "local" else 0, **({"weight": s["weight"], "host": self.mode == "local" or self.person(c) == "host"} if self.game.kind == "drawback" else {})} for c, s in self.seats.items()},
                "clock": ({"w": max(0, round(self.left("w"))), "b": max(0, round(self.left("b"))), "running": self.running, "inc": self.tc[1], "base": self.tc[0]} if self.clock else None),
                "offer": self.offer, "rematch": sorted(self.rematch), "legal": legal, "chat": self.chat[-40:],
                "taken": self.game.taken if not fogged else {pov: self.game.taken.get(pov, {})}}
@@ -527,6 +537,16 @@ class Room:
             if mine and not self.result and not self.choosing():
                 out["view"] = self.game.bot_view()          # (for a hint: what this player knows, in the form the page's engine reads)
         return out
+
+    def _elo(self, s) -> dict:
+        """The rating beside a name (engine/ratings.py), and what the finished game has done to it."""
+        u = s.get("user")
+        if s["kind"] == "bot":                             # (interesting only for somebody who has a rating)
+            return {"elo": {"elo": RT.bot(self.level, not self.bot_here), "sure": True}} if any((x.get("user") or {}).get("rated") for x in self.seats.values()) else {}
+        if not u or not u.get("rated"):
+            return {}
+        gone = self.elo.get(u["id"]) if self.result else None
+        return {"elo": u["elo"], "signed": True, **({"change": gone} if gone else {})}
 
     def story(self) -> dict:
         """Everything that happened in a finished game with cards, for the analysis. While it is played this stays a secret."""

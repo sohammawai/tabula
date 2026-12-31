@@ -75,7 +75,7 @@ def site(tmp_path_factory):
     yield type("Site", (), {"port": port, "acc": acc})
     if acc.store.pg:
         with acc.store.tx() as run:
-            for x in ("games", "sessions", "owners", "removed", "site", "users"):
+            for x in ("elo", "games", "sessions", "owners", "removed", "site", "users"):
                 run(f"DROP TABLE {x}")
     srv.should_exit = True
     t.join(15)

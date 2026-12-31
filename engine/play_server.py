@@ -258,6 +258,13 @@ async def _sit(room, ws, token, hello):
         await _tell_all(room)
 
 
+async def _rated(room, elo):
+    """A game has changed ratings (engine/accounts.py): the table and the lobby hear of it."""
+    if HALL is not None:
+        HALL.rated({s["user"]["mark"]: s["user"]["elo"] for s in room.seats.values() if s.get("user") and s["user"]["id"] in elo})
+    await _tell_all(room)
+
+
 async def _close_room(code: str, text: str) -> bool:
     r = ONL.ROOMS.pop(code.upper(), None)
     for ws in list(r.conns) if r else []:
@@ -373,6 +380,11 @@ async def _room_socket(ws: WebSocket, code: str, where: str):
                 elif kind == "bot":                              # this browser's engine has chosen the bot's move or card
                     if not room.bot(seat, m):
                         continue
+                elif kind == "hint":                             # against a bot: this game can no longer raise the rating
+                    if room.mode != "bot" or room.result or seat not in ("w", "b"):
+                        continue
+                    room.help = room.games
+                    continue
                 elif kind == "resign":
                     room.resign(seat)
                 elif kind == "takeback" and m.get("host"):       # the host takes a move back without asking
@@ -559,6 +571,7 @@ def attach(app: FastAPI, stockfish=None, fairy=None, threads=lambda: 2, accounts
     from engine import accounts as ACC
     ENGINES = Engines(stockfish, fairy, threads)
     KEEP = ACC.Keeper(accounts or ACC.HomeAccounts())
+    KEEP.told, KEEP.acc.engine = _rated, lambda variant: ENGINES.of(variant) is not None
     HALL = Hall(KEEP.acc, _tell_all, _close_room)
     ACC.attach(app, KEEP.acc)
     _pages(app, "host")
@@ -670,6 +683,8 @@ def site_app(accounts=None, board=False) -> FastAPI:
     ONL.MAX_ROOMS = 400
     BOARD = board
     KEEP = ACC.Keeper(accounts) if accounts is not None else None
+    if KEEP is not None:
+        KEEP.told = _rated
     HALL = Hall(accounts, _tell_all, _close_room)
 
     @contextlib.asynccontextmanager

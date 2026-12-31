@@ -36,6 +36,8 @@ from typing import Optional
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from engine import ratings as RT
+
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 ISSUERS = ("https://accounts.google.com", "accounts.google.com")
@@ -59,6 +61,7 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS owners (uid TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS removed (mark TEXT PRIMARY KEY, batch TEXT NOT NULL, name TEXT NOT NULL, ends BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS site (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    *RT.TABLES,
 )
 
 
@@ -156,6 +159,20 @@ class Accounts:
         self.cid, self.secret, self.store = cid, secret, store
         self.owners = {x for x in map(_email, owners) if x}
         self.base = base.rstrip("/")                         # the address people reach the site at; "" on your own computer
+        self.engine = lambda variant: False                  # whether an installed engine plays the bots here (play_server.py)
+        self.counted = False                                 # the games from before there were ratings
+
+    @contextlib.contextmanager
+    def _rated(self):
+        """A transaction that sees everybody's rating."""
+        if not self.counted:
+            with self.store.tx() as run:
+                n = RT.past(run, self.engine)
+            self.counted = True
+            if n:
+                print(f"[play] ratings: {n} earlier games counted", flush=True)
+        with self.store.tx() as run:
+            yield run
 
     @property
     def ready(self) -> bool:
@@ -181,13 +198,14 @@ class Accounts:
         if not token or len(token) > 100:
             return None
         now = int(time.time())
-        with self.store.tx() as run:
+        with self._rated() as run:
             r = run("SELECT u.id, u.name, u.photo, u.settings, u.settings_at, s.ends, u.google, o.email FROM sessions s JOIN users u ON u.id = s.uid "
                     "LEFT JOIN owners o ON o.uid = u.id WHERE s.hash = ? AND s.ends > ?", (_hash(token), now))
+            elo = RT.now(run, r[0][0]) if r else None
         if not r:
             return None
         # (mark: the Google account, for the list of removed people. It stays the same when an account is deleted and made again)
-        return {**dict(zip(("id", "name", "photo", "settings", "settings_at", "ends"), r[0])), "mark": "u:" + _hash(r[0][6])[:32], "owner": r[0][7] in self.owners, "local": r[0][6].startswith(HERE)}
+        return {**dict(zip(("id", "name", "photo", "settings", "settings_at", "ends"), r[0])), "mark": "u:" + _hash(r[0][6])[:32], "owner": r[0][7] in self.owners, "local": r[0][6].startswith(HERE), "elo": RT.shown(elo)}
 
     def renew(self, token: str) -> None:
         now = int(time.time())
@@ -202,7 +220,7 @@ class Accounts:
     def forget(self, uid: str) -> None:
         """Delete the player and everything kept for them."""
         with self.store.tx() as run:
-            for sql in ("DELETE FROM games WHERE uid = ?", "DELETE FROM sessions WHERE uid = ?", "DELETE FROM owners WHERE uid = ?", "DELETE FROM users WHERE id = ?"):
+            for sql in ("DELETE FROM elo WHERE uid = ?", "DELETE FROM games WHERE uid = ?", "DELETE FROM sessions WHERE uid = ?", "DELETE FROM owners WHERE uid = ?", "DELETE FROM users WHERE id = ?"):
                 run(sql, (uid,))
 
     def set_settings(self, uid: str, text: str) -> int:
@@ -243,19 +261,30 @@ class Accounts:
                 (uid, g["id"], g["played"], g["variant"], g["mode"], g["result"], json.dumps(g["data"], separators=(",", ":"))))
             run("DELETE FROM games WHERE uid = ? AND id IN (SELECT id FROM games WHERE uid = ? ORDER BY played DESC, id DESC LIMIT 1000 OFFSET ?)", (uid, uid, MOST_GAMES))
 
+    def rate(self, g: dict, sides) -> dict:
+        """A finished game counts for the players' ratings (engine/ratings.py)."""
+        with self._rated() as run:
+            return RT.add(run, g["id"], g["played"], g["variant"], sides)
+
+    def unrate(self, uid: str, gid: str) -> Optional[dict]:
+        with self._rated() as run:
+            RT.undo(run, uid, gid)
+            return RT.shown(RT.now(run, uid))
+
     def drop(self, uid: str, gid: str) -> None:
         with self.store.tx() as run:
             run("DELETE FROM games WHERE uid = ? AND id = ?", (uid, gid))
 
     def games(self, uid: str, skip: int = 0) -> dict:
-        with self.store.tx() as run:
+        with self._rated() as run:
+            elo = RT.story(run, uid)
             rows = run("SELECT id, played, variant, mode, result, data FROM games WHERE uid = ? ORDER BY played DESC, id DESC LIMIT ? OFFSET ?", (uid, PAGE + 1, skip))
             count = {r: int(n) for r, n in run("SELECT result, COUNT(*) FROM games WHERE uid = ? GROUP BY result", (uid,))}
         out = []
         for gid, played, variant, mode, result, data in rows[:PAGE]:
             d = json.loads(data)
-            out.append({"id": gid, "played": played, "variant": variant, "mode": mode, "result": result, "you": d.get("you"), "players": d.get("players"), "ply": len(d.get("moves") or [])})
-        return {"games": out, "more": len(rows) > PAGE, "count": {k: count.get(k, 0) for k in ("win", "loss", "draw", "local")}}
+            out.append({"id": gid, "played": played, "variant": variant, "mode": mode, "result": result, "you": d.get("you"), "players": d.get("players"), "ply": len(d.get("moves") or []), **({"elo": elo["by"][gid]} if gid in elo["by"] else {})})
+        return {"games": out, "more": len(rows) > PAGE, "count": {k: count.get(k, 0) for k in ("win", "loss", "draw", "local")}, **({} if skip else {"rating": {k: v for k, v in elo.items() if k != "by"}})}
 
     def game(self, uid: str, gid: str) -> Optional[dict]:
         with self.store.tx() as run:
@@ -394,7 +423,7 @@ def _next(path: Optional[str]) -> str:
 
 
 def _public(u: dict) -> dict:
-    return {"id": u["id"], "name": u["name"], "photo": u["photo"], "owner": u["owner"], "local": u["local"]}
+    return {"id": u["id"], "name": u["name"], "photo": u["photo"], "owner": u["owner"], "local": u["local"], "elo": u["elo"]}
 
 
 def attach(app: FastAPI, acc: Accounts) -> None:
@@ -631,8 +660,9 @@ class Keeper:
     def __init__(self, acc: Accounts):
         self.acc = acc
         self.tasks = set()
+        self.told = None                                     # called with (room, {account: rating}) when a game has changed ratings
 
-    def _later(self, room, fn, *args):
+    def _later(self, room, fn, *args, then=None):
         lock = room.__dict__.setdefault("save_lock", asyncio.Lock())
 
         async def go():
@@ -640,10 +670,14 @@ class Keeper:
                 for wait in (0, 2, 10, 30):
                     await asyncio.sleep(wait)
                     try:
-                        await asyncio.to_thread(fn, *args)
-                        return
+                        r = await asyncio.to_thread(fn, *args)
+                        break
                     except Exception as e:
                         print(f"[play] saving a game: {type(e).__name__}: {e}", flush=True)
+                else:
+                    return
+            if then:
+                await then(r)
         t = asyncio.create_task(go())
         self.tasks.add(t)
         t.add_done_callback(self.tasks.discard)
@@ -651,6 +685,7 @@ class Keeper:
     def look(self, room) -> None:
         """Called whenever a room has changed."""
         kept = room.__dict__.setdefault("kept", {})          # (game number, player) -> the game's id
+        self._look_elo(room)
         if room.result is None:
             for k in [k for k in kept if k[0] == room.games]:
                 self._later(room, self.acc.drop, k[1], kept.pop(k))
@@ -664,6 +699,50 @@ class Keeper:
                 kept[(room.games, u["id"])] = g["id"]
                 self._later(room, self.acc.save, u["id"], g)
 
+    def _look_elo(self, room) -> None:
+        """Ratings: a finished game counts once, and no longer when its result is taken back."""
+        if room.mode == "local":
+            return
+        n, users = room.games, {c: s.get("user") for c, s in room.seats.items()}
+        want, done = room.__dict__.setdefault("rated", {}), room.__dict__.setdefault("counted", {})
+        if room.result is None:
+            if len(room.game.moves) >= 2:                    # (whether a game counts is settled when it begins: switching it off can't save a lost one)
+                for u in users.values():
+                    if u:
+                        want.setdefault((n, u["id"]), u["rated"])
+            for k in [k for k in done if k[0] == n]:
+                gid = done.pop(k)
+                room.elo.pop(k[1], None)
+
+                async def back(r, uid=k[1]):
+                    await self._tell_elo(room, {uid: r})
+                self._later(room, self.acc.unrate, k[1], gid, then=back)
+            return
+        if len(room.game.moves) < 2 or (users["w"] and users["b"] and users["w"]["id"] == users["b"]["id"]):
+            return                                           # (nobody wins points from themselves)
+        sides, g = [], None
+        for c, u in users.items():
+            if not u or (n, u["id"]) in done or not want.setdefault((n, u["id"]), u["rated"]):
+                continue
+            g, foe = record(room, c), users["b" if c == "w" else "w"]
+            bot = room.mode == "bot"
+            sides.append({"uid": u["id"], "score": RT.SCORE[g["result"]], "foe": RT.bot(room.level, not room.bot_here) if bot else foe["id"] if foe else RT.START,
+                          "share": 100 if bot or foe else 50, "held": bot and room.helped(c)})
+            done[(n, u["id"])] = g["id"]
+        if sides:
+            async def counted(r):
+                if room.games == n and room.result:
+                    room.elo = {**room.elo, **{uid: [round(a), round(b), *([1] if s["held"] else [])] for s in sides for uid, (a, b, _) in r.items() if uid == s["uid"]}}
+                await self._tell_elo(room, {uid: RT.shown({"elo": b, "n": k}) for uid, (_, b, k) in r.items()})
+            self._later(room, self.acc.rate, g, sides, then=counted)
+
+    async def _tell_elo(self, room, elo: dict) -> None:
+        for s in room.seats.values():
+            if s.get("user") and s["user"]["id"] in elo:
+                s["user"]["elo"] = elo[s["user"]["id"]]
+        if self.told and elo:
+            await self.told(room, elo)
+
     async def sit(self, room, ws, token: Optional[str], hello: dict) -> bool:
         """The player behind this connection, put on their seat. True if the seat now looks different to the others."""
         cookie = self.acc.token(ws) if self.acc.own(ws) else None
@@ -676,7 +755,8 @@ class Keeper:
                 return False
         if u and ws in room.conns:
             room.conns[ws].update(account=u["mark"], owner=u["owner"])
-        new = {"id": u["id"], "photo": u["photo"] if hello.get("photo") else "", "keep": bool(hello.get("keep", True))} if u else None
+        new = {"id": u["id"], "photo": u["photo"] if hello.get("photo") else "", "keep": bool(hello.get("keep", True)),
+               "mark": u["mark"], "elo": u["elo"], "rated": bool(hello.get("rated", True))} if u else None
         seats = [s for s in room.seats.values() if token and s["token"] == token]
         changed = any(s.get("user") != new for s in seats)
         for s in seats:

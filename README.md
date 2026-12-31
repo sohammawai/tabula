@@ -919,6 +919,21 @@ play and join by a link as before. In the page's Settings, Account: *Save my fin
 Tabula has the same button, and there a name is enough: no password, no setup, everything kept on this computer. Google can be
 connected too, with a client of your own (kept in `data/play/signin.json`); friends who come through your link play as guests. Tests: `tests/test_accounts.py`.
 
+**Elo rating.** Everybody who is signed in has one rating for the whole Play page. Every finished game counts, against bots, friends and people from the lobby, in every
+variant; games that were saved before there were ratings have been counted too, the oldest first. The number stands on the account button, beside the names at the
+board and in the lobby; the account window shows its line, the best so far, and what each game did.
+
+- You start at 1200. A game moves the rating by up to 40 points, and by up to 20 after your first 20 games. A "?" means it stands on fewer than ten.
+- Each bot level has a fixed rating: 800, 1300, 1550, 1800, 1900, 2050, 2200 and 2400 where the browser's own engine plays (always on the site), and 1100, 1200, 1350,
+  1600, 2500, 2800, 3050 and 3300 where an installed Stockfish plays. It stands beside the bot's level during a game.
+- A guest counts as 1200, and the game for half. Two players on one screen don't count.
+- Against a bot, a game with a hint, a move back or the easier drawback can't add points; a loss still counts.
+- Removing a game from your list doesn't change the rating. A result that is taken back does.
+
+One switch, in Settings, Account: *Elo rating*. Off: no ratings are shown and games you begin don't count. The arithmetic is in `engine/ratings.py`; the bots' ratings
+were measured in standard chess with `tests/botelo.js` against Stockfish at known strengths, to about 100 points either way; levels 6 to 8 of the installed Stockfish
+are estimates, and in the other variants a level can be stronger or weaker. Tests: `tests/test_ratings.py`.
+
 ### The board as a site: Stockfish in the visitor's browser
 
 The web site shows the same board page as Tabula on your PC, `static/index.html`, with `static/site/` added. Stockfish runs there in
@@ -1417,6 +1432,8 @@ engine/
   visitors.py          what somebody without the password may do on that link
   spells.py            the games with cards on the Play page (Spell Chess, Minefield, Spellbook, Draft, Hidden Hand, Sacrifice, Ritual, Curse): hands, Tempo and traps, kept by the server
   drawbacks.py         Drawback Chess: the drawbacks, their weights, and the referee
+  agents.py            Double Agent: the spies, and the referee
+  ratings.py           the Elo rating of signed-in players
   site.py              the board as a web site: its page, its files, and Stockfish for browsers
 server.py, static/     web app (features in static/features/; the interface itself: features/shell.js and shell.css)
 play_site.py           the web site: the board with static/site/ (Stockfish in the visitor's browser) and the Play page

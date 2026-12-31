@@ -17,9 +17,12 @@ window.PlayAccount = (() => {
 
   // ================================================================ the picture, or the first letter of the name
   const face = (photo, name) => X.esc((name || "?")[0].toUpperCase()) + (photo ? `<img src="${X.esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : "");
+  /** A rating beside a name: "?" as long as it stands on a few games only. */
+  const elo = e => (X.S.rated && e ? `<i class="elo" title="Rating${e.sure ? "" : ", still uncertain"}">${e.elo}${e.sure ? "" : "?"}</i>` : "");
+  const signed = d => (d > 0 ? `+${d}` : d < 0 ? `\u2212${-d}` : "\u00b10"), tone = d => (d > 0 ? "up" : d < 0 ? "down" : "");
   function paint() {
     const b = $("#btnMe"); b.hidden = !on || !X.S.signin; b.classList.toggle("in", !!user); b.title = user ? `Your account: ${user.name}` : "Sign in to keep your games"; b.setAttribute("aria-label", b.title);
-    b.innerHTML = user ? `<span class="face">${face(user.photo, user.name)}</span>` : `${FACE}<span>Sign in</span>`;
+    b.classList.toggle("rated", !!(user && user.elo && X.S.rated)); b.innerHTML = user ? `<span class="face">${face(user.photo, user.name)}</span>${elo(user.elo)}` : `${FACE}<span>Sign in</span>`;
   }
 
   // ================================================================ the same settings on every device
@@ -52,7 +55,7 @@ window.PlayAccount = (() => {
   const google = () => `<a class="gbtn" target="_self" href="/play/auth/google?next=${encodeURIComponent(location.pathname + location.search)}">${G_LOGO}<span>Sign in with Google</span></a>`;
   const SAYS = { win: "Won", loss: "Lost", draw: "Draw", local: "Two players" };
   const row = g => { const v = X.GU.of(g.variant), o = g.you === "w" ? "b" : "w", p = g.players || {}, who = g.mode === "local" ? `${p.w} and ${p.b}` : `${g.mode === "bot" ? "Bot, " : ""}${p[o] || "Friend"}`, d = new Date(g.played * 1000), y = d.getFullYear() !== new Date().getFullYear();
-    return `<div class="old" style="--hue:${v.hue}"><a href="/play?saved=${encodeURIComponent(g.id)}"><span class="em">${v.emblem}</span><span class="what"><b>${v.name}</b><small>${X.esc(who)}</small></span><span class="res ${g.result}">${SAYS[g.result] || ""}<small>${d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) })}</small></span></a><button data-drop-game="${X.esc(g.id)}" title="Remove this game" aria-label="Remove this game">${X.I.x}</button></div>`; };
+    return `<div class="old" style="--hue:${v.hue}"><a href="/play?saved=${encodeURIComponent(g.id)}"><span class="em">${v.emblem}</span><span class="what"><b>${v.name}</b><small>${X.esc(who)}</small></span><span class="res ${g.result}"><span>${SAYS[g.result] || ""}${X.S.rated && "elo" in g ? `<i class="by ${tone(g.elo)}">${signed(g.elo)}</i>` : ""}</span><small>${d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) })}</small></span></a><button data-drop-game="${X.esc(g.id)}" title="Remove this game" aria-label="Remove this game">${X.I.x}</button></div>`; };
 
   const why = () => (here ? "Sign in to keep your finished games, results and settings under your name, on this computer." : "Sign in to find your finished games, results and settings on every device."), FINE = '<p class="fine">Tabula gets your name and picture from Google, not your email address or password.</p>';
   const how = u => (u.local ? "Signed in on this computer" : `Signed in with Google${u.owner ? ", owner of this site" : ""}`);
@@ -103,14 +106,20 @@ window.PlayAccount = (() => {
     };
   }
 
+  /** The rating in the account window: the number, its best, and the line it has taken. */
+  function card(r) {
+    if (!X.S.rated || !r) return ""; if (!r.n) return `<div class="elocard"><div class="elonum"><b>\u2013</b><small>Rating</small></div><p>Your rating starts at 1200 with your first game, against a bot or a person.</p></div>`;
+    const l = r.line, lo = Math.min(...l), hi = Math.max(...l), pad = Math.max(12, (hi - lo) * 0.12), y = v => 60 - (v - lo + pad) / (hi - lo + pad * 2) * 60, x = i => (l.length > 1 ? i / (l.length - 1) * 300 : 0), d = l.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
+    return `<div class="elocard"><div class="elonum"><b>${r.elo}${r.sure ? "" : "?"}</b><small>Rating</small></div><div class="eloline"><svg viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Your rating over ${r.n} games, from ${l[0]} to ${r.elo}"><path class="area" d="${d}L300 60L0 60z"/><path class="line" d="${d}"/></svg><small><span>Best ${r.best}</span><span>${r.n} ${r.n === 1 ? "game" : "games"}${r.sure ? "" : `, certain after ${10 - r.n} more`}</span></small></div></div>`;
+  }
   function open() {
     if (!user && here) { signIn(); return; }
     if (!user) { X.sheet(`<h3>Sign in</h3><p>${why()} You can also play without it.</p>${door()}<div class="row end"><button class="btn" data-close>Not now</button></div>`, "small"); return; }
-    const s = X.sheet(`<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><h3>${X.esc(user.name)}</h3><small>${how(user)}</small></div></div><div class="tally" id="tally"></div><div class="olds" id="olds"><div class="wait"><i></i></div></div><div class="row end"><button class="btn" data-acc="settings">Settings</button><button class="btn" data-acc="out">Sign out</button><button class="btn gold" data-close>Done</button></div>`, "account");
+    const s = X.sheet(`<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><h3>${X.esc(user.name)}</h3><small>${how(user)}</small></div></div><div class="elobox" id="elobox"></div><div class="tally" id="tally"></div><div class="olds" id="olds"><div class="wait"><i></i></div></div><div class="row end"><button class="btn" data-acc="settings">Settings</button><button class="btn" data-acc="out">Sign out</button><button class="btn gold" data-close>Done</button></div>`, "account");
     let shown = 0; const list = s.box.querySelector("#olds"), tally = s.box.querySelector("#tally");
     const count = c => { tally.innerHTML = [["win", "Won"], ["draw", "Drawn"], ["loss", "Lost"]].map(([k, n]) => `<span class="${k}"><b>${c[k]}</b>${n}</span>`).join(""); };
     const more = async () => {
-      try { const r = await api(`/games?skip=${shown}`); if (!s.el.isConnected) return; count(r.count); const w = list.querySelector(".wait, .btn"); if (w) w.remove(); if (!shown && !r.games.length) { list.innerHTML = `<p class="none">${X.S.keep ? "Finish a game and it will be here, ready to go through again." : "Saving games is off. Turn it on in Settings, Account."}</p>`; return; }
+      try { const r = await api(`/games?skip=${shown}`); if (!s.el.isConnected) return; count(r.count); if (r.rating) { s.box.querySelector("#elobox").innerHTML = card(r.rating); } const w = list.querySelector(".wait, .btn"); if (w) w.remove(); if (!shown && !r.games.length) { list.innerHTML = `<p class="none">${X.S.keep ? "Finish a game and it will be here, ready to go through again." : "Saving games is off. Turn it on in Settings, Account."}</p>`; return; }
         list.insertAdjacentHTML("beforeend", r.games.map(row).join("") + (r.more ? '<button class="btn wide" data-more>Show more</button>' : "")); shown += r.games.length; }
       catch (e) { if (!s.el.isConnected) return; if (e.status === 401) { s.close(); X.toast("You are signed out. Sign in again."); return; } const w = list.querySelector(".wait"); if (w) w.remove(); if (!list.querySelector("[data-more]")) list.insertAdjacentHTML("beforeend", '<button class="btn wide" data-more></button>'); list.querySelector("[data-more]").textContent = `${e.message} Try again`; }
     };
@@ -131,9 +140,9 @@ window.PlayAccount = (() => {
     try { await api("", "DELETE"); } catch (e) { X.toast(e.message); return; } user = null; solo0 = null; setMark({}); clearTimeout(timer); paint(); X.closeAll(); X.hello(); X.toast("Your account is deleted.");
   }
   /** The Account page of the settings window. */
-  const tab = tog => `${user ? `<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><b>${X.esc(user.name)}</b><small>${how(user)}</small></div></div>${tog("keep", "Save my finished games")}${tog("sync", here ? "Keep my settings in the account" : "Same settings on every device", "Also the puzzle level and the last choices in the lobby.")}${user.local ? `<div class="row ways">${other("Connect a Google account")}</div>` : tog("photo", "Show my picture to the other player")}` : `<p>${why()}</p>${door()}`}${tog("signin", "Account button at the top")}${user ? '<div class="row"><button class="btn" data-acc="games">My games</button><button class="btn" data-acc="out">Sign out</button><button class="btn danger" data-acc="delete">Delete my account</button></div>' : ""}${claim && user && !user.owner ? '<p class="fine"><a target="_self" href="/play/auth/google?role=owner&next=%2Fplay%3Fpeople">I own this site</a>. Google then also tells Tabula your email address, once, to check it.</p>' : ""}`;
+  const tab = tog => `${user ? `<div class="mehead"><span class="face big">${face(user.photo, user.name)}</span><div><b>${X.esc(user.name)}</b><small>${how(user)}</small></div></div>${tog("rated", "Elo rating", "Every finished game counts, against bots and people. Off: no ratings are shown, and games you begin don't count.")}${tog("keep", "Save my finished games")}${tog("sync", here ? "Keep my settings in the account" : "Same settings on every device", "Also the puzzle level and the last choices in the lobby.")}${user.local ? `<div class="row ways">${other("Connect a Google account")}</div>` : tog("photo", "Show my picture to the other player")}` : `<p>${why()}</p>${door()}`}${tog("signin", "Account button at the top")}${user ? '<div class="row"><button class="btn" data-acc="games">My games</button><button class="btn" data-acc="out">Sign out</button><button class="btn danger" data-acc="delete">Delete my account</button></div>' : ""}${claim && user && !user.owner ? '<p class="fine"><a target="_self" href="/play/auth/google?role=owner&next=%2Fplay%3Fpeople">I own this site</a>. Google then also tells Tabula your email address, once, to check it.</p>' : ""}`;
   /** One of the switches on that page has been changed. */
-  function toggled(k) { if (k === "signin") paint(); if (k === "keep" || k === "photo") X.hello(); if (k === "sync" && user) { clearTimeout(timer); timer = 0; if (X.S.sync) load(true); else setMark({}); } }
+  function toggled(k) { if (k === "signin" || k === "rated") paint(); if (["keep", "photo", "rated"].includes(k)) X.hello(); if (k === "sync" && user) { clearTimeout(timer); timer = 0; if (X.S.sync) load(true); else setMark({}); } }
 
   document.addEventListener("click", async e => {
     const a = e.target.closest("[data-acc]"), g = e.target.closest(".gbtn"); if (g && g.href && X.leave() && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (await X.leave()()) location.href = g.href; return; } if (!a) return;
@@ -146,8 +155,16 @@ window.PlayAccount = (() => {
       X = x; claim = !!owned; on = !!available; setup = available === "setup"; here = setup || available === "here"; const h = location.hash.match(/^#signin=(\w+)$/); if (h) history.replaceState(null, "", location.pathname + location.search); if (!on) return; paint(); $("#btnMe").onclick = open;
       load().then(() => { if (h) X.toast(user && h[1] === "owner" ? `Welcome, ${user.name}. This site is yours.` : user && h[1] === "notowner" ? "You are signed in, but this Google account isn't the owner's." : h[1] === "done" && user ? `Signed in as ${user.name}.` : h[1] === "cancelled" ? "Signing in was cancelled." : here ? "Signing in didn't work. Check the client ID and secret in Google setup." : "Signing in didn't work. Try again.", 3400); });
     },
-    changed, tab, toggled, face, open, get user() { return user; }, get on() { return on; }, game: id => api(`/games/${encodeURIComponent(id)}`),
-    hello: () => (on ? { keep: X.S.keep, photo: X.S.photo } : {}),
+    changed, tab, toggled, face, elo,
+    /** The game on the table shows the player's newest rating. */
+    rated(e) { if (user && e !== undefined && JSON.stringify(user.elo) !== JSON.stringify(e)) { user.elo = e; paint(); } },
+    /** What the finished game has done to the rating, for the window with the result. It comes a moment after the result. */
+    after(p, bot) {
+      if (!X.S.rated || !p || !p.signed) return ""; const c = p.change; if (!c) return "<small>Rating</small><b>&nbsp;</b>"; const d = c[1] - c[0];
+      return `<small>Rating</small><b data-from="${c[0]}" data-to="${c[1]}">${c[1]}${p.elo && !p.elo.sure ? "?" : ""}</b><i class="by ${tone(d)}">${signed(d)}</i>${c[2] && d >= 0 && bot ? '<span>With a hint, a move back or the easier drawback, a game adds no points.</span>' : ""}`;
+    },
+    open, get user() { return user; }, get on() { return on; }, game: id => api(`/games/${encodeURIComponent(id)}`),
+    hello: () => (on ? { keep: X.S.keep, photo: X.S.photo, rated: X.S.rated } : {}),
     /** A quiet line under the result, for a guest: signing in now still saves this game. */
     offer: () => (on && !user && X.S.signin ? '<button class="quiet" data-acc="in">Sign in to keep this game</button>' : ""),
   };
