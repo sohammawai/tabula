@@ -197,7 +197,8 @@ body.zen .app { --board: calc(min(calc(100vh - 170px), calc(100vw - 80px), 980px
 .pc {
   position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; will-change: transform;
   transition: transform var(--anim) cubic-bezier(.25,.8,.3,1), opacity var(--anim);
-  filter: drop-shadow(0 calc(var(--board) * 0.003) calc(var(--board) * 0.003) rgba(0,0,0,0.25));
+  /* --sh-*: the shadow set in Settings, Edit the pieces (piecelook.js); without them, the standard one */
+  filter: drop-shadow(calc(var(--board) * 0.003 * var(--sh-x, 0)) calc(var(--board) * 0.003 * var(--sh-y, 1)) calc(var(--board) * 0.003 * var(--sh-s, 1)) rgba(var(--sh-c, 0, 0, 0), calc(0.25 * var(--sh-k, 1))));
 }
 .pc svg { width: 100%; height: 100%; display: block; }
 .pc.drag { transition: none; z-index: 30; filter: drop-shadow(0 calc(var(--board) * 0.016) calc(var(--board) * 0.014) rgba(0,0,0,0.35)); }
@@ -676,7 +677,7 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border-radius: 6
 @keyframes markpop { from { transform: scale(0); } }
 
 /* picking a piece up: it rises toward you and its shadow spreads */
-.pc.drag { filter: drop-shadow(0 calc(var(--board) * 0.03) calc(var(--board) * 0.022) rgba(0,0,0,0.38)); }
+.pc.drag { filter: drop-shadow(calc(var(--board) * 0.03 * var(--sh-x, 0)) calc(var(--board) * 0.03 * var(--sh-y, 1)) calc(var(--board) * 0.022 * var(--sh-s, 1)) rgba(var(--sh-c, 0, 0, 0), calc(0.38 * var(--sh-k, 1)))); }
 .pc.ghost { opacity: .28; }
 
 @media (prefers-reduced-motion: reduce) {

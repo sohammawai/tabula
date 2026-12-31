@@ -195,7 +195,7 @@
   const reviewNodes = () => Math.max(100, Math.round(+S.reviewNodes || 1200));
   const SMOOTH_NPS = 3000;      // lc0 positions/s while analysing in Smooth mode (about 2x Tabula's own search)
   const DEF = {
-    theme: "dark", board: "aurora", pieces: "birch", skin: "hall", room: "aurora", roomBoard: true, railNames: true, railHover: true, liveLines: true, bar: {}, crystalLive: true, anim: 200, size: 100, sound: true, premove: true, legal: true,
+    theme: "dark", board: "aurora", pieces: "glass", skin: "hall", room: "aurora", roomBoard: true, railNames: true, railHover: true, liveLines: true, bar: {}, crystalLive: true, anim: 200, size: 100, sound: true, premove: true, legal: true,
     last: true, coords: true, fig: false, queen: false, confirm: true, evalbar: true, engArrows: true, spoil: false,
     limit: "time", movetime: 3, nodes: 5000, level: 8, tc: "none", color: "w",
     custom: { youMin: 10, youInc: 5, engMin: 10, engInc: 5 },
@@ -212,7 +212,7 @@
     captureFly: true, landSettle: true, toastQueue: true, toastPlace: "panel", histBoards: true, keepMoving: true, wakeLock: true, movePeek: true, leaveGuard: false,
     fbGlow: true, fbAfter: true, fbParticles: true, fbSpot: true, fbZoom: false, fbList: true, fbCard: true, fbShimmer: true, fbStreakTone: true, chatOften: "normal", speakMoves: "off", tabAlert: true, panel: 400, side: "right", ui: 1, toolbar: "panel", engine: "stockfish", smooth: true, spotter: true, watchW: 9, watchB: 9, fx: "full", light: "off", solid: false, solidMen: "auto", solidLook: "auto", solidView: "seat", solidTip: true, three: true, gfxQuality: "high", gfxRes: "auto", gfxMotion: "adaptive", gfxFps: "60", gfxReflect: "auto", gfxShadows: "auto", gfxAO: "auto", gfxHaze: true, gfxFog: 100, lampTone: "warm", lampColour: "#FFE2B8", lampPower: 100, gfxBurst: true, gfxKings: true, gfxBlur: true, gfxMine: null, chat: true,
     // look
-    boardL: "#E9E2D0", boardD: "#7D8F69", texture: "auto", coordStyle: "inside", corners: "rounded", frame: "table", pieceScale: 100, pieceShadow: true,
+    boardL: "#E9E2D0", boardD: "#7D8F69", texture: "auto", coordStyle: "inside", corners: "rounded", frame: "table", pieceScale: 100, pieceShadow: true, pls: {},      // (pls: piece set -> its own outline, texture, light and colours, piecelook.js; S.pl is that of the set in use)
     hl: { last: "", sel: "", check: "", pre: "", mark: "", target: "" }, dotStyle: "dot",
     arrowCol: { o: "", g: "", b: "", r: "", e: "", e2: "", best: "", threat: "", hint: "", spot: "", pre: "", stockfish: "", brilliant: "", boa: "" }, arrowW: 1, arrowsN: 3, arrowLook: "energy", arrowMove: true,
     arrowFx: "lightning", arrowHead: "crystal", arrowTaper: false, arrowKnight: "bent", arrowGlow: 1, arrowSolid: 1, arrowSpeed: 1, arrowPulse: true, arrowFrames: "both", arrowFrame: "box",
@@ -330,7 +330,7 @@
   }
   if (!S.hallV1) {                                       // the new interface, once; your board and pieces are kept for the room chooser
     S.hallPrev = { skin: S.skin, board: S.board, pieces: S.pieces, texture: S.texture, frame: S.frame, accent: S.accent, font: S.font, theme: S.theme, bg: S.bg, light: S.light };
-    Object.assign(S, { skin: "hall", room: S.theme === "light" ? "daylight" : "aurora", players: "panel", toolbar: "panel", panel: 400, size: 100, frame: "table", font: "system", accent: "", texture: "auto", board: S.theme === "light" ? "club" : "aurora", pieces: "birch", light: "off", hallV1: 1 });
+    Object.assign(S, { skin: "hall", room: S.theme === "light" ? "daylight" : "aurora", players: "panel", toolbar: "panel", panel: 400, size: 100, frame: "table", font: "system", accent: "", texture: "auto", board: S.theme === "light" ? "club" : "aurora", pieces: "glass", light: "off", hallV1: 1 });
     if (S.panels) S.panels.moveInput = false;
     if (!beenHere) S.hallPrev = null;
   }
@@ -348,7 +348,16 @@
   if (!BOARDS[S.board] && S.board !== "custom") S.board = "graphite";
   /** Runs `f` a moment after the page has opened, when the browser has nothing else to do. */
   const whenQuiet = (f, ms = 900) => { const go = () => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : f()), ms); if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true }); };
-  const save = () => { try { localStorage.setItem("tabula.settings.v3", JSON.stringify(S)); } catch (e) { /* ignore */ } };
+  // each piece set keeps its own look: S.pl is the one of the set in use, DEF.pl its standard (what is still standard isn't stored)
+  if (!S.pls || typeof S.pls !== "object" || Array.isArray(S.pls)) S.pls = {};
+  if (window.PieceLook) {
+    const std = () => PieceLook.standard(S.pieces), one = S.pl; delete S.pl;
+    if (one && typeof one === "object" && !S.pls[S.pieces] && !PieceLook.same(one, PieceLook.BASE)) S.pls[S.pieces] = one;      // (one look for all sets, from before each had its own)
+    Object.defineProperty(DEF, "pl", { get: std, configurable: true });
+    Object.defineProperty(S, "pl", { get: () => { const v = S.pls[S.pieces]; return v && typeof v === "object" ? v : (S.pls[S.pieces] = std()); }, set: v => { S.pls[S.pieces] = { ...std(), ...v }; }, configurable: true });
+  }
+  const ownLooks = o => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => !window.PieceLook || !PieceLook.same(v, PieceLook.standard(k)) || (v && v.on === false)));
+  const save = () => { try { localStorage.setItem("tabula.settings.v3", JSON.stringify(S, (k, v) => (k === "pls" ? ownLooks(v) : v))); } catch (e) { /* ignore */ } };
 
   // ------------------------------------------------------------------ state
   let startFen = START, game = new Chess(), hist = [];
@@ -482,7 +491,8 @@
   if (!S.brilV3) { S.bril = { ...S.bril, ...BRIL_PRESETS.chesscom, rating: S.bril.rating || "auto" }; delete S.bril.before; delete S.bril.noMate; S.brilV3 = 1; if (!S.clsModel) S.clsModel = "chesscom"; save(); }
   // the chess.com preset refitted on chess.com's own Brilliant moves (scripts/brilliant_bench.js, 100 games): move anyone
   // still on the old chess.com numbers to the new ones, once; tuned settings are left alone
-  if (!S.birchV1) { if (S.pieces === "classic") S.pieces = "birch"; S.birchV1 = 1; save(); }      // Birch is the standard set, once
+  if (!S.birchV1) { if (S.pieces === "classic") S.pieces = "birch"; S.birchV1 = 1; save(); }      // Birch was the standard set, once
+  if (!S.glassV1) { if (S.pieces === "birch" && !ownLooks(S.pls).birch) S.pieces = "glass"; S.glassV1 = 1; save(); }      // Glass, drawn the owner's way, is the standard now: once, for whoever had the old standard
   if (!S.soundV2) { if (S.soundPack === "classic" || S.soundPack === "wood") S.soundPack = "board"; S.soundV2 = 1; save(); }      // the real board, once
   if (!S.brilV4) {
     const OLD = { near: 2, sac: 2, after: 40, won: 97, endgame: true, onlyGap: 10, ignored: true, generous: true, forced: true, promo: true, illusion: 0 };
@@ -4840,8 +4850,22 @@
     root.dataset.tex = t || ""; root.dataset.faces = S.botFaces === false ? "off" : "on";
     emit("board");
   }
-  function defs() { $("#pieceDefs").innerHTML = Object.keys(PIECESETS).map(k => TabulaPieces.symbols(k)).join(""); }
-  function applyPieces() { pcLayer.innerHTML = ""; pieceEls = []; render(false); emit("pieces"); }
+  // every set's drawings, each in a group of its own, so that a change to its look draws only that set again
+  let lookRaf = 0, lookHeld = null;                      // (lookHeld: shown for a moment instead of the set's own look)
+  const lookFor = id => (id === S.pieces && lookHeld) || S.pls[id] || (window.PieceLook ? PieceLook.standard(id) : null);
+  function defs() {
+    if (TabulaPieces.setLook) TabulaPieces.setLook(lookFor);
+    $("#pieceDefs").innerHTML = Object.keys(PIECESETS).map(k => `<g data-set="${k}" data-look="${TabulaPieces.lookKey(k)}">${TabulaPieces.symbols(k)}</g>`).join("");
+  }
+  /** After a change in Settings, Edit the pieces. `held`: values to show only while a button is held. */
+  function pieceLook(held) {
+    if (!window.PieceLook) return;
+    lookHeld = held || null; PieceLook.shadowVars(lookFor(S.pieces), document.documentElement.style); emit("pieceShadow");
+    if (!lookRaf) lookRaf = requestAnimationFrame(() => {
+      lookRaf = 0; for (const g of $("#pieceDefs").children) { const k = TabulaPieces.lookKey(g.dataset.set); if (g.dataset.look !== k) { g.dataset.look = k; g.innerHTML = TabulaPieces.symbols(g.dataset.set); } }
+    });
+  }
+  function applyPieces() { pieceLook(); pcLayer.innerHTML = ""; pieceEls = []; render(false); emit("pieces"); }
   function applyAnim() { document.documentElement.style.setProperty("--anim", (+S.anim || 0) + "ms"); }
   // layout: board size, panel width and side, text size, toolbar position
   function applyLayout() {
@@ -4986,7 +5010,7 @@
     pauseWatch() { if (mode === "watch") { meta.paused = true; stopSearch(); renderStatus(); renderPill(); } },
     resumeWatch() { if (mode !== "watch") return; meta.paused = false; if (!over && !thinking) engineMove(); },
     DEF, GFX, gfxMoved, BOARDS, PIECESETS, KEYS, KEY_LABEL, keyFor, keyName, actionFor, renderKeysSheet,
-    apply: { theme: applyTheme, board: applyBoard, pieces: applyPieces, layout: applyLayout, anim: applyAnim, defs },
+    apply: { theme: applyTheme, board: applyBoard, pieces: applyPieces, layout: applyLayout, anim: applyAnim, defs, pieceLook },
     boardColours, renderEval, drawArrows, renderToolbar, buildSquares: () => { buildSquares(); render(false); },
     bots: () => CUSTOM.slice(), BOT_BASE, CUSTOM_LINE, botLevel,
     setBots(list) {
@@ -5002,7 +5026,7 @@
 
   // ------------------------------------------------------------------ boot
   document.documentElement.style.setProperty("--anim", S.anim + "ms");
-  applyTheme(); defs(); applyBoard(); applyLayout();
+  applyTheme(); defs(); pieceLook(); applyBoard(); applyLayout();
   syncLimitUI();
   newGame({ color: S.color, level: S.level, tc: S.tc, sound: false });
   connect();

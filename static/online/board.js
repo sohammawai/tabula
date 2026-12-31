@@ -27,7 +27,9 @@ window.PlayBoard = (() => {
     const T = window.TabulaPieces; set = T && T.sets.includes(name) && !["prism", "custom"].includes(name) ? name : "classic";
     let box = document.getElementById("sprites");
     if (!box) { box = document.createElementNS(NS, "svg"); box.id = "sprites"; box.setAttribute("width", 0); box.setAttribute("height", 0); box.style.position = "absolute"; document.body.appendChild(box); }
-    if (box.dataset.set !== set) { box.innerHTML = (T ? T.symbols(set) : "") + DUCK; box.dataset.set = set; document.querySelectorAll(".bd").forEach(e => e._board && e._board.redress()); }
+    // (also when their look has changed: piecelook.js. The boards only point at these drawings, so they follow by themselves.)
+    const key = T ? T.lookKey(set) : ""; if (box.dataset.set === set && box.dataset.look !== key) { box.innerHTML = T.symbols(set) + DUCK; box.dataset.look = key; }
+    if (box.dataset.set !== set) { box.innerHTML = (T ? T.symbols(set) : "") + DUCK; box.dataset.set = set; box.dataset.look = key; document.querySelectorAll(".bd").forEach(e => e._board && e._board.redress()); }
   }
 
   // ---------------------------------------------------------------- the fog: one soft cloud over the squares nobody sees

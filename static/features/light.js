@@ -38,7 +38,7 @@
     board.style.setProperty("--lx", (cur.x * 100).toFixed(2) + "%");
     board.style.setProperty("--ly", (cur.y * 100).toFixed(2) + "%");
     if (board.classList.contains("crystal-on")) return;       // the ray-traced pieces cast their own shadows
-    const shadows = document.documentElement.dataset.pshadow !== "off";
+    const shadows = document.documentElement.dataset.pshadow !== "off", own = window.PieceLook ? PieceLook.shadow(S.pl) : { k: 1, s: 1, d: 1, c: "0,0,0" }, soft = v => (v > 1 ? Math.sqrt(v) : v);      // (the lamp throws longer shadows by itself)
     for (const el of layer.children) {
       if (!el.classList || !el.classList.contains("pc")) continue;
       const c = centre(el); if (!c) continue;
@@ -48,7 +48,7 @@
       const ox = dx * k * w, oy = dy * k * w, len = Math.hypot(ox, oy);
       const blur = 0.003 * w + len * 0.55, alpha = Math.max(0.16, 0.42 - 0.14 * Math.min(d, 1.4));
       const shine = 1 + 0.12 * Math.max(0, 1 - d / 0.32);
-      const f = ((shadows ? `drop-shadow(${ox.toFixed(1)}px ${oy.toFixed(1)}px ${blur.toFixed(1)}px rgba(0,0,0,${alpha.toFixed(2)})) ` : "")
+      const f = ((shadows ? `drop-shadow(${(ox * soft(own.d)).toFixed(1)}px ${(oy * soft(own.d)).toFixed(1)}px ${(blur * own.s).toFixed(1)}px rgba(${own.c},${Math.min(1, alpha * soft(own.k)).toFixed(2)})) ` : "")
         + (shine > 1.004 ? `brightness(${shine.toFixed(3)})` : "")).trim() || "none";
       if (el._lamp !== f) { el._lamp = f; el.style.filter = f; }  // only real changes, so the observer below settles
     }
@@ -145,7 +145,7 @@
     kick();
   }
   T.on("settings", k => { if (!k || k === "*" || k === "light" || k === "fx" || k === "pieceShadow" || /^lamp|^px\.(lampH|glints|tilt|\*)/.test(k)) apply(); });
-  T.on("pieces", kick);
+  T.on("pieces", kick); T.on("pieceShadow", kick);
   reduced.addEventListener && reduced.addEventListener("change", apply);
   if (!fine.matches) gl.hidden = true;
   apply();

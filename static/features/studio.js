@@ -16,7 +16,7 @@
   const same = (a, b) => String(a ?? "").toUpperCase() === String(b ?? "").toUpperCase();
 
   // ---------------------------------------------------------------- what "the look" is
-  const LOOK_KEYS = ["px", "accent", "board", "boardL", "boardD", "texture", "frame", "corners", "hl", "font", "ui", "pieceScale",
+  const LOOK_KEYS = ["px", "accent", "board", "boardL", "boardD", "texture", "frame", "corners", "hl", "font", "ui", "pieceScale", "pieceShadow", "pl",
                      "lampTone", "lampColour", "lampPower", "light", "bg", "skin", "room", "theme", "pieces", "revealColour", "fx", "anim", "gfxBurst", "gfxKings", "crystalLive", "coordStyle", "dotStyle"];
   const lookNow = () => Object.fromEntries(LOOK_KEYS.map(k => [k, clone(S[k])]));
   // (a crystal look is the Crystal room in other colours; with the older Prism look on, it is that look in other colours)
@@ -34,7 +34,7 @@
     { name: "Monochrome", s: { accent: "#5C6270", board: "custom", boardL: "#BDBDBD", boardD: "#4D4D4D", px: { ...mat("Clear and smoke"), glow: "#FFFFFF", glow2: "#C8C8C8", warm: "#9A9A9A", turn: "#F2F2F2", bg: "#070707", glass: "#1A1A1A", grain: 10, floor: "#222222" } } },
   ];
   // a code holds only what differs from standard, so everything it leaves out goes back to standard
-  function fromCode(o) { const base = Object.fromEntries(LOOK_KEYS.map(k => [k, clone(T.DEF[k])])); for (const [k, v] of Object.entries(o)) base[k] = v && typeof v === "object" ? { ...base[k], ...v } : v; return base; }
+  function fromCode(o) { const base = Object.fromEntries(LOOK_KEYS.map(k => [k, clone(k === "pl" && window.PieceLook ? PieceLook.standard(o.pieces || T.DEF.pieces) : T.DEF[k])])); for (const [k, v] of Object.entries(o)) base[k] = v && typeof v === "object" ? { ...base[k], ...v } : v; return base; }
   function full(s) { const o = BASE(); for (const [k, v] of Object.entries(s || {})) o[k] = k === "px" || k === "hl" ? { ...o[k], ...clone(v) } : clone(v); if (o.skin === "hall") o.accent = s && s.px ? o.px.glow : ""; return o; }
   function matches(o) {
     for (const [k, v] of Object.entries(o)) {
@@ -144,8 +144,9 @@
   const TAB = Object.fromEntries(TABS.map(t => [t.id, t]));
   // The rooms have no glass surfaces, halo or Home orb: there these tabs hold what does change the screen
   const inRoom = () => root.dataset.skin === "hall";
+  const plGroups = () => (window.PieceLook ? [["Edit the pieces", ["pl.on", "plNow", "plStyles"]], ...PieceLook.CONTROLS.map(([n, list]) => [n, list.map(c => "pl." + c.k)])] : []);
   const ROOM_GROUPS = {
-    pieces: () => [["Set", ["pieces"]], ["On the squares", ["pieceScale", ...(S.pieces === "prism" ? ["px.shadow", "px.caustic", "px.angle", "crystalLive"] : ["pieceShadow"])]], ...(S.pieces === "prism" ? TAB.pieces.groups.slice(0, 4) : [])],
+    pieces: () => [["Set", ["pieces"]], ["On the squares", ["pieceScale", ...(S.pieces === "prism" ? ["px.shadow", "px.caustic", "px.angle", "crystalLive"] : ["pieceShadow"])]], ...(S.pieces === "prism" ? TAB.pieces.groups.slice(0, 4)  : plGroups())],
     board: () => [["Squares", ["sx:boards", "sx:squares", "texture"]], ["Size and frame", ["size", "frame", "corners", "coordStyle"]], TAB.board.groups[2]],
     ui: () => [["Where things are", ["players", "toolbar", "side", "panel"]], ["Menu", ["railNames", "railHover"]], ["Words", ["font", "ui"]], ["Colour", ["accent"]], ["Around the board", ["evalbar", "liveLines", "toastPlace"]]],
     light: () => [["Lamp", ["light", "lampTone", "lampColour", "lampPower"]], ["Moments", ["gfxBurst", "gfxKings", "revealColour"]], ["Motion", ["fx", "anim"]]],

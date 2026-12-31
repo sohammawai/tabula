@@ -112,7 +112,8 @@ for one setting, **What I changed** (only the settings that differ from the stan
 | Section | What you can change |
 |---|---|
 | Board | 28 boards, plain and textured (wood, marble, stone, linen, metal, glass, neon, 8-bit) or your own two colours; coordinates inside, outside, on every square or off; corners; frame |
-| Pieces | 18 sets drawn for Tabula (Birch, Championship, Classic, Wood, Maple, Marble, Royal, Sculpted, Glass, Neon, Flat, Pixel, Letters, …) or your own uploaded pictures; size, shadow, animation speed, effects, blindfold |
+| Pieces | 18 sets drawn for Tabula (Glass, the standard, Birch, Championship, Classic, Wood, Maple, Marble, Royal, Sculpted, Neon, Flat, Pixel, Letters, …) or your own uploaded pictures; size, shadow, animation speed, effects, blindfold |
+| Edit the pieces | How each set is drawn, separately for every set (one button puts a look on all of them): outline (thickness, strength, colour, corners, a second edge), sharpness, definition, texture (wood, marble, stone, brushed metal, engraved), exposure, contrast, highlights, shadows, roundness, shine, colours, warmth, shape and shadow. 15 ready-made looks, hold a button to compare with the original, one switch turns it all off. Also in Customise and on the Play page. Tests: `node tests/piecelook.test.js` |
 | Highlights | every highlight colour, legal-move markers |
 | Arrows | six ready-made styles (Energy, Plasma, Laser, Comets, Guide, Quiet) with a live picture, or plain arrows; what runs inside the beam, the tip, thickness, glow, strength, speed, the pulse, how squares are marked, straight or bent knight arrows; seven colour sets, a colour for each kind of arrow and for the light, the tip and the marked squares; how many engine arrows. The Play page has the same choices in its own settings |
 | Room and theme | the room, accent colour, background (or your own picture), font, text size, compact mode |

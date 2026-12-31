@@ -2,6 +2,7 @@
    window.TabulaPieces.symbols(set) -> SVG <symbol> markup, ids "<set>-<w|b><K|Q|R|B|N|P>" (and A, F: Chaturanga's
    elephant and counsellor, for the Play page).
    window.TabulaPieces.names -> { id: display name }, in menu order.
+   window.TabulaPieces.setLook(set => values) -> the owner's own outline, texture, light and colours (piecelook.js) for each set.
 
    Seven drawings ("geometries") and a set of finishes:
      modern  - rounded, simple silhouettes (Tabula, Ivory, Ink, Midnight, Glass, Neon)
@@ -218,12 +219,14 @@
     }
     return g;
   }
+  const GRAIN = "M10 42c1.6-9-1.2-17 1-25s.4-10 .8-15M13.6 42c1.8-8-.6-16 1-24s.2-10 .6-16M17 42c1.2-8 .2-15 1-22s-.6-12 0-18M20.2 42c.8-6-.4-9 .2-13M24.6 42c-.8-9 1-17-.2-25s.6-10 .2-15M28 42c-1-8 .8-16-.4-24s.8-10 .4-16M31.4 42c-1.4-9 1-17-.4-25s.6-10 .4-15M34.6 42c-1.2-8 .6-16-.6-25",
+    KNOT = "M21.2 28.6c-.9-2.2-.9-5 .3-7 1.3 2 1.3 4.8.4 7z";
   /** Turned wood: the grain runs up the piece, light falls from the left, and the outline goes on last. */
   function turned(set, id, c, p, k) {
     const s = (set.geo === "match" ? MATCH : TURNED)[k], body = s.body.join(""), clip = `${id}-${c}${k}-clip`;
     return `<defs><clipPath id="${clip}">${body}</clipPath></defs>${p.rim ? `<g fill="none" stroke="${p.rim}" stroke-width="${(set.sw || 1.7) + 1}" stroke-linejoin="round">${body}</g>` : ""}<g fill="${p.fill}">${body}</g><g clip-path="url(#${clip})">` +
-      `<path d="M10 42c1.6-9-1.2-17 1-25s.4-10 .8-15M13.6 42c1.8-8-.6-16 1-24s.2-10 .6-16M17 42c1.2-8 .2-15 1-22s-.6-12 0-18M20.2 42c.8-6-.4-9 .2-13M24.6 42c-.8-9 1-17-.2-25s.6-10 .2-15M28 42c-1-8 .8-16-.4-24s.8-10 .4-16M31.4 42c-1.4-9 1-17-.4-25s.6-10 .4-15M34.6 42c-1.2-8 .6-16-.6-25" fill="none" stroke="${p.grain}" stroke-width=".6" stroke-linecap="round" opacity="${set.faint ? 0.3 : 0.6}"/>` +
-      (set.faint ? "" : `<path d="M21.2 28.6c-.9-2.2-.9-5 .3-7 1.3 2 1.3 4.8.4 7z" fill="none" stroke="${p.grain}" stroke-width=".5" opacity=".55"/>`) + `<rect x="8" y="0" width="29" height="45" fill="${p.side}"/></g>` +
+      `<path d="${GRAIN}" fill="none" stroke="${p.grain}" stroke-width=".6" stroke-linecap="round" opacity="${set.faint ? 0.3 : 0.6}"/>` +
+      (set.faint ? "" : `<path d="${KNOT}" fill="none" stroke="${p.grain}" stroke-width=".5" opacity=".55"/>`) + `<rect x="8" y="0" width="29" height="45" fill="${p.side}"/></g>` +
       `<g fill="none" stroke="${p.detail}" stroke-width="${set.faint ? 0.9 : 1.25}" stroke-linecap="round">${s.detail.map(d => `<path d="${d}"/>`).join("")}</g>` +
       (s.eye ? `<circle cx="${s.eye[0]}" cy="${s.eye[1]}" r="${set.faint ? 1.05 : 1.45}" fill="${c === "w" ? p.stroke : p.detail}"/>` : "") +
       `<g fill="none" stroke="${p.stroke}" stroke-width="${set.sw || 1.7}" stroke-linejoin="round">${body}</g>`;
@@ -232,8 +235,8 @@
     const s = FLAT[k];
     return `<g stroke="${p.edge}" stroke-width=".8" stroke-linejoin="round"><g fill="${p.fill}">${s.main.join("")}</g><g fill="${p.band}">${s.band.join("")}</g></g>`;
   }
-  function pixel(set, p, k) {
-    const m = PIXEL[k], u = 3, out = [], body = (r, c) => r >= 0 && r < 15 && c >= 0 && c < 15 && m[r][c] !== ".";
+  function pixelPaths(k) {
+    const m = PIXEL[k], u = 3, body = (r, c) => r >= 0 && r < 15 && c >= 0 && c < 15 && m[r][c] !== ".";
     let fill = "", det = "", edge = "", shade = "";
     for (let r = -1; r <= 15; r++) for (let c = -1; c <= 15; c++) {
       const x = c * u, y = r * u;
@@ -245,6 +248,10 @@
         if (r >= 0 && r < 15 && c >= 0 && c < 15) edge += `M${x} ${y}h${u}v${u}h-${u}z`;
       }
     }
+    return { fill, det, edge, shade };
+  }
+  function pixel(set, p, k) {
+    const { fill, det, edge, shade } = pixelPaths(k), out = [];
     out.push(`<path d="${edge}" fill="${p.stroke}"/>`, `<path d="${fill}" fill="${p.fill}"/>`, `<path d="${shade}" fill="${p.shade}"/>`, `<path d="${det}" fill="${p.detail}"/>`);
     return `<g shape-rendering="crispEdges">${out.join("")}</g>`;
   }
@@ -258,9 +265,11 @@
   const CKEY = "tabula.pieces.custom";
   let custom = null;
   try { custom = JSON.parse(localStorage.getItem(CKEY) || "null"); } catch (e) { custom = null; }
-  function customSymbols() {
+  function customSymbols(L, only) {
+    if (L) return customStyled(L, only);
     let out = "";
     for (const c of ["w", "b"]) for (const k of ["K", "Q", "R", "B", "N", "P"]) {
+      if (only && !only.includes(c + k)) continue;
       const src = custom && custom[c + k];
       const inner = src ? `<image href="${src}" x="0" y="0" width="45" height="45" preserveAspectRatio="xMidYMid meet"/>`
         : `<use href="#tabula-${c}${k}" opacity=".35"/>`;          // a piece you have not uploaded yet: Tabula's, faded
@@ -288,14 +297,115 @@
   }
   function setPrism(map) { prism = map; }
 
-  function symbols(id) {
-    if (id === "custom") return customSymbols();
+  // ---------------------------------------------------------------- the owner's own look on top of a set (piecelook.js works out E)
+  const KINDS = ["K", "Q", "R", "B", "N", "P", "A", "F"], r2 = v => +v.toFixed(2);
+  /** One part of a piece: its body, what lies on it (texture, light), and its outline. */
+  const part = (E, X, e, fill, stroke, sw, line = E.inner * sw) => `<g fill="${fill}"${E.seal(fill)}>${e}</g>${X.over.map(u => `<g fill="${u}"${E.seal(u)}>${e}</g>`).join("")}` + (line ? `<g fill="none" stroke="${stroke}" stroke-width="${r2(line)}" stroke-opacity="${E.lineA}" ${E.join}>${e}</g>` : "");
+  /** Behind everything: the second edge, and the part of a thick outline that grows outward (inside, it would fill up small parts). */
+  const edge = (E, X, body, sw, stroke = X.p.stroke) => rim(E, X, body, sw) + (E.line > 1 ? `<g fill="none" stroke="${stroke}" stroke-width="${r2(sw * E.line)}" stroke-opacity="${E.lineA}" ${E.join}>${body}</g>` : "");
+  const rim = (E, X, body, sw) => (E.rim ? `<g fill="${X.rim}" stroke="${X.rim}" stroke-width="${r2(sw * E.line + 2 * E.rim)}" stroke-linejoin="round">${body}</g>` : "");
+  function lines(E, X, s, w, c, eyeR, eyeC) {
+    let g = "";
+    if (s.detail.length && E.detA) {
+      const d = s.detail.map(x => `<path d="${x}"/>`).join("");
+      if (E.carve) g += `<g fill="none" stroke="#FFFFFF" stroke-opacity="${r2((c === "w" ? 0.6 : 0.2) * E.carve)}" stroke-width="${r2(w * 0.8)}" stroke-linecap="${E.cap}" transform="translate(.35 .7)">${d}</g>`;       // a lit lower lip, as on a real cut
+      g += `<g fill="none" stroke="${X.p.detail}" stroke-width="${r2(w * E.detW)}" stroke-opacity="${E.detA}" stroke-linecap="${E.cap}">${d}</g>`;
+    }
+    if (s.eye) g += `<circle cx="${s.eye[0]}" cy="${s.eye[1]}" r="${r2(eyeR * (E.carve ? 1 + E.carve * 0.12 : 1))}" fill="${eyeC}" fill-opacity="${Math.max(0.35, E.detA)}"/>`;
+    return g;
+  }
+  function drawnStyled(geo, set, E, c, k, id) {
+    const s = geo[k], X = E[c], p = X.p, sw = set.sw || 1.5, glow = set.glow ? ' filter="url(#neon-glow)"' : "", body = s.body.join("");
+    let g = "";
+    if (set.relief) g += `<ellipse cx="24" cy="40" rx="13" ry="2.4" fill="#19150F" opacity=".24"/>` + (E.line ? `<g transform="translate(1.35 1.65)" fill="${p.stroke}" stroke="${p.stroke}" stroke-width="${r2(1.6 * E.line)}" stroke-opacity="${E.lineA}" fill-opacity="${E.lineA}" stroke-linejoin="round">${body}</g>` : "");
+    if (set.shadow) g += '<ellipse cx="22.5" cy="40.6" rx="12.5" ry="1.8" fill="rgba(0,0,0,.28)"/>';
+    g += edge(E, X, body, sw);
+    g += `<g${glow}>${s.body.map(e => part(E, X, e, p.fill, p.stroke, sw)).join("")}</g>`;
+    if (set.polish) {
+      const clip = `${id}-${c}${k}-clip`;
+      g += `<defs><clipPath id="${clip}">${body}</clipPath></defs>` + (E.grain ? `<g clip-path="url(#${clip})" fill="none" stroke="${p.grain}" stroke-width="${r2(0.55 * (0.7 + 0.3 * E.grain))}" stroke-linecap="round" opacity="${r2(Math.min(1, 0.55 * E.grain))}">` +
+        '<path d="M8 13c6 1.6 12-1.6 29 1.2M8 19.5c7 1.8 14-1.4 29 .6M8 26c6 1.2 13-1.8 29 .8M8 32.5c7 1.4 13-1.2 29 .4M8 38c6 .8 13-1 29 .2"/></g>' : "") +
+        `<g clip-path="url(#${clip})"><rect x="9" y="2" width="9" height="40" fill="url(#maple-sheen)" opacity="${c === "w" ? 0.55 : 0.3}" transform="${E.L.from === "right" ? "translate(45) scale(-1 1) " : ""}rotate(10 13 22)"/></g>`;
+    }
+    g += `<g${glow}>${lines(E, X, s, 1.3, c, 1.25, p.detail)}</g>`;
+    if (set.shadow) g += '<path d="M17.5 12.5c1.2-1.6 2.6-2.4 4-2.6" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4" stroke-linecap="round"/>';
+    return g;
+  }
+  function turnedStyled(set, E, c, k, id) {
+    const s = (set.geo === "match" ? MATCH : TURNED)[k], X = E[c], p = X.p, body = s.body.join(""), clip = `${id}-${c}${k}-clip`, sw = set.sw || 1.7;
+    return edge(E, X, body, sw) + `<defs><clipPath id="${clip}">${body}</clipPath></defs>${p.rim && !E.rim && E.line ? `<g fill="none" stroke="${p.rim}" stroke-width="${r2(sw * E.line + 1)}" stroke-linejoin="round">${body}</g>` : ""}<g fill="${p.fill}"${E.seal(p.fill)}>${body}</g><g clip-path="url(#${clip})">` +
+      (E.grain ? `<path d="${GRAIN}" fill="none" stroke="${p.grain}" stroke-width="${r2(0.6 * (0.7 + 0.3 * E.grain))}" stroke-linecap="round" opacity="${r2(Math.min(1, (set.faint ? 0.3 : 0.6) * E.grain))}"/>` : "") +
+      (set.faint || !E.grain ? "" : `<path d="${KNOT}" fill="none" stroke="${p.grain}" stroke-width=".5" opacity="${r2(Math.min(1, 0.55 * E.grain))}"/>`) + `<rect x="8" y="0" width="29" height="45" fill="${p.side}"/></g>` +
+      X.over.map(u => s.body.map(e => `<g fill="${u}"${E.seal(u)}>${e}</g>`).join("")).join("") + lines(E, X, s, set.faint ? 0.9 : 1.25, c, set.faint ? 1.05 : 1.45, c === "w" ? p.stroke : p.detail) +
+      (E.line ? `<g fill="none" stroke="${p.stroke}" stroke-width="${r2(sw * E.inner)}" stroke-opacity="${E.lineA}" ${E.join}>${body}</g>` : "");
+  }
+  function flatStyled(set, E, c, k) {
+    const s = FLAT[k], X = E[c], p = X.p, all = s.main.join("") + s.band.join("");
+    return edge(E, X, all, 0.8, p.edge) + s.main.map(e => part(E, X, e, p.fill, p.edge, 0.8)).join("") + s.band.map(e => part(E, X, e, blend(p.fill, p.band, E.def), p.edge, 0.8)).join("");
+  }
+  /** From one colour to another; more than 1 goes further the same way. */
+  function blend(a, b, t) {
+    const v = [a, b].map(h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; });
+    return "#" + v[0].map((x, i) => Math.round(Math.min(255, Math.max(0, x + (v[1][i] - x) * t))).toString(16).padStart(2, "0")).join("");
+  }
+  function pixelStyled(set, E, c, k) {
+    const X = E[c], p = X.p, d = pixelPaths(k), all = d.fill + d.shade + d.det, more = Math.max(0, E.line - 1) * 1.2;
+    return '<g shape-rendering="crispEdges">' + (E.rim ? `<path d="${d.edge + all}" fill="${X.rim}" stroke="${X.rim}" stroke-width="${r2(2 * E.rim + more)}"/>` : "") +
+      (E.line ? `<path d="${d.edge}" fill="${p.stroke}"${more ? ` stroke="${p.stroke}" stroke-width="${r2(more)}"` : ""} opacity="${r2(E.lineA * Math.min(1, E.line))}"/>` : "") +
+      `<path d="${d.fill}" fill="${p.fill}"/><path d="${d.shade}" fill="${blend(p.fill, p.shade, E.def)}"/>${X.over.map(u => `<path d="${d.fill + d.shade + d.det}" fill="${u}"/>`).join("")}<path d="${d.det}" fill="${blend(p.fill, p.detail, Math.min(1, 0.4 + 0.6 * E.def))}"/></g>`;
+  }
+  function lettersStyled(set, E, c, k) {
+    const X = E[c], p = X.p, disc = '<circle cx="22.5" cy="22.5" r="17.2"/>';
+    return edge(E, X, disc, 1.6) + part(E, X, disc, p.fill, p.stroke, 1.6) + (E.def ? `<circle cx="22.5" cy="22.5" r="14.2" fill="none" stroke="${p.detail}" stroke-width="${r2(0.7 * E.detW)}" opacity="${r2(Math.min(1, 0.45 * E.def))}"/>` : "") +
+      `<text x="22.5" y="23.4" text-anchor="middle" dominant-baseline="central" font-family="Georgia,'Times New Roman',serif" font-weight="700" font-size="21" fill="${p.detail}">${k}</text>`;
+  }
+  // wide outlines need room: the piece gets smaller by as much, so nothing is cut off at the edge of its square
+  function fitted(E, inner, sw, scale = 1) {
+    const L = E.L, x = Math.max(0, sw * (E.line - 1) / 2) + E.rim, s = Math.min(41.2 / (41.2 + x), 44.4 / (41.2 + 2 * x));
+    return `<g transform="translate(22.5 ${r2(Math.min(41, 44.4 - x * s))}) scale(${+(s * scale * L.wide / 100).toFixed(4)} ${+(s * scale * L.tall / 100).toFixed(4)}) translate(-22.5 -41)">${inner}</g>`;
+  }
+  function styled(id, set, L, only) {
+    const E = window.PieceLook.engine(L, id, set); let out = E.defs;
+    for (const c of ["w", "b"]) for (const k of KINDS) {
+      if (only && !only.includes(c + k)) continue;
+      const g = set.geo === "turned" || set.geo === "match" ? turnedStyled(set, E, c, k, id) : set.geo === "flat" ? flatStyled(set, E, c, k) : set.geo === "pixel" ? pixelStyled(set, E, c, k)
+        : set.geo === "letters" ? lettersStyled(set, E, c, k) : drawnStyled(set.geo === "classic" ? CLASSIC : MODERN, set, E, c, k, id);
+      const at = set.geo === "pixel" ? `<g transform="translate(22.5 24) scale(.86) translate(-22.5 -24)">${fitted(E, g, 1.2)}</g>` : fitted(E, g, set.geo === "flat" ? 0.8 : set.sw || 1.6, set.geo === "classic" ? 1.1 : 1);
+      out += `<symbol id="${id}-${c}${k}" viewBox="0 0 45 45">${E.filter ? `<g filter="${E.filter}">${at}</g>` : at}</symbol>`;
+    }
+    return out;
+  }
+  function customStyled(L, only) {
+    const E = window.PieceLook.pictures(L); let out = E.defs;
+    for (const c of ["w", "b"]) for (const k of ["K", "Q", "R", "B", "N", "P"]) {
+      if (only && !only.includes(c + k)) continue;
+      const src = custom && custom[c + k], X = E[c]; let inner = `<use href="#tabula-${c}${k}" opacity=".35"/>`;
+      if (src) {
+        const pic = `<image href="${src}" x="0" y="0" width="45" height="45" preserveAspectRatio="xMidYMid meet"/>`;
+        inner = pic + (X.over.length ? `<mask id="custom-${c}${k}-mask" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="45" height="45">${pic}</mask><g mask="url(#custom-${c}${k}-mask)">${X.over.map(u => `<rect x="7" y="0" width="31" height="45" fill="${u}"/>`).join("")}</g>` : "");
+        inner = fitted({ ...E, line: Math.max(1, E.line) }, X.filter ? `<g filter="${X.filter}">${inner}</g>` : inner, 1.9);
+      }
+      out += `<symbol id="custom-${c}${k}" viewBox="0 0 45 45">${inner}</symbol>`;
+    }
+    return out;
+  }
+  let looks = null;                                    // set -> its look (values of piecelook.js); null: every set as it was drawn
+  function setLook(fn) { looks = typeof fn === "function" ? fn : null; }
+  const lookOf = raw => { const L = window.PieceLook && raw ? window.PieceLook.norm(raw) : null; return L && !L.plain ? L : null; };
+  /** Changes when a set has to be drawn again. */
+  const lookKey = id => { const L = looks && lookOf(looks(id)); return L ? L.key : ""; };
+
+  function symbols(id, own, only) {
+    const L = own !== undefined ? lookOf(own) : looks ? lookOf(looks(id)) : null;
+    if (id === "custom") return customSymbols(L, only);
     if (id === "prism") return prismSymbols();
     const set = SETS[id] || SETS.tabula;
+    if (L) return styled(id, set, L, only);
     let out = set.defs || "";
     for (const c of ["w", "b"]) {
       const p = set[c];
-      for (const k of ["K", "Q", "R", "B", "N", "P", "A", "F"]) {
+      for (const k of KINDS) {
+        if (only && !only.includes(c + k)) continue;
         const g = set.geo === "turned" || set.geo === "match" ? turned(set, id, c, p, k) : set.geo === "classic" ? drawn(CLASSIC, set, p, k) : set.geo === "flat" ? flat(set, p, k)
           : set.geo === "pixel" ? pixel(set, p, k) : set.geo === "letters" ? letters(set, p, k) : drawn(MODERN, set, p, k);
         // the Staunton drawing is slimmer than the others: scale it up from its base; pixel art scales down
@@ -309,5 +419,5 @@
   const names = { prism: "Prism crystal" };
   Object.entries(SETS).forEach(([k, v]) => (names[k] = v.name));
   if (custom) names.custom = "Your own set";
-  window.TabulaPieces = { symbols, sets: ["prism", ...Object.keys(SETS)], names, setCustom, custom: () => custom, setPrism };
+  window.TabulaPieces = { symbols, sets: ["prism", ...Object.keys(SETS)], names, setCustom, custom: () => custom, setPrism, setLook, lookKey };
 })();

@@ -124,3 +124,33 @@ html.room #watchSheet .oddside .chips { display: grid; grid-template-columns: re
 :root[data-tex="flow"][data-frame="table"] .boardrow::before { background: linear-gradient(150deg, #22363F, #131F2A 45%, #1D2A44); box-shadow: inset 0 0 0 1px rgba(200, 235, 230, .16), 0 24px 60px rgba(4, 10, 24, .45); }
 :root[data-tex="flow"] .htable-b::before { background: linear-gradient(150deg, #2A434C, #14202B 50%, #22304C); }
 :root[data-skin="hall"][data-tex="flow"] .sq.last::before { background: var(--hl-last, rgba(255, 214, 102, .6)); }
+
+/* ---------------------------------------------------------------- Settings, Edit the pieces (piecelook.js) */
+.pl-now { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; max-width: 560px; border-radius: 12px; overflow: hidden; border: 1px solid var(--sep); }
+.pl-now i { aspect-ratio: 1; display: grid; place-items: center; background: var(--sq-light); }
+.pl-now i.d { background: var(--sq-dark); }
+.pl-now svg { width: 92%; height: 92%; filter: drop-shadow(calc(.45px * var(--sh-x, 0)) calc(.45px * var(--sh-y, 1)) calc(.45px * var(--sh-s, 1)) rgba(var(--sh-c, 0, 0, 0), calc(.25 * var(--sh-k, 1)))); }
+:root[data-pshadow="off"] .pl-now svg { filter: none; }
+.pl-acts { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+[data-plhold] { touch-action: none; user-select: none; -webkit-user-select: none; }
+.pl-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; width: 100%; }
+.pl-styles button { display: grid; gap: 5px; justify-items: center; padding: 6px 4px 7px; border: 1px solid var(--sep); border-radius: 11px; background: var(--surface2); color: var(--text); font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.pl-styles button:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--sep)); }
+.pl-styles button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.pl-styles span { width: 82px; border-radius: 7px; overflow: hidden; background: linear-gradient(90deg, var(--sq-light) 50%, var(--sq-dark) 50%); }
+.pl-styles svg { display: block; width: 100%; }
+/* where the preview at the side has no room (tablets, phones), your pieces stay on screen while you move the sliders */
+@media (max-width: 1080px) {
+  .st-main .st-item[data-item="plNow"], .st-main .st-item[data-item="plNow"] > .st-ctl { display: contents; }
+  .st-main .st-item[data-item="plNow"] > .st-label { display: none; }
+  .st-main .pl-now { position: sticky; top: 0; z-index: 4; grid-template-columns: repeat(12, minmax(0, 1fr)); max-width: none; margin: 10px 0; box-shadow: 0 10px 22px -12px rgba(0, 0, 0, .75); }
+  .st-main .pl-now i { grid-area: auto !important; background: var(--sq-light); }
+  .st-main .pl-now i:nth-child(even) { background: var(--sq-dark); }
+}
+@media (max-width: 600px) {
+  .st-main .pl-now { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 270px; margin-inline: auto; }
+  .st-main .pl-now i:nth-child(4n+1), .st-main .pl-now i:nth-child(4n) { background: var(--sq-light); }
+  .st-main .pl-now i:nth-child(4n+2), .st-main .pl-now i:nth-child(4n+3) { background: var(--sq-dark); }
+  .st-main .pl-now i:nth-child(odd) { grid-row: 1 !important; }
+  .st-main .pl-now i:nth-child(even) { grid-row: 2 !important; }
+}

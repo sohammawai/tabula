@@ -90,7 +90,7 @@
     if (img) root.style.setProperty("--bg-image", `url("${img}")`); else root.style.removeProperty("--bg-image");
     root.style.setProperty("--bg-dim", (100 - (+S.bgShow || 45)) + "%");
     document.body.classList.toggle("compact", !!S.compact);
-    applyPrism(); applyTexture(); applyPanels(); coordFrame();
+    applyPrism(); applyTexture(); applyPanels(); coordFrame(); T.apply.pieceLook();
   }
 
   // ---------------------------------------------------------------- the Prism look's tokens (prism.css draws everything from them)
@@ -168,7 +168,7 @@
   // ---------------------------------------------------------------- what to redraw after a change
   const APPLY = {
     theme: () => T.apply.theme(), board: () => T.apply.board(), pieces: () => T.apply.pieces(), layout: () => { T.apply.layout(); coordFrame(); },
-    anim: () => T.apply.anim(), look: applyLook, render: () => T.render(false), arrows: () => T.drawArrows(), eval: () => { T.render(false); T.renderEval(); },
+    anim: () => T.apply.anim(), look: applyLook, render: () => T.render(false), arrows: () => T.drawArrows(), pieceLook: () => T.apply.pieceLook(), eval: () => { T.render(false); T.renderEval(); },
     toolbar: () => T.renderToolbar(), keys: () => T.renderKeysSheet(),
     bril: () => { if (T.brilliance) T.brilliance.reclassify(); refreshBril(); },
   };
@@ -970,6 +970,26 @@
     if (!o) return; applySettings(o); const n = main.querySelector(`[data-arrow="${b.dataset.arrow}"]`); if (n) n.focus({ preventScroll: true });
   });
 
+  // ---------------------------------------------------------------- the pieces: their own outline, texture, light and colours (piecelook.js)
+  const PL = window.PieceLook, plOn = () => S.pieces !== "prism" && S.pl.on !== false, plNow = () => PL.norm(S.pl);
+  const plRow = c => {
+    const o = { on: "pieceLook", help: c.help, kw: "piece " + (c.kw || ""), show: () => plOn() && (!c.lamp || S.light === "off" || S.fx === "off") && (c.k.slice(0, 2) !== "sh" || c.k === "sharp" || S.pieceShadow !== false) && (!c.when || c.when(plNow(), S.pieces)) };
+    if (c.t === "rng") return rng("pl." + c.k, c.n, c.min, c.max, c.step, c.f, o);
+    if (c.t === "seg") return seg("pl." + c.k, c.n, c.opts, o);
+    return col("pl." + c.k, c.n, { ...o, def: "Set's own", fallback: c.base, swatches: /^fill/.test(c.k) ? ["#F2EBDC", "#D9B98A", "#B23A48", "#17614F", "#2F5FA8", "#5B3F8C", "#2B2B30"] : ["#FFFFFF", "#F4EBDD", "#C9A24B", "#8A5A2B", "#23180F", "#101014"] });
+  };
+  const plMen = () => ["K", "Q", "R", "B", "N", "P"].map((k, i) => ["w", "b"].map((c, r) => `<i class="${(i + r) % 2 ? "d" : "l"}" style="grid-area:${r + 1}/${i + 1}"><svg viewBox="0 0 45 45" aria-hidden="true"><use href="#${S.pieces}-${c}${k}"/></svg></i>`).join("")).join("");
+  const plPicture = box("plNow", "Your pieces now", () => `<div class="pl-now">${plMen()}</div><div class="pl-acts"><button class="btn small" data-plhold>Hold to see the original</button><button class="btn small" data-box="plNow" data-act="reset">Back to the original</button><button class="btn small" data-box="plNow" data-act="every">Use on every set</button><button class="btn small" data-box="plNow" data-act="set">Choose another set</button></div>`,
+    null, { wide: true, keys: [], show: plOn, kw: "piece preview compare", click: (e, b) => { if (b.dataset.act === "set") { open("pieces"); return; } if (b.dataset.act === "every") { remember("Pieces: one look on every set"); const v = clone(S.pl); applySettings({ pls: Object.fromEntries(TabulaPieces.sets.filter(k => k !== "prism").concat("custom").map(k => [k, v])) }); T.toast("Every set has this look now (Undo is under Presets and backup)", 2600); return; } if (b.dataset.act !== "reset") return; remember("Pieces: original"); applySettings({ pl: { ...PL.BASE } }); } });
+  const plStyles = box("plStyles", "Ready-made looks", () => `<div class="pl-styles">${PL.tiles(S.pieces, PL.styleNow(S.pl), 'data-box="plStyles" data-v')}</div>`,
+    null, { wide: true, keys: [], show: plOn, kw: "piece preset bold fine crisp soft engraved oak marble granite steel antique emerald", help: "A start: everything below can still be changed by hand.",
+      click: (e, b) => { const v = b.dataset.v, o = PL.style(v, S.pl); if (!o) return; remember("Pieces: ready-made look"); applySettings({ pl: o }); const n = main.querySelector(`[data-box="plStyles"][data-v="${v}"]`); if (n) n.focus({ preventScroll: true }); } });
+  const plGlass = box("plGlass", "Crystal pieces are in use", () => '<div class="pl-acts"><button class="btn small" data-box="plGlass" data-act="crystal">Glass settings</button><button class="btn small" data-box="plGlass" data-act="set">Choose another set</button></div>', null, { wide: true, keys: [], show: () => S.pieces === "prism", help: "They are made of ray-traced glass and have a page of their own. The settings here are for every other set, your own pictures included.", click: (e, b) => open(b.dataset.act === "set" ? "pieces" : "crystal") });
+  const plOpen = box("plOpen", "Edit the pieces", () => '<button class="btn small" data-box="plOpen">Outline, sharpness, texture, light&hellip;</button>', null, { keys: [], show: () => !!PL, help: "Every detail of how this set is drawn.", click: () => open(S.pieces === "prism" ? "crystal" : "piecelook") });
+  const plRows = PL ? PL.CONTROLS.map(g => g[1].map(plRow)) : [];
+  T.on("settings", k => { if (!/^pl\./.test(k || "") || sheet.wrap.hidden) return; const now = PL.styleNow(S.pl); main.querySelectorAll('[data-box="plStyles"]').forEach(b => { b.classList.toggle("on", b.dataset.v === now); b.setAttribute("aria-pressed", b.dataset.v === now); }); });
+  if (PL) PL.hold(document.documentElement, "[data-plhold]", on => T.apply.pieceLook(on ? { on: false } : null));
+
   const SECTIONS = [
     { id: "presets", title: "Presets and backup", icon: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', help: "Switch the whole look in one click, or carry your setup to another computer.",
       items: [modesBox, undoBox, presetsBox, backupBox] },
@@ -995,13 +1015,17 @@
       rng("size", "Board size", 50, 100, 1, pct, { on: "layout", help: "100% is as large as the window allows. You can also drag the board's bottom-right corner." }),
     ] },
     { id: "pieces", title: "Pieces", icon: '<path d="M9 20h6M10 20l.5-6h3l.5 6M9.5 14c-1-1-2-2.5-2-4.5a4.5 4.5 0 0 1 9 0c0 2-1 3.500-2 4.500"/>'.replace("3.500", "3.5").replace("4.500", "4.5"), items: [
-      piecePicker, ownSet,
+      piecePicker, plOpen, ownSet,
       rng("pieceScale", "Piece size", 75, 112, 1, pct, { on: "look" }),
       tog("pieceShadow", "Piece shadow", { on: "look" }),
       rng("anim", "Animation speed", 0, 600, 20, ms, { on: "anim", help: "How long a piece takes to slide. 0 turns animation off.", kw: "slide move speed" }),
       seg("fx", "Effects", [["full", "Full"], ["subtle", "Subtle"], ["off", "Off"]], { on: "eval", help: "Lifts, captures, check shake, confetti, the brilliant-move wave and the background glow." }),
       seg("blind", "Blindfold", [["off", "Off"], ["mono", "All one colour"], ["hidden", "Pieces hidden"]], { on: "pieces", help: "Training for visualisation. Hidden pieces can still be dragged." }),
     ] },
+    ...(PL ? [{ id: "piecelook", title: "Edit the pieces", icon: '<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z"/><path d="M13.5 7l3.5 3.5"/>', help: "Each piece set keeps its own look, on the board, in lists and on Home. The 3D board has its own materials.", items: [
+      tog("pl.on", "My own look for the pieces", { on: "pieceLook", help: "Off shows this set as it was drawn. Your values are kept.", show: () => S.pieces !== "prism", kw: "piece edit custom outline texture" }),
+      plGlass, plPicture, plStyles, ...plRows.flat(),
+    ] }] : []),
     { id: "crystal", show: () => S.pieces === "prism" || S.skin === "prism", title: "Crystal pieces", icon: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/>', help: "The glass the Prism pieces are made of. It shows on the board, in captured pieces, on Home and on the kings at the end of a game.", items: [
       materialsBox,
       col("px.wTint", "White pieces: glass colour", { short: "Glass colour", fallback: "#9BD1E9", help: "The colour light takes on inside the glass.", kw: "tint" }),
@@ -1484,8 +1508,10 @@
   const SNAP_KEYS = [...new Set(SECTIONS.flatMap(sc => sc.items.flatMap(keysOf)).map(k => k.split(".")[0]))];
   function snapshot() { const o = {}; for (const k of SNAP_KEYS) if (!SESSION.includes(k)) o[k] = clone(S[k]); return o; }
   function applySettings(o) {
+    if (o && typeof o.pieces === "string") S.pieces = T.PIECESETS[o.pieces] ? o.pieces : "tabula";      // (first: "pl" is the look of the set in use)
     for (const [k, v] of Object.entries(o || {})) {
       if (k === "bgImage") continue;
+      if (k === "pls") { S.pls = v && typeof v === "object" && !Array.isArray(v) ? clone(v) : {}; continue; }
       if (v && typeof v === "object" && !Array.isArray(v) && S[k] && typeof S[k] === "object" && !Array.isArray(S[k])) Object.assign(S[k], clone(v));
       else S[k] = clone(v);
     }
@@ -1507,8 +1533,8 @@
 
   // ---------------------------------------------------------------- built-in presets: each changes only what it is about
   const BUILTIN = [
-    { name: "Aurora (standard)", s: { skin: "hall", room: "aurora", board: "aurora", pieces: "birch", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
-    { name: "Midnight study", s: { skin: "hall", room: "midnight", board: "club", pieces: "birch", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
+    { name: "Aurora (standard)", s: { skin: "hall", room: "aurora", board: "aurora", pieces: "glass", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
+    { name: "Midnight study", s: { skin: "hall", room: "midnight", board: "club", pieces: "glass", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", soundPack: "board", light: "off", coordStyle: "inside" } },
     { name: "Crystal", s: { skin: "hall", room: "crystal", board: "prism", pieces: "prism", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "rounded", font: "system", light: "pointer", three: true, crystalLive: true, px: clone(T.DEF.px), hl: clone(T.DEF.hl) } },
     { name: "Championship match", s: { skin: "hall", room: "midnight", board: "championship", pieces: "championship", theme: "dark", bg: "midnight", accent: "", texture: "auto", frame: "table", corners: "square", font: "system", soundPack: "board", light: "off", coordStyle: "outside" } },
     { name: "Tournament hall", s: { skin: "hall", board: "tournament", pieces: "classic", theme: "light", bg: "plain", accent: "#1E8C58", texture: "auto", frame: "shadow", corners: "square", font: "system", soundPack: "tourn", fx: "subtle", coordStyle: "outside", light: "off" } },
@@ -1636,11 +1662,12 @@
 
   const matches = it => { if (!query) return true; const h = `${it.label} ${it.help || ""} ${it.kw || ""} ${(SECTIONS.find(s => s.id === it.sec) || {}).title}`.toLowerCase(); return query.split(/\s+/).every(w => h.includes(w)); };
   // the list on the left: every page under one of a few headings
-  const NAV = [["Graphics and speed", ["graphics", "performance", "smooth", "animation"]], ["Look", ["page", "board", "pieces", "marks", "arrows", "crystal", "prismlook", "homescene"]], ["Playing", ["games", "moving", "bots", "thinking"]], ["Analysis", ["analysis", "brilliant"]], ["Sound", ["sound", "commentary", "voices"]],
+  const NAV = [["Graphics and speed", ["graphics", "performance", "smooth", "animation"]], ["Look", ["page", "board", "pieces", "piecelook", "marks", "arrows", "crystal", "prismlook", "homescene"]], ["Playing", ["games", "moving", "bots", "thinking"]], ["Analysis", ["analysis", "brilliant"]], ["Sound", ["sound", "commentary", "voices"]],
     ["Modes", ["spellcards", "conquest", "variantboard", "features"]], ["Layout and data", ["layout", "keys", "presets", "desktop"]]];
   const secOn = sc => !sc.show || sc.show();
   // headings inside the long pages: where a new subject starts
   const SUBJECTS = {
+    piecelook: PL ? Object.fromEntries(PL.CONTROLS.map(([n, list]) => ["pl." + list[0].k, n])) : {},
     analysis: { evalbar: "On the board", maiaMode: "Who looks at the position", deep: "Deep analysis", anaLabels: "Labels while you analyse", fbStyle: "How a label looks and sounds", reviewNodes: "Review", clsModel: "What earns each label", brilPreset: "Brilliant and Great" },
     graphics: { crystalLive: "3D", lampTone: "The lamp", gfxBlur: "Windows and big moments" }, marks: { "hl.last": "Highlights", legal: "Legal moves" }, arrows: { arrowW: "Shape", arrowGlow: "Light and movement", arrowFrames: "Squares", arrowPalette: "Colours", engArrows: "In analysis" }, games: { clockKind: "Clock and help", startPos: "The game", chat: "While you play" },
     bots: { botPace: "Thinking time", watchTc: "Watching two bots", shadowAdj: "Manners" }, smooth: { keepMoving: "Saving and resting", movePhys: "Moving pieces", toastPlace: "The page" },
