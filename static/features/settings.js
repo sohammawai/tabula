@@ -196,7 +196,7 @@
     if (it.type === "seg") return `<div class="chips" data-k="${it.k}">${it.opts.map(([val, l]) => `<button data-v="${esc(String(val))}" class="${String(v) === String(val) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
     if (it.type === "tog") return `<label class="tog st-tog"><input type="checkbox" data-k="${it.k}" ${v ? "checked" : ""}><i></i></label>`;
     if (it.type === "rng") return `<input type="range" data-k="${it.k}" min="${it.min}" max="${it.max}" step="${it.step}" value="${v}" aria-label="${esc(it.label)}"><span class="val">${esc(it.fmt ? it.fmt(+v) : String(v))}</span>`;
-    if (it.type === "col") return `<div class="st-colors" data-k="${it.k}"><button class="def${v ? "" : " on"}" data-c="" title="The theme's own colour">Theme</button>` +
+    if (it.type === "col") return `<div class="st-colors" data-k="${it.k}"><button class="def${v ? "" : " on"}" data-c="" title="${it.def ? "Not set" : "The theme's own colour"}">${it.def || "Theme"}</button>` +
       (it.swatches || []).map(c => `<button style="--c:${c}" data-c="${c}" class="${v === c ? "on" : ""}" title="${c}" aria-label="${esc(it.label)} ${c}"></button>`).join("") +
       `<input type="color" value="${v || fallbackOf(it)}" data-k="${it.k}" title="Any colour" aria-label="${esc(it.label)}: any colour"></div>`;
     if (it.type === "box") return it.render(it);
@@ -936,6 +936,40 @@
   const barBox = box("bar", "Buttons under the moves", () => { const sh = T.shell; if (!sh) return ""; return `<div class="st-bars">${SPOTS.map(([k, l]) => { const on = sh.barOf(k); return `<div><b>${l}</b><div class="chips">${[...new Set(on.concat(sh.CAN[k]))].map(id => `<button data-box="bar" data-spot="${k}" data-id="${id}" class="${on.includes(id) ? "on" : ""}" aria-pressed="${on.includes(id)}">${esc(sh.NAMES[id])}</button>`).join("")}</div></div>`; }).join("")}</div>${Object.keys(S.bar || {}).length ? '<div class="st-row"><button class="btn small" data-box="bar" data-spot="">Back to the usual buttons</button></div>' : ""}`; },
     null, { wide: true, keys: ["bar"], kw: "toolbar buttons actions hint take back draw resign flip commentator customise order", help: "Choose what is one click away in each situation. They appear in the order you switch them on; the others stay under More.",
       click: (e, b) => { const k = b.dataset.spot, sh = T.shell; if (!k) S.bar = {}; else { const now = sh.barOf(k), id = b.dataset.id; S.bar = { ...(S.bar || {}), [k]: now.includes(id) ? now.filter(x => x !== id) : now.concat(id) }; } T.save(); T.emit("settings", "bar"); repaint(); } });
+  // ---------------------------------------------------------------- arrows: the picture at the top, the ready-made styles and the colour sets (beams.js)
+  const share = v => Math.round(v * 100) + "%", beamsOn = () => T.beams.on(), arrowKeys = /^arrow/;
+  const ARROW_SW = ["#FFAA00", "#7ED957", "#1BAA6B", "#46D6FF", "#3A82FF", "#8C6CF2", "#FF5A5F"];
+  const acol = (k, label, fallback, o = {}) => col("arrowCol." + k, label, { on: "arrows", fallback, def: "Default", swatches: ARROW_SW, kw: "arrow colour color", ...o });
+  const acol2 = (k, label, fallback) => col(k, label, { on: "arrows", fallback, def: "Auto", swatches: ARROW_SW, help: "Auto: the arrow's own colour.", show: beamsOn, kw: "arrow colour color" });
+  // the names that beams.js uses for the colours, and ours
+  const ARROW_KEY = { best: "e", other: "e2", better: "best", threat: "threat", hint: "hint", o: "o", g: "g", b: "b", r: "r" };
+  function arrowColours() {
+    const c = S.arrowCol || {}, C = Object.fromEntries(Object.entries(ARROW_KEY).map(([k, m]) => [k, c[m] || ""])); for (const [k, key] of Object.entries(Beams.PARTS)) C[k] = S[key] || "";
+    return C;
+  }
+  const arrowBase = () => ({ best: "#006EDC", other: "#7FB6EE", better: "#1BAA6B", threat: "#D22828", hint: "#006EDC", o: "#FFAA00" });
+  const arrowTiles = kind => Beams.tiles(kind, { S, C: arrowColours(), mine: S.arrowMineCol, base: arrowBase() });
+  const arrowDemo = box("arrowDemo", "How they look now", () => '<div class="arrow-now" data-demo="now"></div>', null, { wide: true, keys: [], show: () => beamsOn(), kw: "arrow preview" });
+  const arrowStyles = box("arrowStyles", "Ready-made styles", () => arrowTiles("style"), null, { wide: true, keys: [], show: () => beamsOn(), kw: "arrow preset energy plasma laser comets guide quiet neon", help: "A start: everything below can still be changed by hand. Your colours stay." });
+  const arrowPalette = box("arrowPalette", "Colour sets", () => arrowTiles("palette"), null, { wide: true, keys: [], show: () => !!window.Beams, kw: "arrow colour color preset palette ice fire neon royal forest silver", help: "All arrows at once. Each colour can still be changed below." });
+  function arrowFill() {
+    if (!window.Beams || !main.querySelector("[data-demo]")) return;
+    const [light, dark] = S.board === "custom" ? [S.boardL, S.boardD] : T.BOARDS[S.board] || T.BOARDS.midnight, c = k => T.beams.color(k);
+    Beams.fill(main, { S, light, dark, still: T.beams.still(), w: +S.arrowW || 1, colors: { best: c("e"), other: c("e2"), better: c("best"), threat: c("threat"), o: c("o") } });
+  }
+  T.on("settings", k => {           // a slider moves: the picture follows, and the buttons show whether this is still a ready-made one
+    if (!arrowKeys.test(k || "") || sheet.wrap.hidden) return;
+    main.querySelectorAll("[data-tiles]").forEach(e => { const t = document.createElement("div"); t.innerHTML = arrowTiles(e.dataset.tiles); if (t.querySelector(".on").dataset.arrow !== e.querySelector(".on").dataset.arrow) e.replaceWith(t.firstChild); });
+    arrowFill();
+  });
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-arrow]"); if (!b || !main.contains(b)) return;
+    const [kind, id] = b.dataset.arrow.split(":"); let o;
+    if (kind === "style") o = Beams.useStyle(S, id);
+    else { const p = Beams.usePalette(arrowColours(), S.arrowMineCol, id); o = p && { arrowMineCol: p.mine, arrowCol: { ...Object.fromEntries(Object.entries(ARROW_KEY).map(([k, m]) => [m, p.colors[k]])), spot: p.colors.hint, pre: p.colors.r, stockfish: p.colors.best, brilliant: p.colors.b, boa: p.colors.better }, ...Object.fromEntries(Object.entries(Beams.PARTS).map(([k, key]) => [key, p.colors[k]])) }; }
+    if (!o) return; applySettings(o); const n = main.querySelector(`[data-arrow="${b.dataset.arrow}"]`); if (n) n.focus({ preventScroll: true });
+  });
+
   const SECTIONS = [
     { id: "presets", title: "Presets and backup", icon: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', help: "Switch the whole look in one click, or carry your setup to another computer.",
       items: [modesBox, undoBox, presetsBox, backupBox] },
@@ -1054,19 +1088,36 @@
       tog("gfxBurst", "Brilliant-move burst", { show: () => Tabula.S.three !== false }),
       tog("gfxKings", "Kings at the end of a game", { show: () => Tabula.S.three !== false }),
     ] },
-    { id: "marks", title: "Highlights and arrows", icon: '<path d="M5 19 19 5M19 5h-7M19 5v7"/>', items: [
+    { id: "marks", title: "Highlights", icon: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/><path d="M4 4h8v8H4z" fill="currentColor"/>', items: [
       col("hl.last", "Last move", { fallback: () => (prismOn() ? hex6(S.px.glow, PX.glow) : "#FFB547") }), col("hl.sel", "Selected piece", { fallback: () => (prismOn() ? hex6(S.px.glow2, PX.glow2) : "#FFB547") }), col("hl.check", "Check", { fallback: "#FF2828" }),
       col("hl.pre", "Premove", { fallback: () => (prismOn() ? hex6(S.px.warm, PX.warm) : "#DC3C3C") }), col("hl.mark", "Right-click marks", { fallback: "#EB4034" }),
       tog("legal", "Show legal moves", { on: "render" }),
       seg("dotStyle", "Legal-move markers", [["dot", "Dots"], ["ring", "Rings"], ["square", "Tinted squares"]], { on: "render" }),
       col("hl.target", "Marker colour", { fallback: () => (prismOn() ? hex6(S.px.glow, PX.glow) : "#000000") }),
       tog("last", "Highlight the last move", { on: "render" }),
-      seg("arrowLook", "Arrows", [["energy", "Energy beam"], ["classic", "Plain"]], { on: "arrows", help: "Energy beam: a glowing beam with lightning running along it, a pulse that shoots to the tip, and framed squares. Plain: flat arrows, as before.", kw: "glow dynamic lightning animated laser arrow style look" }),
-      tog("arrowMove", "Moving light in the arrows", { on: "arrows", show: () => S.arrowLook !== "classic", help: "Off: the arrows keep their glow and stand still.", kw: "animate dynamic lightning pulse" }),
-      col("arrowCol.o", "Arrow: right-drag", { fallback: "#FFAA00", on: "arrows" }), col("arrowCol.g", "Arrow: Shift + right-drag", { fallback: "#15781B", on: "arrows" }),
-      col("arrowCol.b", "Arrow: Ctrl + right-drag", { fallback: "#006EDC", on: "arrows" }), col("arrowCol.r", "Arrow: Alt + right-drag", { fallback: "#D22828", on: "arrows" }),
-      col("arrowCol.e", "Engine and hint arrows", { fallback: "#006EDC", on: "arrows" }),
-      rng("arrowW", "Arrow thickness", 0.5, 1.6, 0.05, times, { on: "arrows" }),
+    ] },
+    { id: "arrows", title: "Arrows", icon: '<path d="M5 19 19 5M19 5h-7M19 5v7"/>', help: "Every arrow on the board: the engine's, hints, threats and the ones you draw.", items: [
+      arrowDemo,
+      seg("arrowLook", "Arrows", [["energy", "Beam of light"], ["classic", "Plain"]], { on: "arrows", help: "Beam of light: a glowing beam with everything below. Plain: flat arrows, with only colours and thickness.", kw: "energy glow dynamic lightning animated laser arrow style look" }),
+      arrowStyles,
+      rng("arrowW", "Thickness", 0.5, 1.6, 0.05, times, { on: "arrows", kw: "arrow width size" }),
+      seg("arrowFx", "Inside the beam", [["lightning", "Lightning"], ["plasma", "Plasma"], ["laser", "Laser"], ["sparks", "Comets"], ["steps", "Chevrons"], ["clean", "Nothing"]], { on: "arrows", show: beamsOn, kw: "arrow effect kind" }),
+      seg("arrowHead", "Tip", [["crystal", "Crystal"], ["spear", "Spear"], ["triangle", "Triangle"], ["open", "Open"], ["orb", "Orb"]], { on: "arrows", show: beamsOn, kw: "arrow head point shape" }),
+      tog("arrowTaper", "Thin at the start", { on: "arrows", show: beamsOn, kw: "arrow taper pointed shape" }),
+      seg("arrowKnight", "A knight's arrow", [["bent", "Goes round the corner"], ["straight", "Straight"]], { on: "arrows", show: beamsOn, kw: "arrow L shape bent" }),
+      rng("arrowGlow", "Glow", 0, 2, 0.05, share, { on: "arrows", show: beamsOn, kw: "arrow shine brightness" }),
+      rng("arrowSolid", "Strength", 0.3, 1, 0.05, share, { on: "arrows", show: beamsOn, help: "Lower: more of the board shows through.", kw: "arrow opacity transparent see through" }),
+      tog("arrowMove", "Moving light", { on: "arrows", show: beamsOn, help: "Off: the arrows keep their glow and stand still.", kw: "arrow animate dynamic lightning pulse" }),
+      rng("arrowSpeed", "Speed", 0.3, 3, 0.1, times, { on: "arrows", show: () => beamsOn() && S.arrowMove, kw: "arrow fast slow" }),
+      tog("arrowPulse", "Pulse that shoots to the tip", { on: "arrows", show: () => beamsOn() && S.arrowMove, kw: "arrow beat flash" }),
+      seg("arrowFrames", "Marked squares", [["both", "Both"], ["target", "Only where it goes"], ["off", "None"]], { on: "arrows", show: beamsOn, help: "For the best move, hints and the arrows you draw. Not while several engines are compared.", kw: "arrow frame border square" }),
+      seg("arrowFrame", "How they are marked", [["box", "Frame"], ["corners", "Corners"], ["ring", "Ring"]], { on: "arrows", show: () => beamsOn() && S.arrowFrames !== "off", kw: "arrow square" }),
+      arrowPalette,
+      acol("e", "Engine's best move", "#006EDC"), acol("e2", "Engine's other moves", "#006EDC", { help: "Always drawn paler than the best move." }), acol("stockfish", "Stockfish, when engines are compared", "#4EA1FF", { show: () => !T.site }), acol("brilliant", "Mr. Brilliant, when compared", "#FFAD45", { show: () => !T.site }), acol("boa", "Boa, when compared", "#36C696", { show: () => !T.site }),
+      acol("best", "The better move after a mistake", "#1BAA6B"), acol("threat", "Threat", "#D22828"),
+      acol("hint", "Hint", "#006EDC", { help: "Default: as the engine's best move." }), acol("spot", "What the commentator points at", "#1E8CFF"), acol("pre", "Premove", "#E84848"),
+      acol("o", "Yours: right-drag", "#FFAA00"), acol("g", "Yours: Shift + right-drag", "#15781B"), acol("b", "Yours: Ctrl + right-drag", "#006EDC"), acol("r", "Yours: Alt + right-drag", "#D22828"),
+      acol2("arrowLight", "Colour of the light inside", "#D9F4FF"), acol2("arrowTip", "Colour of the tip", "#FFFFFF"), acol2("arrowMark", "Colour of the marked squares", "#FFD24A"),
       tog("engArrows", "Engine arrows in analysis", { on: "arrows" }),
       rng("arrowsN", "How many engine arrows", 1, 5, 1, v => String(v), { on: "arrows" }),
     ] },
@@ -1582,13 +1633,13 @@
 
   const matches = it => { if (!query) return true; const h = `${it.label} ${it.help || ""} ${it.kw || ""} ${(SECTIONS.find(s => s.id === it.sec) || {}).title}`.toLowerCase(); return query.split(/\s+/).every(w => h.includes(w)); };
   // the list on the left: every page under one of a few headings
-  const NAV = [["Graphics and speed", ["graphics", "performance", "smooth", "animation"]], ["Look", ["page", "board", "pieces", "marks", "crystal", "prismlook", "homescene"]], ["Playing", ["games", "moving", "bots", "thinking"]], ["Analysis", ["analysis", "brilliant"]], ["Sound", ["sound", "commentary", "voices"]],
+  const NAV = [["Graphics and speed", ["graphics", "performance", "smooth", "animation"]], ["Look", ["page", "board", "pieces", "marks", "arrows", "crystal", "prismlook", "homescene"]], ["Playing", ["games", "moving", "bots", "thinking"]], ["Analysis", ["analysis", "brilliant"]], ["Sound", ["sound", "commentary", "voices"]],
     ["Modes", ["spellcards", "conquest", "variantboard", "features"]], ["Layout and data", ["layout", "keys", "presets", "desktop"]]];
   const secOn = sc => !sc.show || sc.show();
   // headings inside the long pages: where a new subject starts
   const SUBJECTS = {
     analysis: { evalbar: "On the board", maiaMode: "Who looks at the position", deep: "Deep analysis", anaLabels: "Labels while you analyse", fbStyle: "How a label looks and sounds", reviewNodes: "Review", clsModel: "What earns each label", brilPreset: "Brilliant and Great" },
-    graphics: { crystalLive: "3D", lampTone: "The lamp", gfxBlur: "Windows and big moments" }, marks: { "hl.last": "Highlights", legal: "Legal moves", last: "", arrowLook: "Arrows" }, games: { clockKind: "Clock and help", startPos: "The game", chat: "While you play" },
+    graphics: { crystalLive: "3D", lampTone: "The lamp", gfxBlur: "Windows and big moments" }, marks: { "hl.last": "Highlights", legal: "Legal moves" }, arrows: { arrowW: "Shape", arrowGlow: "Light and movement", arrowFrames: "Squares", arrowPalette: "Colours", engArrows: "In analysis" }, games: { clockKind: "Clock and help", startPos: "The game", chat: "While you play" },
     bots: { botPace: "Thinking time", watchTc: "Watching two bots", shadowAdj: "Manners" }, smooth: { keepMoving: "Saving and resting", movePhys: "Moving pieces", toastPlace: "The page" },
     commentary: { booth: "The booth", usageChip: "Online services", askBtn: "Asking the commentator", champArrows: "The AI commentator", boothVoice: "Reading it aloud", boothDock: "On screen" },
     variantboard: { vbSlide: "Pieces", vbDots: "The board", vbSound: "Sound and analysis", vbList: "The panel", vbClock: "The clock" }, spellcards: { cardsOn: "Rules", cardsHeroes: "Heroes and collection", cardsBotSkill: "The bot", cardsLegend: "Cards at the start", cardsAnim: "Look and sound" },
@@ -1611,7 +1662,8 @@
     let html = "", found = 0;
     for (const sc of navGroups().flatMap(g => g[1])) {
       if (!all && sc.id !== activeSec) continue;
-      const heads = all ? {} : SUBJECTS[sc.id] || {}, items = sc.items.filter(it => (query ? matches(it) : onlyMine ? isChanged(it) : true)).map(it => { const h = heads[it.k || it.id]; return (h ? `<h4 class="st-head">${esc(h)}</h4>` : "") + renderItem(it); }).filter(Boolean);
+      const heads = all ? {} : SUBJECTS[sc.id] || {}; let h = "";           // (a heading waits for the first of its rows that shows)
+      const items = sc.items.filter(it => (query ? matches(it) : onlyMine ? isChanged(it) : true)).map(it => { h = heads[it.k || it.id] || h; const row = renderItem(it), top = row && h ? `<h4 class="st-head">${esc(h)}</h4>` : ""; if (row) h = ""; return top + row; }).filter(Boolean);
       if (!items.length) continue;
       found += items.length;
       html += `<section class="st-sec" id="st-${sc.id}"><div class="st-sechead"><h3>${esc(sc.title)}</h3>${sc.help && !all ? `<p>${esc(sc.help)}</p>` : "<p></p>"}` +
@@ -1620,6 +1672,7 @@
     main.innerHTML = (query ? `<p class="st-found">${found ? `${found} setting${found === 1 ? "" : "s"} match “${esc(query)}”` : ""}</p>` : onlyMine && found ? `<p class="st-found">${found} setting${found === 1 ? " is" : "s are"} different from the defaults. The arrow beside each one puts it back.</p>` : "") +
       (html || `<div class="st-empty">${onlyMine ? "Everything is at its default." : `No setting matches “${esc(query)}”. Try a shorter word.`}</div>`);
     main.classList.toggle("one", !all);
+    arrowFill();
     if (!query) main.scrollTop = keep;
     paintNav();
   }
@@ -1643,12 +1696,12 @@
     const pieces = pcs.map(([s, ch]) => { const c = files.indexOf(s[0]), r = 8 - +s[1], w = ch === ch.toUpperCase();
       return `<div class="pc ${w ? "w" : "b"}" style="transform:translate(${c * 100}%,${r * 100}%)">${T.pieceSvg(S.blind === "mono" ? "w" : w ? "w" : "b", ch.toLowerCase())}</div>`; }).join("");
     const ar = (a, b, k, w) => { const x1 = files.indexOf(a[0]) * 100 + 50, y1 = (8 - +a[1]) * 100 + 50, x2 = files.indexOf(b[0]) * 100 + 50, y2 = (8 - +b[1]) * 100 + 50;
-      const col = (S.arrowCol && S.arrowCol[k]) || { o: "rgba(255,170,0,.82)", e: "rgba(0,110,220,.68)" }[k], W = w * (+S.arrowW || 1);
+      const col = T.beams.color(k), W = w * (+S.arrowW || 1);
       const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, bx = x2 - ux * (8 + W * 2.2), by = y2 - uy * (8 + W * 2.2), h = W * 1.5;
       return `<path d="M${x1 + ux * 18} ${y1 + uy * 18}L${bx} ${by}" stroke="${col}" stroke-width="${W}" fill="none"/><polygon points="${bx - uy * h},${by + ux * h} ${x2 - ux * 8},${y2 - uy * 8} ${bx + uy * h},${by - ux * h}" fill="${col}"/>`; };
     const arrows = ar("e1", "g1", "o", 18) + (S.engArrows && +S.arrowsN ? ar("c2", "c3", "e", 18) : "");
     const out = S.coordStyle === "outside" ? `<div class="pv-coords">${files.split("").map((f, i) => `<span style="left:${18 + (i + .5) * 31}px;bottom:2px">${f}</span>`).join("")}${[8, 7, 6, 5, 4, 3, 2, 1].map((n, i) => `<span style="left:4px;top:${(i + .5) * 31 - 6}px">${n}</span>`).join("")}</div>` : "";
-    const beams = T.beams.on(), at = s => [files.indexOf(s[0]) * 100 + 50, (8 - +s[1]) * 100 + 50], glow = (a, b, k) => ({ key: a + b, a: at(a), z: at(b), w: 18 * (+S.arrowW || 1), color: (S.arrowCol && S.arrowCol[k]) || { o: "rgba(255,170,0,.82)", e: "rgba(0,110,220,.68)" }[k], frame: true });
+    const beams = T.beams.on(), at = s => [files.indexOf(s[0]) * 100 + 50, (8 - +s[1]) * 100 + 50], glow = (a, b, k) => ({ key: a + b, a: at(a), z: at(b), w: 18 * (+S.arrowW || 1), color: T.beams.color(k), frame: true });
     wrapEl.innerHTML = `<div class="pv-board board"><div class="squares">${sq}</div><div class="pieces">${pieces}</div><svg class="arrows" viewBox="0 0 800 800" preserveAspectRatio="none">${beams ? "" : arrows}</svg></div>${out}`;
     if (beams) Beams.sync(Beams.layer(wrapEl.firstChild), [glow("e1", "g1", "o"), ...(S.engArrows && +S.arrowsN ? [glow("c2", "c3", "e")] : [])], { still: T.beams.still() });
   }

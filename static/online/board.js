@@ -49,6 +49,9 @@ window.PlayBoard = (() => {
 
   // energy arrows (static/beams.js, shared with the main board): what each kind of arrow glows in
   const BEAM = { best: "rgba(0,110,220,.8)", alt: "rgba(80,150,225,.42)", hint: "#F0B33C", threat: "#E8484F", green: "#35B56A", red: "#E5535B", blue: "#8A6BF0", gold: "#F0B33C" };
+  /* The arrow colours that a player can choose (Settings, Arrows): the key, the kind of arrow, how beams.js calls it, its name. */
+  const INK = [["arrowBest", "best", "best", "Best move"], ["arrowAlt", "alt", "other", "Other good moves"], ["arrowThreat", "threat", "threat", "Threat"], ["arrowHint", "hint", "hint", "Hint"], ["arrowC0", "green", "o", "Yours: right-drag"], ["arrowC1", "red", "g", "Yours: Shift + right-drag"], ["arrowC2", "gold", "b", "Yours: Ctrl + right-drag"], ["arrowC3", "blue", "r", "Yours: Alt + right-drag"]];
+  INK.of = S => Object.fromEntries(INK.map(([key, kind]) => [kind, /^#[0-9a-f]{6}$/i.test(S[key]) ? S[key] + (kind === "alt" ? "6b" : "") : BEAM[kind]]));
   { const go = () => setTimeout(() => window.Beams && Beams.warm(Object.values(BEAM)), 1200); if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true }); }
 
   class Board {
@@ -187,16 +190,16 @@ window.PlayBoard = (() => {
     }
     arrows(list) { this.lines = list || []; this.drawArrows(); }
     drawArrows() {
-      const glow = this.look.beams !== false && window.Beams && !this.demo ? [] : null, still = this.look.beamMove === false;
+      const glow = this.look.beams !== false && window.Beams && !this.demo ? [] : null, still = this.look.beamMove === false, ink = this.look.ink || BEAM, thick = this.look.inkWidth || 1;
       const g = this._ar, mid = s => { const [x, y] = this.xy(s); return [x * 100 + 50, y * 100 + 50]; }; let h = "";
       const one = (a, b, cls, w = 15, live = false) => {
-        const [x1, y1] = mid(a), [x2, y2] = mid(b); if (glow) { if (a !== b) { const m = cls.startsWith("mine"), c = BEAM[m ? cls.slice(5) || "green" : cls] || BEAM.best; glow.push({ key: [x1, y1, x2, y2, c, w].join(), a: [x1, y1], z: [x2, y2], color: c, w: w * 1.12, frame: m || cls === "best" || cls === "hint", live }); } return ""; }
-        const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy); if (!L) return "";
+        const kind = cls.startsWith("mine") ? cls.slice(5) || "green" : cls, [x1, y1] = mid(a), [x2, y2] = mid(b); if (glow) { if (a !== b) { const m = cls.startsWith("mine"), c = ink[kind] || ink.best, th = w * 1.12 * thick; glow.push({ key: [x1, y1, x2, y2, c, th.toFixed(1)].join(), a: [x1, y1], z: [x2, y2], color: c, w: th, frame: m || cls === "best" || cls === "hint", live }); } return ""; }
+        const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy); if (!L) return ""; w *= thick; const own = ink[kind] && ink[kind] !== BEAM[kind] ? ink[kind] : "", ls = own ? ` style="stroke:${own}"` : "", hs = own ? ` style="fill:${own}"` : "";
         const adx = Math.abs(dx), ady = Math.abs(dy), knight = (adx === 100 && ady === 200) || (adx === 200 && ady === 100);
-        const head = (px, py, ux, uy) => { const hl = w * 2, hw = w * 1.5, bx = px - ux * hl, by = py - uy * hl; return `<path class="h" d="M${px} ${py}L${bx - uy * hw} ${by + ux * hw}L${bx + uy * hw} ${by - ux * hw}z"/>`; };
+        const head = (px, py, ux, uy) => { const hl = w * 2, hw = w * 1.5, bx = px - ux * hl, by = py - uy * hl; return `<path class="h"${hs} d="M${px} ${py}L${bx - uy * hw} ${by + ux * hw}L${bx + uy * hw} ${by - ux * hw}z"/>`; };
         if (knight) { const cx = adx > ady ? x2 : x1, cy = adx > ady ? y1 : y2, u1 = [Math.sign(cx - x1), Math.sign(cy - y1)], u2 = [Math.sign(x2 - cx), Math.sign(y2 - cy)];
-          const e = [x2 - u2[0] * (w * 2 + 6), y2 - u2[1] * (w * 2 + 6)]; return `<g class="${cls}"><path class="l" stroke-width="${w}" d="M${x1 + u1[0] * 26} ${y1 + u1[1] * 26}L${cx} ${cy}L${e[0]} ${e[1]}"/>${head(x2 - u2[0] * 8, y2 - u2[1] * 8, ...u2)}</g>`; }
-        const ux = dx / L, uy = dy / L; return `<g class="${cls}"><path class="l" stroke-width="${w}" d="M${x1 + ux * 26} ${y1 + uy * 26}L${x2 - ux * (w * 2 + 6)} ${y2 - uy * (w * 2 + 6)}"/>${head(x2 - ux * 8, y2 - uy * 8, ux, uy)}</g>`;
+          const e = [x2 - u2[0] * (w * 2 + 6), y2 - u2[1] * (w * 2 + 6)]; return `<g class="${cls}"><path class="l"${ls} stroke-width="${w}" d="M${x1 + u1[0] * 26} ${y1 + u1[1] * 26}L${cx} ${cy}L${e[0]} ${e[1]}"/>${head(x2 - u2[0] * 8, y2 - u2[1] * 8, ...u2)}</g>`; }
+        const ux = dx / L, uy = dy / L; return `<g class="${cls}"><path class="l"${ls} stroke-width="${w}" d="M${x1 + ux * 26} ${y1 + uy * 26}L${x2 - ux * (w * 2 + 6)} ${y2 - uy * (w * 2 + 6)}"/>${head(x2 - ux * 8, y2 - uy * 8, ux, uy)}</g>`;
       };
       for (const a of this.lines) {
         if (a.from && a.from[1] === "@") { const [x, y] = mid(a.to); h += `<g class="${a.kind} dropin"><circle cx="${x}" cy="${y}" r="43"/><svg x="${x - 36}" y="${y - 38}" width="72" height="72" viewBox="0 0 45 45"><use href="#${set}-${a.side || "w"}${a.from[0]}"/></svg></g>`; }
@@ -348,5 +351,5 @@ window.PlayBoard = (() => {
     };
   })();
 
-  return { Board, pieces, man, fx, ends, get set() { return set; } };
+  return { INK, Board, pieces, man, fx, ends, get set() { return set; } };
 })();

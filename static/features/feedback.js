@@ -50,11 +50,11 @@
 
   // as energy beams (Settings, Highlights and arrows): the same arrows, drawn by beams.js, each for its time
   let glowing = null, beams = [];
-  const BEAM = { punish: "#F04646", better: "#3CC86E", gold: "#FFC440", ghost: "rgba(80,225,150,.6)" };
+  const BEAM = { punish: "#F04646", better: "#3CC86E", gold: "#FFC440", ghost: "rgba(80,225,150,.6)" }, SET = { punish: "threat", better: "best" };
   const shine = () => { if (glowing || beams.length) Beams.sync(glowing || (glowing = Beams.layer(board, layer.nextSibling)), beams, { anim: true, still: T.beams.still() }); };
   function arrow(from, to, cls, ms, dash) {
     const [x1, y1] = center(from), [x2, y2] = center(to);
-    if (T.beams.on()) { const b = { key: from + to + cls + Math.random(), a: [x1, y1], z: [x2, y2], color: BEAM[cls], w: 15 * (+T.S.arrowW || 1) }; beams.push(b); shine(); setTimeout(() => { if (!beams.includes(b)) return; beams = beams.filter(x => x !== b); shine(); }, ms - 200); return null; }
+    if (T.beams.on()) { const b = { key: from + to + cls + Math.random(), a: [x1, y1], z: [x2, y2], color: (T.S.arrowCol && T.S.arrowCol[SET[cls]]) || BEAM[cls], w: 15 * (+T.S.arrowW || 1) }; beams.push(b); shine(); setTimeout(() => { if (!beams.includes(b)) return; beams = beams.filter(x => x !== b); shine(); }, ms - 200); return null; }
     const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, W = 15, h = W * 1.55;
     const bx = x2 - ux * 30, by = y2 - uy * 30;
     const g = mk("g", { class: "fb-e fb-arrow " + cls });

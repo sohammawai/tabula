@@ -303,3 +303,6 @@ body.hide-material .player .captured .adv { display: none !important; }
 .gfx-levels span { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 /* blurring what is behind a window means drawing all of it again whenever something moves */
 :root[data-blur="off"] :is(.topbar, .side, .sheet, .toolbar, .hc, .sheet-wrap, .evalcard, .studio, .booth-strip, .cmdk-wrap, .fs-cap, .hh-bril figcaption, .sq) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* arrows (settings): the picture at the top */
+.st-item .arrow-now { width: 100%; max-width: 620px; }
+@media (max-height: 500px) { .st-item .arrow-now { max-width: 360px; } }

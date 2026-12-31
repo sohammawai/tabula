@@ -112,7 +112,8 @@ for one setting, **What I changed** (only the settings that differ from the stan
 |---|---|
 | Board | 28 boards, plain and textured (wood, marble, stone, linen, metal, glass, neon, 8-bit) or your own two colours; coordinates inside, outside, on every square or off; corners; frame |
 | Pieces | 18 sets drawn for Tabula (Birch, Championship, Classic, Wood, Maple, Marble, Royal, Sculpted, Glass, Neon, Flat, Pixel, Letters, …) or your own uploaded pictures; size, shadow, animation speed, effects, blindfold |
-| Highlights & arrows | every highlight colour, legal-move markers, how arrows look (Energy beam: a glowing beam with lightning running along it and framed squares; or Plain), whether the light in them moves, each arrow colour and thickness, how many engine arrows |
+| Highlights | every highlight colour, legal-move markers |
+| Arrows | six ready-made styles (Energy, Plasma, Laser, Comets, Guide, Quiet) with a live picture, or plain arrows; what runs inside the beam, the tip, thickness, glow, strength, speed, the pulse, how squares are marked, straight or bent knight arrows; seven colour sets, a colour for each kind of arrow and for the light, the tip and the marked squares; how many engine arrows. The Play page has the same choices in its own settings |
 | Room and theme | the room, accent colour, background (or your own picture), font, text size, compact mode |
 | Sound | volume, sound packs (Wooden board by default, Tournament, Marble), each sound on or off, low-time warning |
 | Moving pieces | drag, click or both; promotion; premoves (numbered arrows, Backspace takes the last back); threat mode; confirmations |
