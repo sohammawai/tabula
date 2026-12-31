@@ -118,7 +118,7 @@ html[data-room="daylight"] .new { color: color-mix(in srgb, var(--hue) 42%, #150
 
 /* ---------------------------------------------------------------- the table */
 body.playing { overflow-x: hidden; }
-.table { --fp: 22px; --bs: calc(min(100dvh - var(--top) - 22px - 2 * var(--fp), 100vw - var(--sidew) - var(--gap) - 44px - 2 * var(--fp) - var(--barw, 0px)) * var(--size)); display: grid; grid-template-columns: auto minmax(0, var(--sidew)); justify-content: center; column-gap: var(--gap); padding: 0 22px 18px; }
+.table { --fp: 22px; --bs: calc(min(100dvh - var(--top) - 22px - 2 * var(--fp), 100vw - var(--railw, 0px) - var(--sidew) - var(--gap) - 44px - 2 * var(--fp) - var(--barw, 0px)) * var(--size)); display: grid; grid-template-columns: auto minmax(0, var(--sidew)); justify-content: center; column-gap: var(--gap); padding: 0 22px 18px; }
 .table.hasbar { --barw: 44px; grid-template-columns: auto auto minmax(0, var(--sidew)); } .frame-thin .table { --fp: 6px; } .frame-none .table { --fp: 0px; }
 .frame { position: relative; width: calc(var(--bs) + 2 * var(--fp)); height: calc(var(--bs) + 2 * var(--fp)); padding: var(--fp); border-radius: 18px; background: linear-gradient(150deg, color-mix(in srgb, var(--dark) 34%, #14100C), color-mix(in srgb, var(--dark) 14%, #0B0908) 45%, color-mix(in srgb, var(--dark) 26%, #100C09)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 24px 60px rgba(0, 0, 0, .5); }
 .frame-none .frame { background: none; box-shadow: none; } .noglow .frame { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 24px 60px rgba(0, 0, 0, .5); } .square .frame { border-radius: 6px; }
@@ -275,3 +275,35 @@ i.dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var
 .eloafter { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; min-height: 34px; padding: 5px 16px; border-radius: 12px; background: rgba(var(--t), .07); } .eloafter small { color: var(--soft); } .eloafter b { font: 700 22px/1.1 var(--display); font-variant-numeric: tabular-nums; } .eloafter .by { font-size: 15px; } .eloafter span { flex-basis: 100%; color: var(--soft); font-size: 13px; text-align: center; }
 @media (max-height: 480px) { .elocard { padding: 7px 13px; } .elonum b { font-size: 25px; } .eloline svg { height: 26px; } .eloline small { margin-top: 3px; } }
 @media (max-width: 420px) { .elocard { gap: 12px; padding: 11px 13px; } .elonum b { font-size: 28px; } }
+
+/* ================================================================ the menu at the side: the same as on the board page (shell.css, .rail), wherever that page can be reached */
+.rail { display: none; }
+@media (min-width: 1120px) {
+  body.railed { --railw: 78px; padding-left: var(--railw); } body.railed .rail { position: fixed; z-index: 40; left: 0; top: 0; bottom: 0; width: var(--railw); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 0 10px; overflow: hidden auto; scrollbar-width: none; background: color-mix(in srgb, var(--well) 88%, var(--ink)); border-right: 1px solid var(--line); }
+  body.railed #home, body.railed .brand svg { display: none; }
+}
+.rl-brand { flex: none; width: 44px; height: 44px; margin-bottom: 8px; padding: 8px; border-radius: 14px; } .rl-brand svg { width: 28px; height: 28px; } .rl-brand .a { fill: var(--gold); } .rl-brand .b { fill: color-mix(in srgb, var(--gold) 34%, var(--raise2)); } .rl-brand:hover { background: rgba(var(--t), .07); }
+.rl { position: relative; flex: none; width: 64px; min-height: 54px; display: grid; place-items: center; align-content: center; gap: 4px; padding: 6px 2px; border-radius: 10px; color: var(--soft); font-size: 11.5px; font-weight: 600; line-height: 1.1; text-decoration: none; transition: background .14s, color .14s; }
+.rl svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .rl:hover, .rl.on { background: rgba(var(--t), .13); color: var(--text); }
+.rl.on::before { content: ""; position: absolute; left: 0; top: 50%; width: 3px; height: 22px; margin-top: -11px; border-radius: 0 3px 3px 0; background: var(--gold); }
+@media (max-height: 560px) { .rl { min-height: 44px; } .rl span { display: none; } }
+/* a game on a phone: the name of the variant has the middle to itself */
+@media (max-width: 560px) { body.playing #home, body.playing #btnFull { display: none; } }
+/* the lobby: one sort of mark for what is new (a dot, so that it never covers a name), and "Surprise me" as a bar of its own below the last shelf, not alone in a row */
+.card:not(.feature) .new, .shelf.cards .card:not(.feature) .new { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; min-width: 0; margin: 0; padding: 0; border-radius: 50%; font-size: 0; background: var(--hue); }
+.grid > .card[data-v="any"]:last-child { grid-column: 1 / -1; border-style: dashed; background: linear-gradient(90deg, color-mix(in srgb, var(--hue) 10%, transparent), transparent 60%); }
+.card .em { transition: transform .22s cubic-bezier(.2, .8, .3, 1); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .card:hover .em { transform: scale(1.06); } }
+/* settings: the pages below each other, on a phone in one row to swipe with the title and Done above it; boards in full rows of four */
+.settabs { display: contents; } .setnav h3 { outline: none; } .settings .themes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .setnav { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 14px 14px 0; border-bottom: 1px solid var(--line); } .setnav h3 { display: block; padding: 0 0 0 4px; } .setnav [data-close] { margin: 0; }
+  .settabs { position: relative; grid-column: 1 / -1; grid-row: 2; display: flex; gap: 2px; margin: 0 -14px; padding: 0 12px 10px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .settabs::-webkit-scrollbar { display: none; } .settabs [data-t] { flex: none; }
+}
+@media (max-width: 480px) { .settings .themes { grid-template-columns: repeat(3, minmax(0, 1fr)); } .settings .theme:last-child { grid-column: 1 / -1; } .settings .theme i { width: 100%; } }
+/* from page to page: a short fade in which the menu at the side stands still (Settings: Soft change between pages) */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; } ::view-transition-group(rail) { animation-duration: .2s; }
+@media (min-width: 1120px) { body.railed .rail { view-transition-name: rail; } }
+@media (prefers-reduced-motion: no-preference) { .lobby { animation: fade .2s ease-out; } }
+@media (max-width: 380px) { .settings .theme { padding-inline: 2px; font-size: 11.5px; letter-spacing: -.01em; } }

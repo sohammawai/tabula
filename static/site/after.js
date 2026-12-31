@@ -20,10 +20,6 @@
   sh.GROUPS.watch.tiles = [];
   sh.RENAME["Play variants"] = "Chess variants";
 
-  Object.assign(T.home.art, {
-    friend: '<svg viewBox="0 0 220 120"><path class="ln" stroke-dasharray="2 8" d="M62 34C84 6 136 6 158 34"/><g transform="translate(62 74)"><circle class="s2" cy="-20" r="13"/><path class="s2" d="M-9-9H9c0 11 5 19 12 26h-42c7-7 12-15 12-26z"/><rect class="s2" x="-25" y="15" width="50" height="13" rx="5"/></g><g transform="translate(158 74)"><circle class="s3" cy="-20" r="13"/><path class="s3" d="M-9-9H9c0 11 5 19 12 26h-42c7-7 12-15 12-26z"/><rect class="s3" x="-25" y="15" width="50" height="13" rx="5"/></g></svg>',
-    lobby: '<svg viewBox="0 0 220 120"><circle class="s1" cx="110" cy="60" r="46"/><path class="ln" d="M64 60h92M110 14c15 13 22 28 22 46s-7 33-22 46c-15-13-22-28-22-46s7-33 22-46zM71 36h78M71 84h78"/><g transform="translate(66 78) scale(.62)"><circle class="s2" cy="-20" r="13"/><path class="s2" d="M-9-9H9c0 11 5 19 12 26h-42c7-7 12-15 12-26z"/><rect class="s2" x="-25" y="15" width="50" height="13" rx="5"/></g><g transform="translate(152 46) scale(.62)"><circle class="s3" cy="-20" r="13"/><path class="s3" d="M-9-9H9c0 11 5 19 12 26h-42c7-7 12-15 12-26z"/><rect class="s3" x="-25" y="15" width="50" height="13" rx="5"/></g></svg>',
-  });
   Object.assign(T.home.short, { "Play a friend": "Send a link and play", "Public lobby": "Play whoever is online" });
   T.home.tiles.splice(0, T.home.tiles.length, ["Play a friend", "Play a friend", "var(--mint)", "friend"], ["Public lobby", "Public lobby", "var(--violet)", "lobby"],
     ["Spell Chess", "Spell Chess", "var(--rose)", "cards"], ["Play variants", "Chess variants", "var(--cyan)", "variants"], ["Brilliant moves", "Puzzles", "var(--sky)", "puzzles"]);

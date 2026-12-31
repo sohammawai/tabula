@@ -1,0 +1,102 @@
+/* The finish: what makes the rooms, windows and lists feel like one product. Loaded last, on top of shell.css; only the look, never the layout
+   of the board. Colours come from the room's own tokens (--accent, --t, --raise ...), so it fits all eight rooms. */
+
+/* ---------------------------------------------------------------- the opponents' portraits (portraits.js; switch: Settings, Bots) */
+.bav.face { position: relative; overflow: hidden; background: linear-gradient(150deg, hsl(var(--h) 56% 64%), hsl(calc(var(--h) + 16) 50% 36%)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+.bav.face > i { display: contents; font-style: normal; } .bav.face .port svg { width: 100%; height: 100%; filter: none; display: block; }
+html:not([data-faces="off"]) .bav.face .mark, html[data-faces="off"] .bav.face .port { display: none; }
+html .bav.fish.face .port svg, html .avatar .bav.fish.face .port svg { width: 100%; height: 100%; }
+html.room .bav:not(.you, .piece) { border-radius: 30%; }
+
+/* ---------------------------------------------------------------- the scenes on the home tiles (home.js, ART) */
+.sc { position: absolute; inset: 0; display: block; overflow: hidden; perspective: 340px; background: radial-gradient(62% 92% at 50% 4%, color-mix(in srgb, var(--hue) 34%, transparent), transparent 74%), linear-gradient(180deg, color-mix(in srgb, var(--hue) 13%, var(--well, #0D1322)), color-mix(in srgb, var(--hue) 5%, var(--ink, #0A0E1A))); }
+.sc-floor { position: absolute; left: 50%; bottom: -46px; width: 420px; height: 176px; margin-left: -210px; transform-origin: 50% 100%; transform: rotateX(64deg);
+  background: conic-gradient(color-mix(in srgb, var(--hue) 44%, var(--well, #0D1322)) 25%, color-mix(in srgb, var(--hue) 17%, var(--well, #0D1322)) 0 50%, color-mix(in srgb, var(--hue) 44%, var(--well, #0D1322)) 0 75%, color-mix(in srgb, var(--hue) 17%, var(--well, #0D1322)) 0) 50% 0 / 84px 88px;
+  -webkit-mask: linear-gradient(0deg, #000 38%, transparent 96%); mask: linear-gradient(0deg, #000 38%, transparent 96%); }
+.sc-p { position: absolute; bottom: 9px; --w: calc(var(--s) * var(--k, 1)); width: var(--w); height: var(--w); margin-left: calc(var(--w) / -2); transform-origin: 50% 92%; transition: transform .32s cubic-bezier(.2, .8, .3, 1); }
+.sc-p::before { content: ""; position: absolute; left: 6%; right: -8%; bottom: 0; height: 20%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .62), transparent); }
+.hm-art .sc-p svg { position: relative; display: block; width: 100%; height: 100%; }
+.sc-p.mid { bottom: 24px; filter: brightness(.76) saturate(.85); } .sc-p.far { bottom: 34px; filter: brightness(.55) saturate(.7); }
+.sc-p.flag { bottom: calc(9px + var(--up) * var(--k, 1)); } .sc-p.flag.mid { bottom: calc(24px + var(--up) * var(--k, 1)); } .sc-p.flag::before { display: none; }
+.sc-bril.link { left: 50%; top: 36px; width: 36px; height: 36px; margin-left: -18px; background: color-mix(in srgb, var(--hue) 82%, #0A2A1A); box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 0 26px color-mix(in srgb, var(--hue) 70%, transparent); } .hm-art .sc-bril.link svg { width: 19px; height: 19px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sc-ring { position: absolute; left: 50%; bottom: 10px; width: 150px; height: 150px; margin: 0 0 -46px -75px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--hue) 62%, transparent); } .sc-ring.two { width: 230px; height: 230px; margin: 0 0 -86px -115px; opacity: .5; }
+.sc-hit { position: absolute; left: 50%; bottom: 1px; width: 96px; height: 28px; margin-left: -48px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 82%, #fff), color-mix(in srgb, var(--hue) 60%, transparent) 46%, transparent); }
+.sc-bril { position: absolute; left: calc(50% + 17px); top: 9px; width: 29px; height: 29px; border-radius: 50%; display: grid; place-items: center; font: 800 15px/1 var(--headline); letter-spacing: -.5px; color: #fff; background: linear-gradient(160deg, #58D2FF, #1E8FE8); box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 5px 14px rgba(0, 20, 60, .5); }
+.sc-card { position: absolute; left: 50%; bottom: -12px; width: 66px; height: 94px; margin-left: -33px; border-radius: 9px; display: grid; place-items: center; transform-origin: 50% 130%; transition: transform .32s cubic-bezier(.2, .8, .3, 1);
+  background: radial-gradient(58% 46% at 50% 47%, color-mix(in srgb, var(--c) 52%, transparent), transparent), repeating-conic-gradient(from 0deg at 50% 47%, color-mix(in srgb, var(--c) 26%, #10131F) 0 7deg, color-mix(in srgb, var(--c) 12%, #10131F) 7deg 15deg); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 78%, #fff), inset 0 0 0 4px rgba(6, 8, 16, .62), 0 12px 24px rgba(0, 0, 0, .5); }
+.sc-card.l { transform: rotate(-19deg); } .sc-card.r { transform: rotate(19deg); } .sc-card.m { bottom: -3px; }
+.hm-art .sc-card svg { width: 37px; height: 37px; fill: none; stroke: color-mix(in srgb, var(--c) 40%, #fff); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 80%, transparent)); } .sc-card svg .full { fill: color-mix(in srgb, var(--c) 40%, #fff); }
+@media (max-width: 560px) { .sc { --k: .82; } .sc-card { width: 54px; height: 78px; margin-left: -27px; } .sc-bril.link { top: 26px; width: 31px; height: 31px; margin-left: -15.5px; } .sc-bril { top: 6px; left: calc(50% + 13px); width: 26px; height: 26px; font-size: 13px; } }
+html[data-room="daylight"] .sc-p.mid, html[data-room="daylight"] .sc-p.far { filter: opacity(.72); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .hm-mode:hover .hm-art svg { transform: none; } .hm-mode:hover .sc-p:not(.mid, .far, .flag) { transform: translateY(-3px) scale(1.04); } .hm-mode:hover .sc-card.l { transform: rotate(-25deg) translateY(-2px); } .hm-mode:hover .sc-card.r { transform: rotate(25deg) translateY(-2px); } .hm-mode:hover .sc-card.m { transform: translateY(-6px); } }
+
+/* ---------------------------------------------------------------- one gold button everywhere, as on the Play page */
+:root[data-skin="hall"] .btn.primary { border-color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent) 46%, color-mix(in srgb, var(--accent) 90%, #5A3200)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), 0 6px 16px -6px color-mix(in srgb, var(--accent) 42%, transparent); }
+:root[data-skin="hall"] .btn.primary:hover { filter: brightness(1.06); }
+:root[data-skin="hall"][data-room="daylight"] .btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 6px 14px -6px rgba(47, 98, 217, .5); }
+:root[data-skin="hall"] .btn.primary[disabled] { box-shadow: none; filter: none; }
+
+/* ---------------------------------------------------------------- the opponents: full rows, seven beside seven */
+html.room .levels button { padding-inline: 3px; } html.room .levels button b { letter-spacing: -.01em; }
+@media (min-width: 900px) {
+  html.room .botline:is(.sfl, .tbl) .levels:not(.compact) { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; }
+  /* two lines of opponents (the web site): everything to choose on the left, the opponent you chose in a large portrait on the right */
+  html.room #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) { width: min(1060px, 100%); height: auto; max-height: calc((100dvh - 32px) / var(--ui, 1)); grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: repeat(7, auto); column-gap: 30px; }
+  #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) > :not(.sheethead):not(#botHero):not(.sheetbtns) { grid-column: 1 !important; grid-row: auto !important; }
+  html.room #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) > #levelPick { grid-row: 2 !important; gap: 18px; padding: 0 0 10px; margin: 0; overflow: visible; }
+  html.room #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) > #botHero { grid-column: 2; grid-row: 2 / 7; align-self: stretch; display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+  html.room #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) > .sheetbtns { grid-column: 2; grid-row: 7; align-self: end; margin: 0; }
+  #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) > .glabel:has(+ #colorPick) { grid-row: 6 !important; } #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) > #colorPick { grid-row: 7 !important; }
+  #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) .colorpick button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 6px 12px; } #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) .colorpick svg { width: 32px; height: 32px; }
+  html.room #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) #botHero > .bav { width: 100%; height: auto; aspect-ratio: 1.12; border-radius: 20px; font-size: 76px; } html.room #newSheet .sheet:has(#levelPick > :nth-child(-n + 3):last-child) #botHero > .bav.fish:not(.face) svg { width: 52%; }
+  html.room #newSheet #levelPick:has(> :nth-child(-n + 3):last-child) .levels button { padding-block: 13px 12px; } html.room #newSheet #levelPick:has(> :nth-child(-n + 3):last-child) .levels button .bav { width: 60px; height: 60px; margin-bottom: 8px; border-radius: 18px; font-size: 23px; }
+}
+html.room .levels button .bav { transition: transform .22s cubic-bezier(.2, .8, .3, 1); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { html.room .levels button:hover .bav { transform: translateY(-2px) scale(1.04); } }
+
+/* ---------------------------------------------------------------- the welcome window: names on one line, whatever the length of the text */
+.roomcard { align-content: start; } .roomcard em { text-wrap: balance; }
+@media (max-width: 560px) { .sheet.rooms .rooms-foot { position: sticky; bottom: 0; z-index: 2; margin: 14px -24px -24px; padding: 14px 24px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--pop, var(--raise)) 26%); } }
+
+@media (max-width: 680px) {
+  html.room #newSheet .botline .levels, html.room #newSheet .botline:is(.sfl, .tbl) .levels { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } html.room #newSheet .levels button { padding: 9px 1px 8px; } html.room #newSheet .levels button b, html.room #newSheet .botline.sfl .levels button b { font-size: 12px; letter-spacing: -.02em; } html.room #newSheet .levels button em { font-size: 11px; }
+  html.room #newSheet #botHero { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 14px; } html.room #newSheet #botHero .bav { width: 74px; height: 74px; } html.room #newSheet .sheethead + .glabel { display: none; }
+  html.room #newSheet .sheetbtns { position: sticky; bottom: -16px !important; z-index: 3; margin: 4px -24px -24px; padding: 16px 24px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--pop, var(--raise)) 24%); }
+}
+
+/* ---- puzzles: the board is the button; one quiet line below it */
+.galgrid .bcard { position: relative; gap: 10px; padding: 10px 10px 12px; border-radius: 16px; transition: transform .18s cubic-bezier(.2, .8, .3, 1), border-color .18s, box-shadow .18s; }
+.galgrid .bcard .bboard { border-radius: 10px; overflow: hidden; }
+.galgrid .bmeta b { font-size: 14.5px; line-height: 1.25; font-weight: 650; } .galgrid .bmeta span { font-size: 12.5px; }
+.galgrid .bbtns .btn.small.primary { background: var(--fill2); color: var(--text); border-color: var(--sep); box-shadow: none; text-shadow: none; }
+@media (hover: hover) { .galgrid .bcard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--sep)); box-shadow: 0 12px 30px rgba(0, 0, 0, .28); } .galgrid .bcard:hover .bbtns .btn.small.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .galgrid .bcard:hover { transform: translateY(-2px); } }
+
+/* ---- the menu: the open list is the bright one; the page you are on keeps only its bar while a list is open */
+.rail:has(.rl.open) .rl:not(.open):not(:hover) { background: none !important; } .rail .rl.open { color: var(--accent) !important; }
+.sheet .histtabs button { white-space: nowrap; }
+@media (max-width: 480px) { html.room .sheet .histtabs button { padding-inline: 2px; font-size: 12px; letter-spacing: -.01em; } html.room #newSheet .sheetbtns { grid-template-columns: 1fr 2fr; } }
+
+/* ---- Watch: with two lines of opponents there is room for larger portraits; six odds in one row */
+@media (min-width: 1000px) { html.room #watchSheet .sheet:has(#watchW > :nth-child(-n + 3):last-child) { height: auto; } #watchSheet :is(#watchW, #watchB):has(> :nth-child(-n + 3):last-child) .levels button { padding-block: 13px 12px; } #watchSheet :is(#watchW, #watchB):has(> :nth-child(-n + 3):last-child) .levels button .bav { width: 56px; height: 56px; margin-bottom: 7px; } html.room #watchSheet .botlines { margin-bottom: 0; padding-bottom: 4px; } }
+html.room #watchSheet .oddside .chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; width: 100%; } html.room #watchSheet .oddside .chips button { min-width: 0; padding-inline: 2px; }
+/* ---- settings: a quiet search field, the eight rooms in full rows, the buttons below the preview in line */
+:root .st-search:focus, :root .st-search:focus-visible { outline: none; border-color: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.pvbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .pvbtns > .primary { grid-column: 1 / -1; min-height: 40px; } .pvbtns > .btn { min-width: 0; padding-inline: 6px; }
+/* ---- a screen with nothing in it yet: its sign on a lit disc, and air */
+.emptystate { gap: 8px; padding: 34px 16px 30px; } .emptystate > svg:first-child { box-sizing: border-box; width: 76px; height: 76px; padding: 20px; margin-bottom: 8px; border-radius: 50%; opacity: 1; color: var(--accent); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent) 7%, transparent) 70%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent); }
+.emptystate b { font: 600 18px/1.3 var(--headline, inherit); } .emptystate p { font-size: 14px; text-wrap: balance; } .emptystate .btn { margin-top: 10px; }
+@media (min-width: 1000px) { html.room .st-item .roomgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .hh-bril figcaption span:not(.pz-glyph), .hm figcaption span { white-space: normal; } }
+
+/* ---- from page to page: a short fade in which the menu stands still (Settings: Soft change between pages) */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; } ::view-transition-group(rail) { animation-duration: .2s; }
+@media (min-width: 1120px) { .rail { view-transition-name: rail; } }
+/* ---- the puzzle of the day keeps its place while it is on its way */
+.hm-wait .hb-board { background: repeating-conic-gradient(var(--fill2) 0 25%, var(--fill) 0 50%) 0 0 / 25% 25%; } .hm-wait figcaption { opacity: .45; }
+/* ---- a line of eight stays in one row, and every line's heading has the colour of the text */
+@media (min-width: 1000px) { html.room #newSheet .levels:has(> :nth-child(8):last-child) { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; } html.room #newSheet .levels:has(> :nth-child(8):last-child) button { padding-inline: 1px; } html.room #newSheet .levels:has(> :nth-child(8):last-child) button b { font-size: 12px; letter-spacing: -.02em; } }
+:root[data-skin="hall"] .botline.sfl .blh b { color: var(--text); }
+@media (max-width: 680px) { html.room #newSheet .sheetbtns { grid-template-columns: 1fr 2fr !important; } html.room #newSheet #botHero { align-items: start; } }
+@media (max-width: 380px) { html.room #newSheet .levels button b, html.room #newSheet .botline.sfl .levels button b { font-size: 11px; letter-spacing: -.035em; } }

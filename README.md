@@ -547,6 +547,19 @@ a flat fraction of the clock or none at all:
 - *Natural variation.* Like a person, a bot does not spend the same time twice: a little more or less each move, and now
   and then an easy move played quickly (*Bots vary their thinking time*).
 
+### The finish: portraits, pictures and one menu
+
+- **Portraits.** Each of Tabula's players has a drawn face, and each step of the Stockfish line its own fish
+  (`static/portraits.js`; Settings > Bots > Portraits of the opponents). Off: a letter and a plain fish.
+- **Home.** Every tile shows a small lit scene made of your own piece set, so it changes with your pieces and room.
+- **One menu.** On wide screens the Play page has the same menu at the side as the board page, wherever that page can
+  be reached (Play page: Settings > Look > Menu at the side). `/?open=train` opens a list of that menu directly.
+- **From page to page.** One page fades into the other while the menu stands still (Settings > Animation, and
+  Settings > Look on the Play page: Soft change between pages; Chrome, Edge and Safari). While the board page loads
+  you see a quiet screen in the colour of your room.
+
+The styles are in `static/finish.css`, loaded last.
+
 ### Animation
 
 Settings, Animation (`static/features/motion.js` and `app.js`), each with its own switch: knights hop in an arc
@@ -1435,7 +1448,7 @@ engine/
   agents.py            Double Agent: the spies, and the referee
   ratings.py           the Elo rating of signed-in players
   site.py              the board as a web site: its page, its files, and Stockfish for browsers
-server.py, static/     web app (features in static/features/; the interface itself: features/shell.js and shell.css)
+server.py, static/     web app (features in static/features/; the interface itself: features/shell.js, shell.css and finish.css)
 play_site.py           the web site: the board with static/site/ (Stockfish in the visitor's browser) and the Play page
 tests/                 test_phase1..7 (original) + test_fast_paths + test_search + test_signature + test_threecheck + test_pressure + test_tournaments + test_shadow (+ tourcore.test.js, node)
 ```

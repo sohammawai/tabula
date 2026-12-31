@@ -11,7 +11,7 @@
   const idOf = b => b.fen.split(" ").slice(0, 4).join(" ") + "|" + b.uci;
   const turnOf = b => b.fen.split(" ")[1];
   const side = c => (c === "w" ? "White" : "Black");
-  let seeds = [];
+  let seeds = [], waiting = true;      // (until the collection that comes with Tabula has arrived)
 
   function collection() {
     const mine = read(KEY, []), seen = new Set(mine.map(idOf));
@@ -254,9 +254,9 @@
   }
 
   // ---------------------------------------------------------------- wiring
-  fetch("/static/brilliants.json").then(r => (r.ok ? r.json() : [])).then(j => { seeds = Array.isArray(j) ? j : []; T.emit("brilliants"); }).catch(() => {});
+  fetch("/static/brilliants.json").then(r => (r.ok ? r.json() : [])).then(j => { waiting = false; seeds = Array.isArray(j) ? j : []; T.emit("brilliants"); }).catch(() => { waiting = false; T.emit("brilliants"); });
   T.hub.add({ order: 10, title: "Brilliant moves", desc: "Find the sacrifice. A puzzle from every brilliant move.", open: openGallery,
     icon: '<span class="pz-glyph">!!</span>',
     sub: () => { const n = listFor("todo").length; return n ? `${n} puzzle${n === 1 ? "" : "s"} to solve` : `${collection().length} collected`; } });
-  T.brilliants = { collection, progress, open: openGallery, solve: item => startRun([item]), replay, idOf, cardSvg, _seed: s => { seeds = s; } };
+  T.brilliants = { collection, waiting: () => waiting, progress, open: openGallery, solve: item => startRun([item]), replay, idOf, cardSvg, _seed: s => { seeds = s; } };
 })();

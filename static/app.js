@@ -170,6 +170,9 @@
     if (l.icon && "kqrbnp".includes(l.icon)) return `<span class="bav piece" style="--h:${l.hue}">${pieceSvg("w", l.icon)}</span>`;
     if (l.king) return `<span class="bav king">${pieceSvg(color, "k")}</span>`;
     if (l.shield) return `<span class="bav fish shield" style="--h:${l.hue}">${SHIELD}</span>`;
+    // Tabula's own opponents have a portrait (static/portraits.js); the letter or the plain fish stays inside for the switch in Settings
+    const face = l.custom || !window.Portraits ? "" : Portraits.of(l.name);
+    if (face) return `<span class="bav face${l.fish ? " fish" : ""}${l.big ? " big" : ""}" style="--h:${l.hue}"><i class="port">${face}</i><i class="mark">${l.fish ? FISH : esc(l.name[0])}</i></span>`;
     if (l.fish) return `<span class="bav fish${l.big ? " big" : ""}" style="--h:${l.hue}">${FISH}</span>`;
     return `<span class="bav" style="--h:${l.hue}">${esc(l.name[0])}</span>`;
   }
@@ -196,7 +199,7 @@
     limit: "time", movetime: 3, nodes: 5000, level: 8, tc: "none", color: "w",
     custom: { youMin: 10, youInc: 5, engMin: 10, engInc: 5 },
     maiaOnly: true,             // the analysis board shows Maia only (no Stockfish, Mr. Brilliant or Boa there)
-    live: true, liveAside: true, liveBot: false, booth: "games", boothBrain: "ai", champLocal: true, champArrows: true, champUrl: "", champModel: "auto", champName: "", champLen: "normal", champYou: true, boothVoice: false, boothTalk: "normal", boothLag: "normal", boothRate: 1, boothVolume: 100, boothLines: 3,
+    botFaces: true, pageFade: true, live: true, liveAside: true, liveBot: false, booth: "games", boothBrain: "ai", champLocal: true, champArrows: true, champUrl: "", champModel: "auto", champName: "", champLen: "normal", champYou: true, boothVoice: false, boothTalk: "normal", boothLag: "normal", boothRate: 1, boothVolume: 100, boothLines: 3,
     // bots without a clock (Settings, Bots), and a few more
     botPace: "own", botFixed: 3, botTimes: {}, botMinPause: 0, watchGap: 0.3, botResign: "off", shadowAdj: 0, impProgress: true, anaSettle: "normal", maiaGrade: true, anaLabels: true, anaBackfill: true, fbStyle: "rich", fbSound: "all",
     // each animated-feedback effect has its own switch (Settings, Analysis & review: Effects)
@@ -4829,7 +4832,7 @@
     root.style.setProperty("--sq-dark", d);
     try { localStorage.setItem("tabula.board.now", JSON.stringify([l, d])); } catch (e) { /* storage is off: the Play page keeps its own colours */ }
     const t = S.texture === "auto" ? tex || "" : S.texture === "none" ? "" : S.texture;
-    root.dataset.tex = t || "";
+    root.dataset.tex = t || ""; root.dataset.faces = S.botFaces === false ? "off" : "on";
     emit("board");
   }
   function defs() { $("#pieceDefs").innerHTML = Object.keys(PIECESETS).map(k => TabulaPieces.symbols(k)).join(""); }

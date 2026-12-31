@@ -1175,6 +1175,7 @@
     ] },
     { id: "bots", title: "Bots", icon: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M9.5 16.5h5"/>',
       help: "How long the bots take and how they behave. Timed games use the clock instead (each bot plans its time against it); tournaments keep their own rules.", items: [
+      tog("botFaces", "Portraits of the opponents", { kw: "face picture avatar icon letter look", help: "A drawn face for each of Tabula's players and a fish for each step of the Stockfish line. Off: a letter and a plain fish." }),
       seg("botPace", "Thinking time without a clock", [["own", "Each bot's own"], ["natural", "Like a person"], ["fixed", "The same for all"]], { repaint: true,
         kw: "speed slow fast instant delay seconds per move untimed no clock think time",
         help: "Each bot's own: Pip answers at once, Maestro takes 2 s, Stockfish uses your time setting; change any of them in the table below. Like a person: quick in the opening and on recaptures, longer when there is a lot to weigh. The same for all: every bot takes the seconds you set." }),
@@ -1203,6 +1204,7 @@
     ] },
     { id: "animation", title: "Animation", icon: '<path d="M4 18c4 0 5-12 9-12 3 0 3 6 7 6"/><circle cx="20" cy="12" r="1.6"/>',
       help: "How things move on the board. Each one can be switched off. (The speed of a move is under Moving pieces; Graphics sets how many effects there are in all.)", items: [
+      tog("pageFade", "Soft change between pages", { kw: "fade transition page play site", help: "From here to the Play page and back, one page fades into the other and the menu stands still. In Chrome, Edge and Safari." }),
       tog("animKnight", "Knights hop", { kw: "knight jump arc", help: "Up in an arc and a small landing, instead of sliding." }),
       tog("animDist", "Long moves take a little longer", { kw: "speed distance queen across", help: "A queen crossing the board does not zip; a step of one square is quicker." }),
       tog("animCastle", "The rook follows the king when castling", { kw: "castle stagger" }),
@@ -1593,7 +1595,7 @@
   let query = "", activeSec = "page", onlyMine = false;
   const sheet = T.makeSheet("settingsSheet", "Settings", "settings");
   const head = $(".sheethead", sheet.wrap);
-  head.insertAdjacentHTML("beforeend", '<input type="search" class="st-search" id="stSearch" placeholder="Search settings, e.g. arrows, volume, coordinates" autocomplete="off" spellcheck="false">');
+  head.insertAdjacentHTML("beforeend", '<input type="search" class="st-search" id="stSearch" placeholder="Search settings, e.g. arrows or volume" autocomplete="off" spellcheck="false">');
   head.insertAdjacentHTML("beforeend", '<button class="btn small st-mine" id="stMine" aria-pressed="false" title="Only the settings that are different from the defaults">What I changed</button>');
   head.appendChild($("[data-close]", head));
   sheet.body.className = "st-wrap";

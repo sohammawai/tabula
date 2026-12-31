@@ -295,5 +295,11 @@
   addEventListener("keydown", e => { if (e.key === "Escape" && flyId) shut(); });
   T.shell = { entries: groupEntries, line, ROOMS, room, roomNow, roomCard, welcome, BAR, CAN, NAMES, barOf, sync, show, shut, I, ico, place, GROUPS, RENAME, tile, analyse };
   look(); place(); dressTools(); sync(); placeLive();
-  addEventListener("load", () => { dressTools(); sync(); if (!S.roomSeen && !new URLSearchParams(location.search).has("test")) setTimeout(() => { if ($$(".sheet-wrap").every(w => w.hidden)) welcome(); }, 500); });
+  addEventListener("pageswap", e => { if (e.viewTransition && S.pageFade === false) e.viewTransition.skipTransition(); });      // (to the Play page: finish.css)
+  addEventListener("load", () => {
+    dressTools(); sync();
+    const want = new URLSearchParams(location.search).get("open"), g = Object.hasOwn(GROUPS, want || "") ? GROUPS[want] : null;      // (from the menu of the Play page: /?open=train)
+    if (g && g.go) { const u = new URL(location.href); u.searchParams.delete("open"); history.replaceState(history.state, "", u); setTimeout(g.go, 60); return; }
+    if (!S.roomSeen && !new URLSearchParams(location.search).has("test")) setTimeout(() => { if ($$(".sheet-wrap").every(w => w.hidden)) welcome(); }, 500);
+  });
 })();
